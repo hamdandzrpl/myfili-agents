@@ -5,6 +5,9 @@ sandbox/
 # Repo git kedua di dalam flue/. Riwayat upstream 47 MB tidak ikut repo ini.
 flue/.git/
 flue/.git.upstream/
+# Cadangan riwayat upstream flue v2.3.1 (dipindah keluar dari flue/ supaya
+# file app bisa di-commit biasa). Pulihkan dengan: Move-Item .git-upstream flue/.git
+.git-upstream/
 
 # Dependency & hasil build
 node_modules/
