@@ -12,3 +12,8 @@ data/
 *.log
 *.tmp
 .DS_Store
+
+# .npmrc di folder ini BUKAN rahasia: isinya cuma ignore-scripts + allow-git
+# yang wajib ada di server (lihat AGENTS.md). Yang diabaikan flue/.gitignore
+# adalah .npmrc root; yang ini harus ikut repo.
+!.npmrc
