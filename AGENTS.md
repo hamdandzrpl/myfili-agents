@@ -21,7 +21,7 @@ sudah ada.
 
 | Path | Isi | Boleh diedit? |
 |---|---|---|
-| `flue/` | Clone upstream + app. Git sendiri. **Satu-satunya tempat menulis kode.** | Ya |
+| `flue/` | Clone upstream + app. Dulu git sendiri; sejak 2026-12-07 **repo root workspace** yang memegang git, dan riwayat upstream flue dipindah ke `.git-upstream/` (tidak ikut commit). **Satu-satunya tempat menulis kode.** | Ya |
 | `flue/apps/agent/` | App yang dipakai. Semua agent, channel, provider, `boot.mjs`, `package.json` di sini. | Ya |
 | `flue/packages/` | Framework Flue. App memakai `@flue/runtime` **dari npm**, jadi edit di sini tidak otomatis berpengaruh ke app. | Ya, sadar konsekuensinya |
 | `sandbox/` | Salinan hasil `sync.cmd`. Isinya `node_modules` (219,4 MB), `dist/`, `.env`, dan `auth_state/` setelah pairing WhatsApp. Tempat build, run, test. | **Tidak** — hasil generate |
@@ -46,7 +46,7 @@ sudah ada.
 4. Build di sandbox: `npx vite build`.
 5. Jalankan hasil produksi: `node boot.mjs` dengan `PORT` dan `WA_ENABLED=false`.
 6. Uji `/healthz` lalu endpoint agent. Pakai data uji, bukan data klien.
-7. Review `git -C flue diff`. Satu perubahan = satu tujuan.
+7. Review `git diff -- flue/apps/agent` dari root workspace. Satu perubahan = satu tujuan.
 8. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
 
 ## Larangan

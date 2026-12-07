@@ -4,7 +4,7 @@
 # Yang TIDAK disalin (default): barang berat hasil download + rahasia.
 #
 #   node_modules/   219,5 MB  dibuat ulang dengan npm install
-#   .git/            47,6 MB  riwayat framework upstream, tidak perlu per klien
+#   .git/            47,6 MB  riwayat repo (sejak 2026-12-07 ada di root workspace)
 #   fl.zip/flue.zip  54,5 MB  arsip sisa, bukan bagian project
 #   .env                      berisi API key asli
 #   auth_state/               sesi WhatsApp yang sudah terpasang
@@ -70,7 +70,10 @@ if (Test-Path $Tujuan) {
 $xd = @('node_modules', 'backup', '_stage_pack', 'data')
 $xf = @('fl.zip', 'flue.zip', '*.log')
 
-if (-not $IkutkanBerat) { $xd += '.git' }
+# Sejak 2026-12-07 git ada di root workspace, bukan di flue/. Dua-duanya
+# dikecualikan: .git = riwayat repo klien ini, .git-upstream = riwayat
+# framework upstream 47 MB yang tidak perlu ikut ke klien baru.
+if (-not $IkutkanBerat) { $xd += '.git'; $xd += '.git-upstream' }
 if (-not $IkutkanRahasia) { $xd += 'auth_state'; $xf += '.env' }
 if (-not $IkutkanDist) { $xd += 'dist' }
 
@@ -97,7 +100,7 @@ if (-not $IkutkanRahasia) {
 	}
 }
 if (-not $IkutkanBerat) {
-	foreach ($pola in @('node_modules', '.git')) {
+	foreach ($pola in @('node_modules', '.git', '.git-upstream')) {
 		$calon = @(Get-ChildItem $Tujuan -Recurse -Force -Filter $pola -ErrorAction SilentlyContinue)
 		if ($calon.Count -gt 0) { $bocor += "$pola ($($calon.Count))" }
 	}
