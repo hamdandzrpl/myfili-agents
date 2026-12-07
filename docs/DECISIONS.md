@@ -1,0 +1,667 @@
+# CATATAN KEPUTUSAN
+
+Alasan di balik pilihan yang sudah diambil. Sesi baru tidak perlu mengulang debat yang sama;
+kalau mau membalik keputusan, baca konsekuensinya dulu.
+
+## 2026-12-01 — App dipisah dari monorepo
+
+- **Keputusan:** App ada di `flue/apps/agent/` sebagai proyek npm biasa, bukan menjalankan
+  seluruh repo `flue/` di server.
+- **Alasan:** root `flue/package.json` adalah monorepo (`private`, pnpm, turbo,
+  `@flue/runtime: "workspace:*"`). Egg menjalankan `npm install` di root; npm tidak mengenal
+  `workspace:*`, dan root tidak punya script `start`.
+- **Konsekuensi:** framework diambil dari npm (`@flue/runtime` 2.3.1), bukan dari upload.
+- **Kalau dibalik:** perlu pnpm/turbo di server dan build saat start — tidak mungkin di panel.
+
+## 2026-12-01 — `flue/` untuk edit, `sandbox/` untuk jalankan
+
+- **Keputusan:** source ditulis di `flue/apps/agent/`; `sync.cmd` menyalin ke `sandbox/`;
+  build/run/test di `sandbox/`.
+- **Alasan:** `node_modules` 219 MB hanya di sandbox; repo `flue/` tetap bersih dan bisa
+  di-review/di-rollback lewat git.
+- **Konsekuensi:** jangan edit `sandbox/` sebagai master.
+
+## 2026-12-01 — npm, bukan pnpm, untuk app
+
+- **Alasan:** egg Pterodactyl memakai `npm install` + `npm start`; pnpm hanya dipakai repo
+  framework.
+- **Konsekuensi:** `package-lock.json` wajib ikut upload.
+
+## 2026-12-02 — `.npmrc` berisi `ignore-scripts=true` dan `allow-git=all`
+
+- **Alasan:** egg `npm install` tanpa flag; `ignore-scripts` mencegah script dependency.
+  `baileys` menarik `libsignal` dari git, dan npm di image server memblokir dependency git
+  secara default (`EALLOWGIT`).
+- **Konsekuensi:** `allow-git` wajib; tanpa itu `node_modules` tidak terbentuk dan server crash
+  `ERR_MODULE_NOT_FOUND @flue/runtime`.
+- **Kalau dibalik:** harus override `libsignal` ke registry atau melepas `baileys`.
+
+## 2026-12-02 — `boot.mjs` menjembatani env dan port
+
+- **Keputusan:** `boot.mjs` membaca `.env`, menyalin `SERVER_PORT` -> `PORT`, lalu import
+  `dist/server.mjs`.
+- **Alasan:** build Flue hanya membaca env proses dan `PORT`; panel memberi `SERVER_PORT` dan
+  tidak punya shell untuk `export`.
+- **Konsekuensi:** jangan menghapus `boot.mjs` atau mengubah kontrak `start`/`main`.
+
+## 2026-12-02 — Startup terkunci, `CMD_RUN=npm start`
+
+- **Fakta:** startup tidak bisa diedit user; nilainya `npm start` (dikonfirmasi).
+- **Konsekuensi:** entry harus lewat `package.json` `start` -> `node boot.mjs`. Kalau suatu saat
+  `CMD_RUN` berubah, tambah file entry yang cocok; jangan mengubah startup.
+
+## 2026-12-02 — QR di console + kode pairing
+
+- **Keputusan:** `qrcode-terminal` mencetak QR blok Unicode saat `WA_PAIRING_NUMBER` kosong;
+  kalau nomor diisi, pakai kode pairing.
+- **Alasan:** console panel hanya teks; QR lebih cepat daripada mengetik kode, tapi tidak selalu
+  terbaca (tema terang/console sempit). Kode pairing jadi cadangan.
+- **Konsekuensi:** `qrcode-terminal` harus ikut di `package.json` + lock; upload `dist/` penuh.
+
+## 2026-12-02 — Zip memakai pemisah `/`
+
+- **Alasan:** `Compress-Archive` Windows menulis `\`; extractor Linux menganggapnya bagian nama
+  file (gejala: file `dist\server.mjs.map`).
+- **Konsekuensi:** selalu buat zip lewat `pack.cmd`/`pack-upload.ps1`, jangan `Compress-Archive`
+  manual.
+
+## 2026-12-02 — Kegagalan tool diberi label `keadaan`, kalimatnya disusun model
+
+- **Keputusan:** output `web_search`/`web_fetch` mendapat field opsional `keadaan` berisi
+  `kuota_habis` | `kunci_tidak_valid` | `dibatasi` | `situs_menolak` | `halaman_tidak_ada` |
+  `gangguan` | `kosong`. Instruksi agent memetakan label itu ke kalimat: untuk `kuota_habis`,
+  `dibatasi`, dan `gangguan`, model bilang **"sedang tidak ada sinyal"** dan dilarang menyebut
+  kuota/kredit/API/key/server/error.
+- **Alasan:** permintaan user — kalau kuota Jina habis, user jangan mengira aplikasinya rusak.
+  Tapi kalimatnya **tidak** ditulis di kode: itu akan jadi balasan template yang dilarang
+  `docs/RULES.md` §3. Jadi kode hanya memberi label fakta, model yang memilih kata.
+- **Konsekuensi:**
+  - Field `keadaan` hanya muncul saat gagal; jalur sukses tidak berubah sama sekali.
+  - `catatan` tetap berisi pesan teknis asli Jina. Model diinstruksikan tidak meneruskan detail
+    itu ke user, tapi nilainya tetap ada untuk diagnosis di console/snapshot.
+  - Kalau Jina mengubah kode statusnya, `klasifikasiStatus()` di `src/tools/http.ts` yang perlu
+    disesuaikan. Klasifikasi memeriksa kata `credit`/`quota`/`balance` lebih dulu karena Jina
+    bisa mengirim kredit habis dengan 401, 402, atau 429.
+  - `kunci_tidak_valid` sengaja dipisah: itu masalah pemilik bot, bukan user.
+- **Kalau dibalik:** menulis kalimat "tidak ada sinyal" di kode berarti bot logic — melanggar
+  §3, dan model tidak bisa menyesuaikan nada saat konteksnya berbeda.
+
+## 2026-12-02 — Indikator "mengetik" WhatsApp lewat `sendPresenceUpdate`
+
+- **Keputusan:** selama agent bekerja, channel memanggil
+  `sock.sendPresenceUpdate('composing', jid)` lalu `'paused'` setelah selesai, disegarkan tiap
+  8 detik. Fungsi `mulaiMengetik()` di `src/channels/whatsapp.ts`.
+- **Alasan:** permintaan user — animasi titik-titik bawaan WhatsApp, bukan bubble teks
+  "typing...". API-nya ada di baileys terpasang: `sendPresenceUpdate(type: WAPresence, toJid?)`
+  dengan `WAPresence = 'unavailable' | 'available' | 'composing' | 'recording' | 'paused'`
+  (`baileys/lib/Socket/index.d.ts`, `lib/Types/Chat.d.ts`). Tidak ada dependency baru.
+- **Konsekuensi:**
+  - WhatsApp mematikan status composing sendiri setelah beberapa detik, jadi harus disegarkan;
+    interval `unref()` supaya tidak menahan proses saat shutdown.
+  - `paused` dikirim tepat sebelum jawaban, dan hanya sekali walau `selesai()` dipanggil dua kali
+    (jalur sukses + jalur error).
+  - Kegagalan presence di-`catch` dan hanya jadi `console.warn`; tidak boleh menggagalkan
+    pengiriman jawaban.
+  - Indikator menyala setelah pesan ditandai dibaca, jadi jeda sebelum itu tetap tanpa animasi.
+- **Kalau dibalik:** mengirim pesan teks "sedang mengetik..." adalah bubble chat (bukan yang
+  diminta) dan menambah pesan palsu ke riwayat percakapan.
+
+## 2026-12-02 — Web search & fetch pindah ke Jina AI Reader (Markdown bersih)
+
+- **Keputusan:** `web_search` = GET `https://s.jina.ai/<kueri ter-encode>`, `web_fetch` = GET
+  `https://r.jina.ai/<url>`, keduanya dengan `Authorization: Bearer $JINA_API_KEY` dan
+  `X-Retain-Images: none`. Balasan diambil sebagai `text/plain` (Markdown), bukan JSON.
+  Backend DuckDuckGo/Bing dan pembersih HTML dibuang dari `src/tools/`.
+- **Alasan:** permintaan user. Jina Reader sudah merender JavaScript, membaca PDF/Office, dan
+  mengembalikan Markdown bersih, jadi parser HTML yang rapuh dan jeda antar-percobaan tidak
+  perlu lagi. `X-Retain-Images: none` membuang URL gambar dari output sehingga token hemat.
+- **Konsekuensi:**
+  - Ada **env baru** `JINA_API_KEY` (wajib untuk `web_search`). Tanpa key, `s.jina.ai` membalas
+    401 dan tool mengembalikan `hasil: []` + `catatan`; `r.jina.ai` masih bisa anonim.
+  - Bentuk parameter dan output tool **tidak berubah** (`{query, jumlah}` -> `{kueri, hasil[],
+    sumber, catatan?}` dan `{url, batasKarakter}` -> `{url, status, tipe, judul?, teks,
+    dipotong, catatan?}`), jadi definisi function calling untuk model tetap sama.
+  - `sumber` sekarang selalu `'jina'`; nilai lama (`duckduckgo`, `bing`, `tidak ada`) tidak
+    pernah muncul lagi.
+  - Timeout tool dinaikkan (`web_search` 90 dtk, `web_fetch` 60 dtk, batas transport 45 dtk)
+    karena Jina yang mengunjungi halaman, bukan kita.
+  - Kuota dan rate limit Jina menggantikan risiko blokir IP DuckDuckGo.
+  - Kalau balasan bukan bentuk yang dikenal, tool tetap mengembalikan `hasil: []`/`teks: ""` +
+    `catatan`, bukan error, supaya model bisa menjawab jujur.
+- **Kalau dibalik:** parser HTML lama masih ada di riwayat git
+  (`apps/agent/src/tools/{search,fetch,http}.ts` sebelum commit ini).
+
+## 2026-12-02 — Web search & fetch tanpa API key, tanpa dependency baru (DIGANTIKAN)
+
+- **Keputusan:** `web_search` dan `web_fetch` memakai `fetch` bawaan Node. Pencarian memakai
+  HTML DuckDuckGo (utama), DuckDuckGo Lite, ulangan DuckDuckGo, lalu Bing sebagai cadangan.
+- **Alasan:** user minta gratis dan harus jalan di egg Pterodactyl. API pencarian resmi
+  (Brave, Serper, Tavily) butuh key dan kuota; library scraping menambah dependency baru yang
+  harus lolos `npm install` tiap boot panel. `fetch` sudah ada di Node 22+.
+- **Konsekuensi:**
+  - Tidak ada key di `.env`, jadi tidak ada rahasia baru yang bocor.
+  - Hasil bergantung pada HTML mesin pencari. Kalau markup berubah, parser di
+    `src/tools/search.ts` harus disesuaikan.
+  - Mesin pencari bisa membalas 202/429 kalau dipanggil rapat. Tool memberi jeda, mencoba
+    backend berikutnya, dan mengembalikan `hasil: []` + `catatan` alih-alih mengarang.
+  - Bing dipakai paling akhir karena hasilnya kadang meleset dari kueri.
+- **Kalau dibalik:** tambah provider ber-key (Brave/Tavily) berarti menambah env var dan
+  dependency; catat izin user dulu.
+- **Catatan:** bagian ini **tidak berlaku lagi** sejak 2026-12-02; lihat entri di atas
+  (Jina AI Reader).
+
+## 2026-12-02 — Gambar masuk lewat lampiran, vision diaktifkan lewat env
+
+- **Keputusan:** channel WhatsApp mengunduh `imageMessage` lalu mengirimnya sebagai
+  `attachments: [{ type:'image', data:<base64>, mimeType }]`. `provider.ts` hanya mendeklarasikan
+  modality `image` kalau `CUSTOM_VISION=true`.
+- **Alasan:** Flue 2.3.1 sudah punya jalur lampiran gambar resmi (`DeliveredAttachment`), jadi
+  tidak perlu dependency baru atau konversi manual. Tapi runtime **membuang gambar** kalau model
+  dideklarasikan `input: ['text']` — gambar diganti placeholder "(image omitted)". Default harus
+  teks supaya endpoint yang tidak mendukung vision tidak menerima payload yang ditolaknya.
+- **Konsekuensi:**
+  - Model teks saja tetap aman: gambar jadi placeholder, tidak error.
+  - Untuk benar-benar melihat gambar, `CUSTOM_VISION=true` **dan** modelnya harus vision.
+  - Batas 14 MiB base64 per lampiran dari framework; gambar lebih besar ditolak `400`. Channel
+    melewati gambar yang melebihi batas supaya tidak memutus percakapan.
+  - Hanya `image/*`. Dokumen/video belum diteruskan.
+- **Kalau dibalik:** menambah dukungan PDF butuh `type: 'document'` dan hanya jalan di
+  Anthropic/Google/[OI] Responses, bukan di `openai-completions` biasa.
+
+## 2026-12-02 — App dinamai ulang `pembukuan` -> `agent`
+
+- **Keputusan:** folder `flue/apps/pembukuan/` -> `flue/apps/agent/`, paket `pembukuan-flue` ->
+  `agent-flue`, file agent `src/agents/pembukuan.ts` -> `src/agents/agent.ts`. Route **tetap**
+  `/agents/agent`. `buku.json` dihapus.
+- **Alasan:** app ini agent umum, bukan aplikasi pembukuan. Nama lama menyesatkan sesi berikutnya
+  dan membuat orang mengira fitur pembukuan sudah ada.
+- **Konsekuensi:**
+  - `sync.cmd` dan `pack-upload.ps1` menunjuk `flue\apps\agent`.
+  - Route tidak berubah, jadi `MOUNT` di channel WhatsApp dan `BACA-INI.txt` tetap benar.
+  - `buku.json` aman dihapus: tidak direferensikan kode mana pun.
+- **Jebakan yang ditemui:** `Set-Content -Encoding utf8` di PowerShell 5 menulis **BOM**.
+  BOM di `package.json`/`server.ts` membuat `vite build` gagal dengan error menyesatkan
+  (`qrcode-terminal` octal, `sharp` "stream did not contain valid UTF-8"). Kalau mengedit file
+  app dari PowerShell, tulis UTF-8 **tanpa BOM** (`[System.IO.File]::WriteAllText` +
+  `UTF8Encoding($false)`).
+
+## 2026-12-02 — Pesan yang di-reply digabung ke `body`, bukan `signal`
+
+- **Keputusan:** channel membaca `contextInfo.quotedMessage` lalu menambahkan konteksnya ke
+  akhir `body` sebagai blok kutipan. Tetap `kind: 'user'`.
+- **Alasan:** `DeliveredMessage` untuk `kind: 'user'` hanya punya `body: string` + `attachments`.
+  Jalur `kind: 'signal'` memang bisa membawa `attributes`, tapi sinyal dirender ke model sebagai
+  blok `<signal type="...">` — bukan giliran chat user. Memakainya untuk pesan user akan
+  mengubah cara model membaca percakapan dan merusak riwayat yang sudah ada.
+- **Konsekuensi:**
+  - Nol perubahan kontrak: tidak ada field baru, tidak ada perubahan wire, tidak ada breaking
+    change. Server lama tetap menerima body yang sama (hanya isinya lebih panjang).
+  - Model melihat kutipan sebagai bagian pesan user, dengan penanda `Pesan yang saya balas:`
+    dan pagar `"""`. Instruksi agent menjelaskan cara membacanya.
+  - `quotedMessage` hanya snapshot: teks panjang bisa terpotong dan media tidak ikut terunduh.
+    Untuk media, yang dikirim hanya keterangan `(gambar)`/`(dokumen)`/dst — model diminta tidak
+    mengarang isinya.
+- **Kalau dibalik:** memakai `signal` berarti memisahkan jalur transport jadi dua bentuk pesan,
+  menambah percabangan di agent, dan mengubah rendering konteks model. Tidak sepadan untuk satu
+  fitur.
+
+## 2026-12-02 — Gambar aktif secara default, + cache gambar untuk balasan
+
+- **Keputusan 1:** `CUSTOM_VISION` sekarang **default aktif**. Dimatikan dengan
+  `CUSTOM_VISION=false`.
+- **Alasan:** sebelumnya default `['text']`, dan runtime Flue **membuang gambar tanpa pesan
+  apa pun** (diganti placeholder `(image omitted)`). Gejalanya menyesatkan: bot tampak "tidak
+  bisa menerima gambar" padahal modelnya vision. Dibuktikan: dengan vision aktif, PNG merah
+  dijawab "Merah" dan PNG biru dijawab "Biru".
+- **Konsekuensi:** endpoint yang tidak mendukung vision bisa menolak payload gambar. Kalau itu
+  terjadi, set `CUSTOM_VISION=false` — bukan mengubah kode.
+
+- **Keputusan 2:** gambar yang pernah masuk disimpan di cache memori (maks 20 gambar, umur 30
+  menit), dan dipakai saat user **membalas** pesan gambar.
+- **Alasan:** `contextInfo.quotedMessage` hanya salinan saat itu. Salinan itu tidak selalu
+  membawa `url`/`mediaKey` media, jadi unduh ulang sering gagal. Cache membuat balasan seperti
+  "gambar tadi warnanya apa?" tetap terbaca tanpa bergantung pada WhatsApp.
+- **Konsekuensi:**
+  - Ada dua jalur: cache dulu, lalu unduh ulang dari `quotedMessage` kalau datanya lengkap.
+  - Cache hilang saat restart. Setelah restart, balasan atas gambar lama akan jujur bilang
+    gambarnya tidak tersedia (bukan mengarang).
+  - Memori bertambah maksimal ~20 gambar. Batas ini sengaja supaya tidak membengkak.
+  - Kalau gambar berhasil dilampirkan, keterangan `(gambar)` di body **dibuang** supaya model
+    tidak mengira isinya hilang. Caption tetap dipertahankan.
+
+## 2026-12-02 — Aturan baru: ikut dokumentasi resmi Flue, jangan mengarang API
+
+- **Keputusan:** `docs/RULES.md` bagian 5 berisi aturan wajib: baca dokumentasi resmi sebelum
+  memakai API, pakai apa adanya, dan jangan mengarang field/opsi yang tidak ada.
+- **Alasan:** tujuan user jelas — supaya kalau Flue resmi rilis versi baru dengan breaking change,
+  bisa dibedakan mana **kesalahan kita** dan mana **perubahan mereka**. Tanpa aturan ini,
+  workaround karangan akan tampak seperti "bug Flue" padahal buatan sendiri.
+- **Sumber kebenaran yang dipakai:** `npx flue docs` (dokumentasi ikut terpasang di `@flue/cli`,
+  jadi selalu cocok dengan versi terpasang dan tidak butuh internet). Diverifikasi bekerja:
+  `flue docs`, `flue docs read guide/channels`, `flue docs search "attachment"`.
+- **Konsekuensi:**
+  - Setiap API baru harus bisa ditunjuk halaman dokumentasinya.
+  - Workaround wajib dicatat di `DECISIONS.md` beserta risikonya.
+  - `flue/packages/` tidak boleh disentuh untuk "memperbaiki" framework.
+  - Versi tetap dipin persis (`2.3.1`), bukan `^2.3.1`.
+- **Catatan teknis yang ditemukan saat verifikasi:** `npx flue docs` mencetak daftar halaman ke
+  **stderr**; `guide/migration` hanya membahas v1-beta -> v2.0.0, bukan upgrade 2.x -> 2.y.
+
+## 2026-12-03 — Memori jangka panjang per nomor + persetujuan dev
+
+- **Keputusan:** memori disimpan di SQLite sendiri (`data/agent.db`), bukan `usePersistentState`.
+  Tiga lapis: percakapan berjalan (Flue), buku catatan fakta (tabel `profil`), dan arsip pesan
+  (tabel `arsip` + FTS5). Tool: `ingat`, `cari_arsip`, `minta_hapus`, `cek_permintaan`. Tool admin
+  (`daftar_permintaan`, `putuskan_permintaan`, `lihat_galat`, `kirim_ke_dev`) hanya dipasang kalau
+  pengirim adalah `WA_DEV_NUMBER`.
+- **Alasan:** permintaan user — satu nomor WhatsApp bot, tapi tiap user tetap punya ingatan
+  sendiri. Percakapan sebenarnya sudah dipisah per JID; yang kurang adalah ingatan yang tidak
+  hilang saat restart dan tidak hilang saat compaction. Penghapusan harus lewat izin dev.
+- **Konsekuensi:**
+  - `src/db.ts` (percakapan) dan `src/memori.ts` (memori) membuat file otomatis di `data/`.
+    Tidak ada setup database di panel.
+  - `data/` dikecualikan dari `sync.cmd` dan tidak masuk zip upload.
+  - Hapus memori hanya terjadi lewat `putuskan_permintaan` setelah dev menyetujui. User tidak bisa
+    menghapus sendiri; `minta_hapus` hanya mengajukan.
+  - Arsip disimpan per JID. Grup dan voice note belum diarsipkan.
+  - Fakta dibatasi 80 kunci, 400 karakter per nilai; yang tampil di prompt maksimal 40 baris.
+  - Jangan simpan password/PIN/OTP/data kartu — dilarang di deskripsi tool dan instruksi.
+
+## 2026-12-03 — Laporan galat ke dev, bukan balasan ke user
+
+- **Keputusan:** `observe()` menangkap `submission_settled` gagal, `submission_recovery`,
+  `turn`, `tool`, dan `compaction`; channel melaporkan kegagalan koneksi/media. Yang dikirim ke dev
+  hanya kegagalan terminal (settlement gagal, compaction gagal, recovery non-`process_submission`).
+  Galat per-turn dan per-tool hanya dicatat lokal + `console.warn`.
+- **Alasan:** satu kegagalan bisa memicu beberapa event. Tanpa filter, dev menerima 3-5 pesan
+  untuk satu masalah yang sama. Dedupe 10 menit + kolom `ulangan` mencegah banjir saat WhatsApp
+  putus-nyambung.
+- **Konsekuensi:** nomor dev wajib diisi (`WA_DEV_NUMBER`). Pesan masuk antrean `outbox` dulu,
+  dikirim saat socket siap; kalau WhatsApp putus, laporan menunggu, tidak hilang.
+- **Kalau dibalik:** mengirim langsung dari penangkap galat berarti laporan hilang saat socket
+  putus, dan berpotensi rekursi (gagal kirim → galat → kirim lagi).
+
+## 2026-12-03 — Cron tanpa dependency; job boleh memakai model lewat route HTTP
+
+- **Keputusan:** `src/jadwal.ts` memakai `setInterval` 1 menit + jam WIB dari `Intl`. Job:
+  `galat-harian` (08.00), `permintaan-hapus` (09.00), `rawat-db` (03.00), `laporan-mingguan`
+  (Senin 08.00). Tidak ada `croner`, `package.json` tidak berubah.
+- **Alasan:** user menolak tambahan paket dan khawatir berat zip. Dokumentasi Flue
+  (`guide/schedules`) memang membolehkan scheduler apa pun.
+- **Cara job memanggil model — JANGAN pakai `dispatch()`/`init()` dari `app.ts`:**
+  `dispatch()` mencocokkan agent lewat **identitas fungsi**, sedangkan hasil build memuat dua
+  salinan modul agent (satu diimpor `app.ts`, satu dari scan `'use agent'`). Salinan yang dipanggil
+  bukan yang terdaftar, jadi ditolak `target agent is not registered in this built application`.
+  Sudah dicoba dan dibuktikan gagal.
+  Job karena itu memakai **jalur HTTP yang sama dengan channel WhatsApp**:
+  `createFlueClient({ url: /agents/agent/<id>, fetch: app.fetch })` lalu `send()` + `read()`.
+  Router memakai salinan yang terdaftar, jadi berhasil. Ini juga jalur yang didokumentasikan
+  untuk scheduler eksternal (`guide/schedules`, "External schedulers").
+- **Konsekuensi:**
+  - `mulaiJadwal(app)` menerima app dari `app.ts`; tanpa itu job model dilewati.
+  - Percakapan terjadwal memakai id sendiri per hari (`jadwal-laporan-YYYY-MM-DD`), jadi riwayat
+    tidak bercampur dengan chat user dan tidak tumbuh tanpa batas.
+  - **Tool memori user hanya dipasang untuk JID WhatsApp.** Percakapan internal (`jadwal-*`)
+    tidak mendapat `ingat`/`cari_arsip`/`minta_hapus` — tidak ada user untuk diingat.
+  - **Kegagalan model di percakapan internal tidak dikirim sebagai alert galat** ke dev; job
+    sudah punya fallback (kirim angka apa adanya). Hanya `console.warn`.
+  - Catch-up saat boot berjalan 5 detik setelah start, karena runtime belum siap sebelumnya.
+    Kunci `job.terakhir` per hari mencegah job terulang.
+  - `JADWAL_UJI=<nama>` menjalankan satu job sekali saat boot untuk pengujian.
+
+## 2026-12-03 — `data/` dikecualikan dari sync dan zip
+
+- **Keputusan:** `sync.cmd` menambah `/XD data`; zip upload tidak memuat `data/`.
+- **Alasan:** `data/` berisi `flue.db` (percakapan) dan `agent.db` (memori). Robocopy `/MIR` akan
+  menghapusnya kalau tidak dikecualikan, dan mengunggahnya akan menimpa data server dengan data uji
+  lokal.
+- **Konsekuensi:** backup server harus mencakup `data/` selain `auth_state/`. Kehilangan
+  `data/` = kehilangan seluruh ingatan user dan riwayat percakapan.
+
+## 2026-12-03 — Pengingat terjadwal milik user
+
+- **Keputusan:** pengingat disimpan di tabel `tugas` (`data/agent.db`) lewat tool `jadwalkan`,
+  dilihat dengan `daftar_jadwal`, dibatalkan dengan `batal_jadwal`. Waktu dari user selalu
+  dibaca sebagai **WIB**, bukan zona server. Pengiriman dilakukan `src/jadwal.ts` tiap menit:
+  ambil tugas yang `waktu <= sekarang`, susun kalimat lewat model di percakapan internal
+  `jadwal-tugas-<id>-<tanggal>`, masukkan ke `outbox`, arsipkan sebagai pesan keluar, lalu
+  `selesai` (sekali) atau dijadwalkan ulang (harian/mingguan).
+- **Alasan:** permintaan user — "jam sekian ingatkan kasih makan kucing" dijawab "tidak bisa
+  membuat jadwal". Saat itu tabel dan helper tugas sudah ada, tetapi tidak ada tool yang
+  dipasang ke model dan tidak ada loop yang mengirim tugas jatuh tempo. Tanpa tool, model
+  memang tidak punya cara membuat jadwal; jawabannya benar untuk keadaan waktu itu.
+- **Konsekuensi:**
+  - Tool jadwal hanya dipasang untuk JID WhatsApp, sama seperti tool memori. Percakapan
+    internal `jadwal-*` tidak mendapatkannya.
+  - Model menghitung tanggal dari baris "Waktu sekarang" (WIB) yang ditempel ke instruksi tiap
+    turn. Kode hanya mem-validasi format dan menolak waktu lampau untuk pengingat sekali.
+  - Pengingat berulang yang jamnya sudah lewat dimajukan ke periode berikutnya saat dibuat, dan
+    dimajukan lagi setiap kali terkirim. Tidak ada penumpukan walau server mati lama.
+  - Kalau model tidak bisa dipakai saat mengirim, instruksi asli user dikirim apa adanya —
+    pengingat tidak pernah hilang karena model mati.
+  - Pengiriman memakai `outbox` yang sama dengan notifikasi dev, jadi pengingat tetap terkirim
+    setelah WhatsApp tersambung kembali.
+  - Pengingat macet di status `diproses` (proses mati di tengah jalan) dipulihkan saat boot.
+  - `JADWAL_ENABLED=false` mematikan pengiriman pengingat juga; tugas tetap tersimpan dan baru
+    terkirim setelah dinyalakan lagi.
+
+## 2026-12-03 — Berkas keluar lewat outbox sendiri, bukan `DeliveredMessage`
+
+- **Keputusan:** file hasil ekspor ditulis ke `data/ekspor/<usaha>/`, lalu didaftarkan sebagai baris
+  tabel `outbox` (`jenis` = `dokumen`/`gambar`, kolom `berkas`, `mime`, `nama`, `teks`). Channel
+  mendaftarkan `pasangPengirimBerkas()` saat socket `open` dan mengirim dengan
+  `sock.sendMessage(jid, { document | image })`. Kontrak `DeliveredMessage` **tidak diubah**.
+- **Alasan:** Flue 2.3.1 tidak punya jalur file keluar; `defineTool` hanya mengembalikan JSON ke
+  model, dan `send`/`read` hanya membawa teks balasan. Menambah field ke `DeliveredMessage` akan
+  melanggar `docs/RULES.md` §5.3 (mengarang API). Antrean yang sudah ada untuk notifikasi dev
+  dipakai ulang supaya berkas tidak hilang saat socket putus.
+- **Konsekuensi:**
+  - Urutan pesan mengikuti `id` outbox. File bisa tiba sebelum teks jawaban model; caption file
+    sudah memuat ringkasan, jadi tidak membingungkan.
+  - Path diperiksa **dua kali** (saat `antreBerkas` dan saat kirim): wajib di bawah `data/`,
+    bukan `data/backup/`, bukan `.db`, ekstensi cocok dengan jenis, ukuran di bawah batas, dan
+    `realpath` tidak keluar dari `data/`. Kalau salah satu jalur lupa memeriksa, jalur lain
+    menolak.
+  - Batas: dokumen 20 MB, gambar 5 MB. Lewat batas, tool mengembalikan `ok: false` dengan
+    `berkas_terlalu_besar` — model bisa menjelaskan, bukan crash.
+  - Setelah 5 percobaan gagal, baris dilewati (perilaku sama dengan antrean teks) supaya
+    antrean tidak macet.
+  - Berkas ekspor **tidak** dihapus otomatis; retensi file belum ada (lihat `STATUS.md` 0t).
+- **Kalau dibalik:** menaruh file di jawaban model berarti model harus membawa base64 —
+  mahal, rawan salah, dan tidak bisa diuji deterministik.
+
+## 2026-12-03 — Ekspor: satu struktur `Dokumen`, lima renderer
+
+- **Keputusan:** semua laporan punya satu bentuk `Dokumen` (`src/buku/dokumen.ts`) berisi
+  ringkasan + tabel + catatan. XLSX/PDF/PNG/CSV/ZIP hanya **menggambar** struktur itu. Angka
+  diambil dari fungsi laporan yang sama dengan balasan chat.
+- **Alasan:** permintaan user — "XLSX/PDF/PNG terbuka dan angkanya sama dengan laporan teks".
+  Kalau tiap format menghitung sendiri, cepat atau lambat angkanya beda. Dengan satu struktur,
+  kesamaan angka jadi sifat bawaan, dan uji bisa membandingkan `ringkasan` dokumen dengan hasil
+  fungsi laporan.
+- **Konsekuensi:**
+  - Menambah jenis laporan = satu builder dokumen + satu entri di `bangunDokumen()`. Renderer
+    tidak berubah.
+  - Nama berkas dibuat dari jenis + periode + nama usaha (`Laba-Rugi_2026-11_Toko.xlsx`),
+    di-ASCII-kan supaya aman di WhatsApp, filesystem, dan entri ZIP.
+  - PNG dibatasi 25 baris per gambar (dipotong dengan catatan "buka XLSX/PDF"), XLSX menulis
+    angka sebagai angka dengan format ribuan, CSV memakai BOM + `;` untuk Excel Indonesia.
+  - `terbilang()` ada di `format.ts` dan diuji terpisah untuk slip gaji nanti.
+- **Kalau dibalik:** menghitung per format berarti tiga sumber kebenaran dan tidak ada cara
+  murah membuktikan angkanya sama.
+
+## 2026-12-03 — `exceljs` + `pdfkit` + `sharp` dipin, di-import eksternal
+
+- **Keputusan:** tambah `exceljs` 4.4.0, `pdfkit` 0.21.0, `sharp` 0.35.6 (pin persis, tanpa
+  `^`). Ketiganya menjadi **import eksternal** di hasil build, bukan di-bundle.
+- **Alasan:** menulis XLSX/PDF sendiri ~350 + ~500 baris OOXML/PDF yang rawan salah, dan tidak
+  memberi kemampuan impor. `sharp` wajib eksternal karena binary native — mem-bundle-nya
+  merusak loader. Ketiganya pure JS kecuali `sharp` yang sudah ada lewat `baileys`
+  (0.35.6), jadi menambahkannya eksplisit tidak mengunduh versi baru.
+- **Konsekuensi:**
+  - `node_modules` naik dari 219 MB ke ~264 MB; `dist/` hampir tidak berubah (provider bundle
+    naik karena kode kita, bukan library).
+  - `npm audit` setelah install: **5 advisory** (3 moderate, 2 high) — semuanya dari
+    `@modelcontextprotocol/*` (lewat `@flue/runtime`) dan `uuid` (lewat `exceljs`). Tidak ada
+    yang berasal dari `pdfkit`/`sharp`. Belum ditambal karena perbaikannya butuh downgrade
+    framework (`npm audit fix --force` menurunkan `@flue/runtime` ke 0.11.1) — dicatat, bukan
+    diabaikan diam-diam.
+  - Server menjalankan `npm install` tiap boot; tambahan 179 paket memperlambat start beberapa
+    detik. Diterima karena `dist/` tidak perlu di-build di server.
+- **Kalau dibalik:** kembali ke penulis OOXML/PDF manual (lebih banyak kode, lebih rawan bug).
+
+## 2026-12-03 — Rekap harian: registry jenis + kunci idempotensi di database pembukuan
+
+- **Keputusan:** tabel `jadwal_buku` menyimpan `jenis` + `opsi` (JSON). `jenis` divalidasi
+  `REGISTRY` di `src/buku/jadwal.ts`, jadi model tidak bisa membuat jenis karangan. Kunci
+  idempotensi disimpan di tabel `kunci_job` (`harian:<usaha>:<tanggal>`), **bukan** di `job` milik
+  `data/agent.db`.
+- **Alasan:** rencana meminta "rekap harian idempotent". Kunci di database pembukuan ikut
+  backup dan tidak bisa hilang saat tabel memori dibersihkan `rawat-db`. Registry membuat
+  penambahan jenis baru (mingguan, bulanan, pengingat gaji) cukup satu entri + satu handler.
+- **Konsekuensi:**
+  - Job rekap **tidak memanggil model**: isinya angka dari `rekapHarian()`. Karena itu hasilnya
+    deterministik dan tidak bergantung kuota model.
+  - Catch-up saat boot hanya menjalankan edisi yang jamnya sudah lewat hari itu, dan kunci
+    tetap menahan pengiriman ganda. Pemanggilan manual (`JADWAL_UJI`, atau tool) juga
+    menghormati kunci.
+  - Jadwal gagal 3x otomatis dimatikan (`aktif = 0`) dan dev diberi tahu, supaya tidak
+    mengulang selamanya.
+  - Lampiran (png/pdf/xlsx) ikut masuk antrean berkas, jadi penerima mendapat teks + file.
+- **Kalau dibalik:** menyimpan kunci di memori proses berarti restart mengirim rekap dua kali.
+
+## 2026-12-04 — Gaji punya flag sendiri (`BUKU_GAJI`), terpisah dari `BUKU_ENABLED`
+
+- **Keputusan:** gaji hanya menyala kalau `BUKU_GAJI=true` **dan** `BUKU_ENABLED=true`. Default
+  keduanya `false`.
+- **Alasan:** data gaji, pinjaman, dan nomor rekening adalah data paling sensitif di aplikasi ini.
+  Pembukuan biasa (kas, laporan) berguna tanpa gaji, dan pemilik mungkin ingin menyalakan
+  pembukuan lebih dulu sambil menunggu alur verifikasi karyawan diuji. Satu flag untuk keduanya
+  berarti tidak ada cara mematikan gaji tanpa mematikan seluruh pembukuan.
+- **Konsekuensi:**
+  - `gajiAktif()` di `src/buku/db.ts` mengembalikan `false` kalau `BUKU_ENABLED` mati, walau
+    `BUKU_GAJI=true`. Gaji tidak pernah jadi satu-satunya fitur yang menyala.
+  - Tool gaji tidak dipasang sama sekali kalau flag mati; model tidak melihatnya, jadi tidak
+    bisa "menawarkan" gaji yang tidak ada.
+  - Blok instruksi gaji juga tidak masuk prompt saat flag mati.
+- **Kalau dibalik:** menggabungkan ke `BUKU_ENABLED` membuat satu kesalahan konfigurasi
+  mengekspos gaji ke seluruh nomor yang punya akses keuangan.
+
+## 2026-12-04 — Kode verifikasi hanya dibuat saat karyawan menghubungi bot
+
+- **Keputusan:** `verifikasi_karyawan` tanpa argumen membuat kode 6 digit untuk **JID pemanggil**,
+  lalu menaruhnya di `outbox`. Tidak ada parameter nomor, dan pemilik tidak bisa memicu kode
+  untuk nomor orang lain.
+- **Alasan:** pilihan user. Mengirim pesan pembuka ke nomor yang belum pernah menyapa bot adalah
+  cold message; baileys bukan API resmi, dan nomor yang dianggap spam bisa diblokir. Alur ini
+  juga membuat bukti kepemilikan nomor lebih kuat: hanya orang yang benar-benar memegang nomor
+  itu yang bisa membaca kodenya.
+- **Konsekuensi:**
+  - Karyawan harus menghubungi bot lebih dulu. Pemilik yang menambahkan nomor tidak membuat
+    nomor itu bisa menerima slip.
+  - Kode asli hanya ada di variabel sesaat dan di baris `outbox`. Yang disimpan di database hanya
+    `sha256(jid:kode)`. Kode **tidak** masuk hasil tool, jadi model tidak bisa menyebutkannya.
+  - Berlaku 48 jam, maksimal 3 percobaan, jeda 60 detik antar permintaan kode.
+  - `kirim_slip` menolak dengan `belum_terverifikasi` — bukan sekadar memperingatkan.
+- **Kalau dibalik:** mengirim kode otomatis saat pendaftaran lebih cepat, tapi berisiko ban dan
+  membocorkan keberadaan bot ke nomor acak yang salah ketik.
+
+## 2026-12-04 — PPh 21 default 0 dan manual; BPJS estimasi
+
+- **Keputusan:** PPh 21 tidak dihitung otomatis. Kalau pemilik tidak mengisi `penyesuaian.pph21`,
+  nilainya 0 dan slip menulis "estimasi". BPJS memakai persentase tetap sebagai konstanta di
+  `src/buku/gaji.ts`.
+- **Alasan:** pilihan user. PPh 21 yang benar butuh PTKP, tabel TER, dan rekonsiliasi tahunan —
+  bukan satu persen flat. Menghitung 5% dari bruto akan terlihat resmi padahal salah, dan slip
+  gaji adalah dokumen yang sering disimpan karyawan.
+- **Konsekuensi:**
+  - Angka BPJS (4% karyawan, 10,24% pemberi, batas upah Rp10 juta) dan pembagi lembur (173 jam)
+    adalah **default yang harus diverifikasi**, bukan nasihat legal. Semuanya konstanta bernama
+    di satu tempat supaya mudah ditelusuri dan diganti.
+  - Batas upah BPJS dan pembagi hari kerja bisa diubah per usaha lewat tabel `pengaturan`.
+  - Semua teks gaji (tool, slip, instruksi) wajib memuat kata "estimasi". Uji memeriksa ini.
+- **Kalau dibalik:** mengarang tarif PPh 21 membuat bot terlihat seperti penasihat pajak, padahal
+  jelas bukan. Kesalahan pajak tidak bisa ditarik setelah slip terkirim.
+
+## 2026-12-04 — Akun gaji dibuat saat dipakai, bukan lewat seed COA
+
+- **Keputusan:** `1202 Piutang Karyawan` dan `2106 Hutang Lain-lain` ditambahkan oleh
+  `pastikanAkunGaji()` saat gaji pertama difinalkan. `AKUN_SEED` tetap 37 akun.
+- **Alasan:** menambah ke seed akan mengubah jumlah akun usaha baru (37 -> 39) dan memaksa
+  menyesuaikan uji Sesi 1/2 yang mengunci angka 37 — perubahan itu tidak ada hubungannya dengan
+  gaji. Usaha yang sudah ada juga tidak akan pernah mendapat seed ulang.
+- **Konsekuensi:**
+  - Usaha yang belum pernah menjalankan gaji tetap 37 akun; setelah gaji pertama, 39 akun.
+  - Uji memeriksa kedua keadaan itu, jadi perilaku "seed tidak berubah" terbukti, bukan diasumsikan.
+  - Kalau suatu saat akun gaji perlu ada sejak awal, pindahkan ke `AKUN_SEED` **dan** perbarui
+    uji Sesi 1/2 secara sadar.
+- **Kalau dibalik:** menaruh di seed berarti setiap usaha baru membawa akun gaji walau gajinya
+  tidak pernah dipakai.
+
+## 2026-12-04 — Penjualan ber-HPP lewat tool baru `catat_penjualan`, bukan `catat_transaksi`
+
+- **Keputusan:** tambah tool **`catat_penjualan`** yang menulis satu jurnal **empat baris**
+  dalam satu transaksi database: Kas/Bank debit sebesar omzet, Penjualan kredit sebesar omzet,
+  HPP debit, dan **Persediaan (1301) kredit** sebesar HPP. `hpp = 0` -> hanya dua baris.
+  `catat_transaksi` **tidak diubah** sama sekali; keduanya berdampingan.
+- **Alasan:** bug yang terbukti dengan model sungguhan. `catat_transaksi` hanya bisa menulis dua
+  baris, jadi model memecah penjualan ber-HPP menjadi dua transaksi. HPP sebagai transaksi
+  "keluar" mengkredit **Kas**, sehingga Kas berkurang dua kali dan **Persediaan tidak pernah
+  turun**. Neraca tetap balance karena Kas dan Persediaan sama-sama aset — kesalahannya tidak
+  terlihat dari `debit = kredit`, hanya dari saldo per akun.
+  Angka pembanding (saldo awal Kas 10 jt + Persediaan 5 jt, penjualan 2,75 jt HPP 2,1 jt):
+  Kas **10.650.000 (salah)** vs **12.750.000 (benar)**; Persediaan **5.000.000 (salah)** vs
+  **2.900.000 (benar)**; total aset dan neraca balance **sama** di keduanya.
+- **Konsekuensi:**
+  - Instruksi (`src/agents/instruksi-buku.ts`) menyebut aturan ini eksplisit: penjualan ber-HPP
+    **wajib** lewat `catat_penjualan`, dan HPP mengurangi **Persediaan**, bukan Kas.
+  - `catat_penjualan` menolak kategori yang akunnya bukan bertipe `pendapatan`, dan menolak bila
+    akun `1301`/`5101` tidak ada saat `hpp > 0`.
+  - `hpp > omzet` **tetap dicatat** (rugi nyata boleh) dengan `peringatan`; Persediaan minus juga
+    hanya diberi `peringatan`, tidak menolak transaksi.
+  - Uji wajib memeriksa **saldo per akun**, bukan hanya balance. `test/uji-hpp.mjs` melakukannya.
+  - `koreksi_transaksi` **tidak** bisa mengoreksi jurnal empat baris (butuh satu kas + satu lawan);
+    koreksinya harus lewat jurnal pembalik manual di masa depan. Dicatat sebagai batasan.
+- **Kalau dibalik:** memaksa `catat_transaksi` menulis empat baris berarti mengubah arti argumen
+  lamanya (`jenis`, `jumlah`, `kategori`) dan berisiko merusak semua transaksi yang sudah ada.
+
+## 2026-12-04 — Gerbang `saldo_minus` di tool tulis, bukan di laporan
+
+- **Keputusan:** `catat_transaksi` dan `catat_penjualan` menghitung perkiraan saldo akun kas
+  **sebelum** menulis. Kalau menjadi minus, tool membalas `{ ok: false, kode: 'saldo_minus',
+  saldo_sebelum, saldo_sesudah, butuh: ['izinkan_saldo_minus'] }` dan **tidak menyimpan apa pun**.
+  Menyimpan hanya kalau pemanggil mengirim `izinkan_saldo_minus: true`.
+- **Alasan:** sebelumnya saldo minus tetap dicatat dan hanya diberi kalimat peringatan di output.
+  Untuk kas/bank, minus hampir selalu berarti salah catat (pembayaran dari akun lain, nominal
+  salah, transaksi ganda). Membiarkannya lolos membuat laporan tunai tidak bisa dipercaya.
+- **Konsekuensi:**
+  - Pemeriksaan memakai `saldoKas(usaha, tanggal)` (sampai tanggal transaksi) + delta transaksi;
+    tidak ada yang ditulis saat menolak, jadi tidak ada jejak setengah jadi.
+  - Instruksi mewajibkan model **menanyakan dulu** ke user; model tidak boleh langsung mengulang
+    dengan `izinkan_saldo_minus: true`. Diuji dengan model sungguhan.
+  - Transaksi yang **mengurangi** saldo di masa lalu bisa membuat saldo hari ini minus tanpa
+    ditahan (gerbang hanya memeriksa tanggal transaksi itu). `periksa_buku` tetap mendeteksi
+    `saldo_negatif` untuk kondisi ini.
+- **Kalau dibalik:** menolak total tanpa jalan keluar akan memblokir kasus nyata (mis. kas kecil
+  yang memang minus sementara). Karena itu ada parameter izin eksplisit, bukan larangan mutlak.
+
+## 2026-12-04 — Impor karyawan: path dibuat sistem, model tidak pernah menerima path
+
+- **Keputusan:** channel mengunduh `documentMessage` CSV/XLSX (maks 5 MB) dan menyimpannya lewat
+  `simpanBerkasMasuk` ke `data/masuk/<hash JID>/<6 digit urut>-<stempel>-<nama aman>`.
+  Tool `impor_karyawan` **tidak punya parameter path**: ia memakai `berkas_id` dari sistem atau
+  berkas terbaru untuk chat itu. Pratinjau dulu (tidak menulis), simpan setelah `simpan: true`.
+- **Alasan:** path dari model adalah permukaan serangan yang tidak perlu. Model bisa salah ketik,
+  hallucinate, atau dibujuk user untuk membaca berkas lain. Dengan id dari sistem, tool hanya bisa
+  membaca berkas yang benar-benar dikirim ke chat itu.
+- **Konsekuensi:**
+  - Path absolut, `..`, ekstensi lain, berkas > 5 MB, berkas kosong, dan berkas milik chat lain
+    ditolak. `realpath` diperiksa supaya symlink tidak bisa keluar dari `data/masuk/`.
+  - Nama folder memakai hash JID, bukan JID mentah: tidak ada nomor di nama berkas.
+  - Nomor urut di awalan nama membuat "berkas terbaru" deterministik walau dua berkas datang pada
+    detik yang sama (mtime saja tidak cukup).
+  - Parser hanya membaca; keputusan menyimpan ada di tool. Tanggal mustahil (31 Februari, bulan 13)
+    dilaporkan sebagai baris gagal, bukan lolos ke database.
+  - Unduhan `documentMessage` sungguhan lewat WhatsApp **belum diuji**; yang terbukti adalah jalur
+    simpan + baca + pratinjau + simpan.
+- **Kalau dibalik:** menerima path dari model menghapus satu lapis pertahanan dan membuat
+  `data/masuk/` tidak bisa dijamin hanya berisi berkas yang dikirim user chat itu.
+
+## 2026-12-04 — Batch karyawan: atomik + konflik wajib dikonfirmasi
+
+- **Keputusan:** `tambah_karyawan_batch` memvalidasi **semua** baris lebih dulu; kalau satu baris
+  gagal, tidak ada yang tersimpan (`baris_tidak_valid` + daftar `baris_gagal`). Konflik nama/nomor
+  (`sudah_ada`, `mirip`, `dobel_di_kiriman`, `nomor_sama`) membalas `konflik_nama` dan **tidak
+  menyimpan apa pun** kecuali `konfirmasi_timpa: true`.
+- **Alasan:** klien mengirim daftar sekaligus (kadang dari foto). Menyimpan sebagian membuat
+  pemilik tidak tahu baris mana yang masuk. Menimpa diam-diam pada nama yang mirip bisa
+  menggabungkan dua orang berbeda dan merusak riwayat gaji.
+- **Konsekuensi:**
+  - "Mirip" = semua kata nama pendek muncul di nama panjang ("Budi" vs "Budi Santoso") atau beda
+    satu kata pada nama dua kata. Sengaja konservatif: lebih baik bertanya.
+  - Batch memanggil inti yang sama dengan `tambah_karyawan` (`validasiMasukanKaryawan`), jadi
+    aturan nama/gaji/nomor tidak bercabang dua. `tambah_karyawan` sendiri **tidak diubah**:
+    perilakunya tetap menimpa berdasarkan nama persis.
+  - Satu baris audit per kiriman (`karyawan:batch`), bukan satu per karyawan. Rekening tidak
+    pernah masuk audit.
+  - Ringkasan (jumlah, total gaji pokok, total tunjangan) dihitung tool, bukan model.
+- **Kalau dibalik:** tanpa konfirmasi, kiriman dari foto yang salah baca langsung merusak data
+  gaji yang sudah ada; tanpa atomik, kegagalan di tengah meninggalkan data separuh.
+
+## 2026-12-04 — Chart XLSX sebagai gambar PNG berjangkar dua sel
+
+- **Keputusan:** chart di XLSX digambar sebagai PNG (`src/buku/ekspor/chart.ts`, SVG -> `sharp`,
+  lebar 720 px) lalu ditempel ke sheet Ringkasan dengan `wb.addImage({ buffer, extension: 'png' })`
+  memakai jangkar `tl` + `br`. Bukan chart native OOXML.
+- **Alasan:** ExcelJS 4.4.0 **tidak punya API chart** — tidak ada `addChart`, tidak ada tipe
+  chart. Itu bukan soal konfigurasi. Menulis chart native sendiri berarti ~250-350 baris XML
+  DrawingML yang rawan rusak dan sulit diuji. Laporan pembukuan hampir selalu dibaca, bukan
+  diedit ulang, jadi chart statis sudah cukup.
+- **Konsekuensi:**
+  - **Chart tidak ikut berubah saat sel diedit.** Kalau klien benar-benar butuh chart interaktif,
+    jalur native harus dibangun dari nol; modul chart terpisah tidak menghalangi.
+  - **Jangkar `tl`+`br`, bukan `tl`+`ext`.** ExcelJS selalu menulis atribut `editAs` pada
+    `oneCellAnchor`, dan openpyxl 3.1.5 menolaknya
+    (`TypeError: _AnchorBase.__init__() got an unexpected keyword argument 'editAs'`), lalu
+    mengosongkan `ws._images`. Gambarnya tetap ada di ZIP dan tetap tampil di Excel, jadi
+    kegagalan ini hanya terlihat saat memeriksa dengan openpyxl. twoCellAnchor terbaca benar.
+    Sudah dikomentari di `xlsx.ts` supaya tidak "disederhanakan" balik.
+  - Sumber angka chart adalah `dok.ringkasan`/`dok.tabel` yang sudah ada, bukan query baru —
+    satu sumber angka, jadi chart tidak mungkin berbeda dari tabel di sheet lain.
+  - `undefined` kalau data kosong atau semua nol: laporan tanpa beban tidak mendapat donut kosong
+    yang menyesatkan. Maksimal satu gambar per file (rencana membolehkan dua).
+  - Hanya XLSX. PDF/PNG/CSV tidak berubah, dan `png.ts` tetap mandiri.
+- **Kalau dibalik:** memaksa chart native berarti dua jalur gambar yang harus dijaga, dan risiko
+  file XLSX rusak yang tidak bisa dibuka Excel — kegagalan yang jauh lebih mahal daripada chart
+  yang statis.
+
+## 2026-12-04 — Aturan gaya balasan dipasang di dua blok, bukan satu
+
+- **Keputusan:** `ATURAN_BALASAN` (format WhatsApp, struktur balasan, satu pertanyaan per balasan,
+  pemandu, larangan jargon) adalah satu konstanta yang diinterpolasi ke `ATURAN_UMUM` **dan** ke
+  `blokBukuBelumAda()`. Tidak ada file atau tool baru.
+- **Alasan:** keluhan user "bot menanyakan PKP + jenis usaha + nama sekaligus" dan "balasan
+  pendek tanpa tawaran" muncul justru **sebelum** buku dibuat. Saat itu `blokBukuBelumAda` yang
+  dipakai, dan `ATURAN_UMUM` tidak masuk prompt sama sekali. Menaruh aturan hanya di
+  `ATURAN_UMUM` akan membuat gejalanya tidak berubah. Dulu `blokBukuBelumAda` bahkan **menyuruh**
+  menanyakan jenis usaha dan PKP sekalian.
+- **Konsekuensi:**
+  - Teks aturan muncul dua kali di prompt pada percakapan yang sama hanya kalau kedua blok
+    terpasang — dan itu tidak terjadi: `agent.ts` memilih satu blok saja (`if/else if`).
+  - Jargon (PKP/NPWP/dagang-jasa-campuran/jurnal/debit/kredit/akun/database) dilarang di kedua
+    blok, jadi menghapusnya dari satu tempat saja akan lolos dari uji `e2e-buku.mjs`.
+  - `atur_usaha` **tidak berubah**: `jenis_usaha` default `campuran`, `pkp` default false, `npwp`
+    default null. Instruksi baru hanya berhenti menanyakannya, bukan mengubah arti argumen.
+  - Bukti uji memeriksa **isi system prompt**, bukan perilaku model: 16 potongan kalimat harus
+    ditemukan di prompt. Perilaku model sungguhan tetap belum diuji (lihat `STATUS.md` 0w1).
+- **Kalau dibalik:** menaruh aturan hanya di `ATURAN_UMUM` berarti pengguna baru — yang justru
+  paling sering mengeluh soal jargon — tidak mendapat aturannya.
+
+## 2026-12-06 - `gaji_pokok` dipakai ganda; tunjangan harian di `pengaturan`
+
+- **Keputusan:** untuk Paket B pekerja, `karyawan.gaji_pokok` tetap satu kolom dan artinya
+  bergantung `tipe`: `bulanan` = gaji sebulan, `harian` = **tarif harian**. Tunjangan per hari
+  hadir disimpan sebagai satu angka per buku di tabel `pengaturan` (kunci `tunjangan_harian`),
+  **bukan** di `komponen_gaji`.
+- **Alasan:** menambah kolom `tarif_satuan` berarti migrasi gaji kedua dan menyentuh semua
+  pemasukan karyawan; sesi ini diminta satu migrasi kecil. `komponen_gaji` (dibuat Sesi 3) tidak
+  punya pembaca dan tidak punya tool, jadi memakainya berarti membangun jalur tulis kedua tanpa
+  manfaat.
+- **Konsekuensi:**
+  - Karyawan `bulanan` **wajib** menghasilkan angka identik dengan sebelum perubahan; itu diuji
+    dengan menulis ulang rumus lama di `test/uji-gaji-paketb.mjs`.
+  - `tarifLemburPerJam` memakai `gaji_pokok / 173 x 1,5`; untuk karyawan `harian` angka itu tidak
+    bermakna, jadi `karyawan.tarif_lembur` harus diisi eksplisit (tidak dikarang rumus baru).
+  - `payroll_baris.tunjangan_harian` dipisah dari `tunjangan` supaya slip bisa menampilkan baris
+    sendiri; `tunjangan` yang disimpan sudah termasuk tunjangan harian agar bruto tetap konsisten.
+- **Kalau dibalik:** menambah `tarif_satuan` adalah jalur bersih jangka panjang; pindahkan tarif
+  harian ke situ dan kembalikan arti `gaji_pokok` ke satu arti.
+
+## Prinsip tetap
+
+- **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.
+  Model yang memutuskan; kode hanya transport.
+- **Sesi percakapan** kini disimpan di `data/flue.db` (SQLite), bukan in-memory. Restart tidak lagi
+  menghapus konteks agent. Sebelumnya (sampai 2026-12-02) masih in-memory.
+- **`auth_state/` + `data/`** adalah state yang harus dijaga; backup rutin keduanya.
+- **Satu perubahan satu tujuan**; review `git -C flue diff` sebelum upload.

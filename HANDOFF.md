@@ -1,0 +1,484 @@
+# HANDOFF — konteks lengkap untuk sesi planner
+
+Ditulis **2026-12-06 07:5x WIB** oleh sesi kerja sebelumnya (yang mengerjakan Sesi 1, 2, log,
+dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`, lalu
+`docs/STATUS.md`. Jangan mengarang isi di luar yang tertulis di sini.
+
+Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
+ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
+
+---
+
+## 1. Posisi proyek sekarang
+
+| Hal | Nilai |
+|---|---|
+| Workspace | `C:\Users\ACER\Downloads\agent project` |
+| Kode | `flue/apps/agent/` (satu-satunya tempat menulis) |
+| Build/uji | `sandbox/` (hasil `sync.cmd`, bukan master) |
+| Zip upload terakhir | `artifacts/pterodactyl-upload-2026-12-06.zip` (zip lama); **belum dibuat ulang untuk Paket B** |
+| Uji terakhir | **1929 LULUS / 0 GAGAL / 6 DILEWATI**, 34 berkas (Paket B pekerja) |
+| Status panel | **tidak ada yang terbukti di panel.** Semua bukti di bawah = lokal |
+
+Suite uji dijalankan: `cd sandbox; cmd /c "test\jalankan-semua-uji.cmd"`.
+Log mentah sesi terakhir: `artifacts/suite-paketb.log`.
+
+> **Sesi Paket B pekerja (2026-12-06):** lihat `artifacts/2026-12-06-paketb-pekerja.md`.
+> Ringkas: gaji tipe `harian` (tarif x hari hadir), prorata bulan pertama, tunjangan harian,
+> tool `atur_gaji` (pemilik), `kena_bpjs`, skema `user_version` 6. Karyawan `bulanan`
+> angkanya **tidak berubah** (uji regresi).
+
+---
+
+## 2. Yang sudah dikerjakan di sesi ini (urut waktu)
+
+### 2.1 Sesi 1 backup v2 — perbaikan JID `@lid` (dikerjakan sesi lain, sudah selesai)
+Foto: tool admin tidak terpasang karena `remoteJid` = `<angka>@lid`, bukan nomor. Sekarang
+`identitasPesan()` memakai `key.senderPn`. Bukti: `test/uji-jid-lid.mjs` 21 cek.
+
+### 2.2 Sesi 2 backup v2 — `backup-kirim` tiap 2 jam + impor `.abk` (sesi lain, selesai)
+- Job `backup-kirim` (`setiapJam: 2`) mengirim SATU paket `ringkas` baru ke `WA_DEV_NUMBER`.
+- Tabel `backup_terkirim` di `data/agent.db`, status `antre|terkirim|gagal|terlalu_besar|dasar`.
+- Impor `.abk` dari nomor dev: `src/backup/impor-abk.ts` + `terimaPaketBackup()`.
+- Bukti: `artifacts/2026-12-05-backup-berkala-impor.md`.
+
+### 2.3 Sesi ini — audit temuan Sesi 2 (BUKAN menulis fitur)
+Saat mengaudit hasil Sesi 2, saya menemukan 2 hal dan **melaporkannya, tidak memperbaikinya**:
+1. `impor-abk.ts` menyimpan `...-2.abk` tetapi `POLA_PAKET` di `paket.ts` belum menerima akhiran
+   `-2`. **Sudah diperbaiki Sesi 2 sendiri** sebelum sesi itu ditutup.
+2. `uji-impor-abk.mjs` gagal 2 cek. **Sudah lolos sekarang**: 37 lulus.
+Satu kegagalan yang saya lihat ternyata karena `sandbox/` belum di-sync ulang.
+
+### 2.4 Sesi ini — folder log galat di zip (BARU)
+Masalah: saat user dapat error WhatsApp di panel, satu-satunya jejak ada di console panel yang
+sulit disalin. Solusi:
+
+- `flue/apps/agent/catat-log.mjs` (baru, 229 baris) — membungkus `process.stdout.write` dan
+  `process.stderr.write`, menulis ke `logs/app-YYYY-MM-DD.log` (semua) dan
+  `logs/galat-YYYY-MM-DD.log` (hanya baris yang cocok pola galat).
+- `boot.mjs` — `import './catat-log.mjs'` sebagai **statement pertama**, sebelum `.env` dan
+  sebelum `dist/server.mjs`.
+- `sync.cmd` — `logs/` ditambahkan ke `/XD`. **Wajib**: `/MIR` akan menghapus folder asing, jadi
+  tanpa ini log hilang tiap sync.
+- `pack-upload.ps1` — `catat-log.mjs` masuk daftar `$wajib`; `logs/BACA-INI.txt` dibuat di zip.
+
+Perilaku keamanan:
+- `CUSTOM_API_KEY`, `BACKUP_PASSPHRASE`, `AGENT_TOKEN`, `JINA_API_KEY` diganti `***` sebelum
+  ditulis. Terbukti dengan uji manual (lihat §5).
+- Simpan 7 hari; berkas diputar ke `.1` di 5 MB.
+- Pengaman anti-loop 500 baris/detik.
+
+### 2.5 Sesi ini — perbaikan 405 WhatsApp (BARU, ini masalah yang user laporkan)
+
+**Gejala user:** "auth nya ga bisa nyambung, aku hapus folder auth_state juga sama sama ga
+munculin QR nya, aneh."
+
+**Diagnosis (dari log panel yang dikirim user, bukan dugaan):**
+
+```
+07:28:54  "class":"baileys","msg":"connected to WA"        <- socket BERHASIL
+07:28:54  "appVersion":{"tertiary":1043857760}             <- versi yang diklaim
+07:28:58  "Connection Failure" -> [whatsapp] koneksi terputus (kode 405)
+```
+
+Kode **405** = `client_too_old`. Bukan 401 (`loggedOut`, sesi dicabut), bukan 403 (`forbidden`).
+Penolakan terjadi **sebelum** QR dibuat, karena itu QR tidak pernah tampil. Menghapus
+`auth_state` tidak menolong — itu justru membuang sesi yang mungkin masih sah.
+
+**Akar masalah:**
+- `src/channels/whatsapp.ts` lama memakai `fetchLatestBaileysVersion()`.
+- Fungsi itu membaca konstanta dari repo Baileys. URL lamanya
+  `raw.githubusercontent.com/.../master/src/Defaults/baileys-version.json` sekarang **404**
+  (repo pindah ke `packages/baileys/`). Terbukti: saya panggil fungsinya, hasilnya
+  `status 404` lalu mengembalikan versi bawaan dengan `isLatest: false`.
+- Versi bawaan `2.3000.1043857760` **ditolak WhatsApp sejak 2026-11-30 ±22:46 UTC**.
+
+**Bukti eksperimen (lokal, identitas baru tanpa akun):**
+
+| Versi diklaim | Sumber | Hasil |
+|---|---|---|
+| `2.3000.1043857760` | bawaan | **TUTUP kode=405** (persis gejala panel) |
+| `2.3000.1057578925` | `fetchLatestWaWebVersion()` | **QR diterima, panjang 237** |
+
+**Perbaikan:**
+- `src/channels/versi-wa.ts` (baru, 130 baris). Urutan sumber:
+  1. `fetchLatestWaWebVersion()` — `client_revision` dari `web.whatsapp.com/sw.js`
+  2. `fetchLatestBaileysVersion()` — hanya kalau `isLatest` **true**
+  3. versi bawaan — + peringatan log
+  Tambahan: cache 1 jam di memori (tidak ditulis ke disk), dan `WA_WEB_VERSION=2.3000.<angka>`
+  sebagai jalan darurat.
+- `src/channels/whatsapp.ts` — pakai `versiWhatsApp()`, log `[wa] versi klien X (sumber)`,
+  dan pesan khusus 405 yang berbunyi **jangan hapus auth_state**.
+- `test/uji-versi-wa.mjs` (baru) — 15 cek, sudah terdaftar di `jalankan-semua-uji.cmd`.
+
+### 2.6 Sesi ini — catatan dokumentasi
+- `AGENTS.md`: butir "Versi klien WhatsApp (2026-12-06)" + `WA_WEB_VERSION` di daftar env.
+- `artifacts/2026-12-06-whatsapp-405-versi-klien.md`: laporan lengkap.
+- `pack-upload.ps1`: `BACA-INI.txt` menjelaskan 405 dan folder `logs/`.
+
+### 2.7 Sesi 5 backup — "jujur soal kiriman" (2026-12-06, SELESAI lokal)
+
+Empat perubahan, satu tujuan: bot tidak boleh membuat user menunggu berkas yang sebenarnya
+sudah berhenti dicoba, dan paket manual tidak boleh terkirim dua kali.
+
+| Butir | Berkas | Isi |
+|---|---|---|
+| A | `src/tools/backup.ts` | `backup_paket` manual menulis `catatBackup(nama,'antre')` **hanya kalau** `antrePaketBackupWa` sukses. Penyebab dua paket beruntun 09:54 -> 10:00 dengan caption "Backup otomatis". |
+| B | `src/backup/jadwal.ts` | `BACKUP_JAM_PAKET` (default 24 = 02:00 sekali sehari) + `BACKUP_SIMPAN_RINGKAS` (default 7, batas 3..72). `JOB_BACKUP` sekarang hasil `konfigurasiJobBackup()` yang dibaca ulang tiap panggilan. |
+| C | `src/app.ts` + `src/backup/jadwal.ts` | `logKonfigurasiBackup()` saat boot: `[backup] paket tiap 24 jam (02:00), simpan 7, kirim tiap 2 jam`. Hanya angka. |
+| D | `src/kirim/antrean.ts`, `src/memori.ts`, `src/devtools/status.ts`, `src/tools/backup.ts` | Berkas gagal 5x: kolom baru `outbox.galat_terakhir` + `outbox.status`; baris ditandai `terkirim` **dan** `gagal_permanen`, dev dapat **tepat satu** pesan (nama, tujuan, percobaan, alasan terakhir), muncul di `status_sistem` (`gagal_kirim`) dan `daftar_backup`. `bersihkanOutbox` tidak membuang baris `gagal_permanen`. |
+| D3 | `src/agents/instruksi-buku.ts` | Kalimat "file sedang dikirim" diganti: kiriman **bisa gagal**, sistem memberi tahu dev, model tidak boleh bilang "sudah terkirim". |
+
+Bukti lokal:
+- `test/uji-backup-jadwal.mjs`: +17 cek (`jamPaketBackup`, `simpanRingkasBackup`, kunci per slot).
+- `test/uji-backup-kirim-berkala.mjs`: +6 cek (paket manual tidak diambil `kirimBerkala`; gagal kirim tidak dicatat `antre`).
+- `test/uji-ekspor.mjs`: +7 cek (gagal 5x -> satu kabar dev, tidak dicoba ke-6, alasan asli ikut).
+- Log boot nyata: `[backup] paket tiap 24 jam (02:00), simpan 7, kirim tiap 2 jam` dan dengan env `=6`/`24`: `[backup] paket tiap 6 jam (06:00), simpan 24, kirim tiap 2 jam`.
+- `jalankan-semua-uji.cmd` -> **1753 LULUS / 0 GAGAL / 6 DILEWATI** (baseline 1718).
+- `node test/uji-panel.mjs` -> SEMUA CEK LULUS.
+
+Catatan: dua uji (`uji-backup-tool.mjs`, `uji-impor-abk.mjs`) sempat gagal karena tool
+`daftar_backup` kini membuka DB memori; keduanya ditutup dengan `closeMemori()` di blok
+pembersihan, dan `daftar_backup` tetap jalan walau tabel outbox tidak terbaca.
+
+Laporan: `artifacts/2026-12-06-jujur-kiriman-jadwal-paket.md`. **Belum diuji di panel.**
+
+### 2.9 Sesi 6 — impor `.abk` lewat folder `data/import/` (2026-12-06)
+
+| Bagian | Berkas | Isi |
+|---|---|---|
+| A | `src/backup/impor-folder.ts` (baru) | `imporFolder()`: `data/import/*.abk` divalidasi lalu **dipindah** ke `data/backup/` tanpa menimpa. Ditolak -> `data/import/ditolak/` + `.alasan.txt` (tidak dihapus). |
+| A | `src/backup/impor-abk.ts` | Aturan nama/ukuran/`BKP1` diangkat ke `validasiPaket()`; `namaUnik()` diekspor. Satu aturan untuk WhatsApp **dan** folder. |
+| B | `src/backup/impor-folder.ts` | Hanya `*.abk.pulihkan` memicu pemulihan; **wajib** paket `lengkap` pengaman terverifikasi dulu, gagal -> batal. Jalur `rencanaPulihkan` -> `terapkanPulihkan` -> `pulihkan-boot` dipakai apa adanya (`pulihkan.ts` tidak diubah). |
+| C | `boot.mjs` | `imporFolder()` dipanggil sebelum `pulihkan-boot.mjs`, dalam try/catch. |
+| D | `pack-upload.ps1` | **`src/` ikut zip** (wajib: `boot.mjs` mengimpornya) + bagian 12 di `BACA-INI.txt`. |
+
+Bukti: `test/uji-impor-folder.mjs` **35 cek**; `jalankan-semua-uji.cmd` **1788 LULUS / 0 GAGAL /
+6 DILEWATI**; `uji-panel.mjs` LULUS. Zip 760 KB / 85 entry, `src/backup/impor-folder.ts`
+terverifikasi ada di dalam zip.
+Laporan: `artifacts/2026-12-06-impor-folder.md`. **Belum diuji di panel.**
+
+Risiko yang perlu diketahui planner: `src/` kini ikut upload dan dijalankan langsung sebagai
+`.ts` (butuh Node >= 22.6 di image; sekarang `nodejs_26`).
+
+### 2.10 E1 — ekspor rekap gaji XLSX/PDF/CSV (2026-12-06)
+
+| Bagian | Berkas | Isi |
+|---|---|---|
+| A | `src/buku/dokumen.ts` | `dokumenRekapGaji()` baru; entri `rekap_gaji: 'Rekap-Gaji'` di `JUDUL_BERKAS`. Angka **hanya** dari `HasilRekapGaji` (`rekapGaji()`); tidak ada hitungan kedua. |
+| B | `src/buku/ekspor/laporan.ts` | `'rekap_gaji'` di `JenisDokumenEkspor` + satu `case` di `bangunDokumen()` (`rekapGaji(p.usaha.id, p.dari.slice(0,7))`). |
+| C | `src/tools/gaji.ts` | tool `ekspor_gaji` (xlsx/pdf/csv), masuk `antreBerkas`; bukan ke `TOOL_GAJI_PEMILIK` (cukup `TOOL_GAJI_KELOLA` karena pemilik termasuk). |
+| D | `src/agents/agent.ts`, `src/agents/instruksi-buku.ts` | tool dipasang di blok `gaji?.boleh_keuangan`; satu baris di daftar tool mode kelola. |
+| E | `test/uji-ekspor.mjs` | blok uji baru: angka baris + TOTAL dibandingkan langsung dengan `rekapGaji()`, tiga format, png/zip ditolak, antrean terisi. |
+
+Batas yang dipegang: `png`/`zip` ditolak (`format_tidak_didukung`); bulan belum final => judul
+`Rekap Gaji (PRATINJAU)`; skema DB tidak berubah; `hitungGaji`, `db.ts`, dan `tools/buku.ts`
+tidak disentuh.
+
+Bukti: `jalankan-semua-uji.cmd` **1865 LULUS / 0 GAGAL / 6 DILEWATI** (baseline 1788);
+`e2e-gaji.mjs` LULUS. Laporan: `artifacts/2026-12-06-e1-ekspor-rekap-gaji.md`.
+**Belum diuji di panel.**
+
+---
+
+## 3. Masalah yang MASIH TERBUKA (ini yang penting untuk planner)
+
+### 3.000 Zip deploy terbaru — SIAP UPLOAD PANEL (2026-12-06 12:50)
+
+**Pakai zip ini, bukan yang 09:40.** Yang 09:40 hanya 18 entry dan **tidak memuat `src/`**,
+padahal sejak Sesi 6 `boot.mjs` mengimpor `./src/backup/impor-folder.ts`. Zip lama itu akan
+mati dengan `ERR_MODULE_NOT_FOUND` setelah `npm install` selesai.
+
+Zip sekarang: `artifacts/pterodactyl-upload-2026-12-06.zip` —
+**761,1 KB / 779.414 byte / 85 entry** (dist/ 6 berkas, src/ 67 berkas `.ts`).
+Tidak memuat `data/`, `auth_state/`, `node_modules/`, `.git/`, `.env`.
+
+Isi yang berubah sejak 09:40:
+- `pack-upload.ps1`: `ENV-CONTOH.txt` + `.env.example` kini memuat `BACKUP_JAM_PAKET` dan
+  `BACKUP_SIMPAN_RINGKAS` (masih dikomentari, default tetap 24/7).
+- `BACA-INI.txt` bagian 1 menegaskan **`src/` wajib ikut**; bagian 3 menjelaskan dua env baru;
+  bagian 9 menjelaskan beda "frekuensi paket" vs "frekuensi kirim"; bagian 12 cara impor folder.
+
+Bukti lokal (bukan panel): suite **1788 LULUS / 0 GAGAL**, exit 0; hasil ekstrak zip tanpa
+`node_modules` berhasil `import('./src/backup/impor-folder.ts')`; boot nyata mencetak
+`[fitur]` + `[backup]` dan `/healthz` = ok; impor folder menolak berkas bukan `BKP1` ke
+`data/import/ditolak/` + `.alasan.txt`.
+
+### 3.000b Riwayat zip 09:40 (usang — jangan dipakai)
+
+User minta zip baru dengan **semua saklar `true`** + `.env.example` di dalam zip, supaya
+pekerjaan user hanya mengisi `.env` lalu start. **Sesi coder ditahan** sampai user selesai uji.
+
+Yang berubah:
+- `flue/apps/agent/.env.example`: ditulis ulang, semua fitur `true` (WA, JADWAL, BUKU,
+  BUKU_GAJI, BACKUP + passphrase terisi, DEVTOOLS, VISION).
+- `pack-upload.ps1`: `ENV-CONTOH.txt` disamakan; **`.env.example` ikut masuk zip**;
+  `BACA-INI.txt` bagian 3 ditulis ulang + bagian 9 baru berisi daftar fitur aktif.
+- `src/app.ts` + `src/notifikasi.ts`: fungsi `logFitur()`. Saat boot mencetak
+  `[fitur] WA=... JADWAL=... BUKU=... BUKU_GAJI=... BACKUP=... DEVTOOLS=... VISION=...
+  PASSPHRASE=...`. Hanya nyala/mati, tidak pernah nilai rahasia. Ada peringatan khusus kalau
+  `BUKU_ENABLED` mati atau `BACKUP_PASSPHRASE` kosong. **Ini yang menjawab keluhan "kenapa
+  fitur tidak muncul" langsung dari log panel.**
+- `src/backup/jadwal.ts`: `opsi.tandai(kunci)` dipanggil juga di `catch`, supaya
+  `BACKUP_ENABLED=true` tidak memicu banjir notifikasi tiap menit.
+
+Zip 09:40 (USANG): **525,2 KB / 537.778 byte / 18 entry**, `dist/providers-DEpGMQT5.mjs`.
+**Jangan dipakai lagi** — tidak memuat `src/`, jadi `boot.mjs` gagal start.
+
+Bukti lokal waktu itu: `jalankan-semua-uji.cmd` → **1718 LULUS / 0 GAGAL / 12 DILEWATI**.
+Laporan: `artifacts/2026-12-06-zip-semua-fitur-on.md`.
+
+### 3.0 Pembukuan "tidak bisa" — SUDAH DIDIAGNOSIS, rencana siap (2026-12-06)
+
+Gejala: user bilang model tidak bisa melakukan pembukuan di panel.
+
+Akar yang paling mungkin: **`BUKU_ENABLED` belum pernah dinyalakan di panel.** Default
+`false` (`src/buku/db.ts:21`); flag mati berarti nol tool pembukuan **dan** nol blok instruksi,
+jadi model benar-benar tidak tahu fitur itu ada. `ENV-CONTOH.txt` di zip 07:53 dan
+`.env.example` sama-sama menulis `# BUKU_ENABLED=false` (dikomentari). `docs/STATUS.md`
+butir 0m sudah menyatakan flag ini belum pernah dinyalakan untuk user sungguhan.
+
+Yang sudah dibuktikan sesi planner (jangan diulang):
+- `test/uji-panel.mjs` lulus: flag mati = `buku_tools=-`; flag nyala = `atur_usaha` lalu tool
+  lengkap.
+- Kode pembukuan utuh di `sandbox/src` dan di `dist/` build terakhir.
+- Migrasi DB asli v3 -> v5 sukses pada salinan; bukan penghalang.
+- `buku.json` yang dihapus tidak dirujuk kode mana pun.
+
+Suspek kedua (kalau flag ternyata sudah nyala): JID tidak cocok bentuk (`@lid` vs
+`@s.whatsapp.net`), sehingga `peranBuku()` tidak menemukan baris `pengguna` ->
+`terdaftar:false` -> tool tidak dipasang. Lihat `src/buku/akun.ts:292-320` dan
+`src/channels/whatsapp.ts:649-662`.
+
+Rencana satu batch + prompt siap tempel: `artifacts/2026-12-06-rencana-pembukuan-hilang.md`
+dan prompt **Sesi 4** di `docs/NEXT-SESSION.md`.
+
+Catatan: menyalakan `BUKU_ENABLED` adalah **tindakan user di panel**, bukan perubahan kode.
+
+### 3.0b Kode 515 (`restartRequired`) belum ditangani khusus
+
+`src/channels/whatsapp.ts:163-186` hanya mengkhususkan 401 dan 405. Kode 515 (normal setelah
+pairing, menurut README baileys) jatuh ke backoff + `laporGalat`, jadi user menerima `[GALAT]`
+untuk hal yang bukan galat dan penyambungan tertunda. Masuk paket Sesi 4.
+
+### 3.1 Bug "banjir notifikasi" — DIPERBAIKI 2026-12-06 (perlu verifikasi sesi coder)
+
+**Status:** `opsi.tandai(kunci)` sekarang dipanggil juga di blok `catch`
+(`src/backup/jadwal.ts`, sekitar baris 228-238). Kunci periode ditulis walau job gagal,
+jadi kegagalan berulang tidak dicoba tiap menit lagi. Proses yang mati di tengah job tidak
+sampai ke `catch`, jadi percobaan ulang setelah crash tetap berjalan.
+
+Ini dikerjakan bersama zip "semua fitur ON" karena `BACKUP_ENABLED=true` akan langsung
+memicu bug ini kalau dibiarkan.
+
+**Sisa yang belum diputuskan:** job `backup-mingguan` (02:30 Minggu) dan `backup-bulanan`
+(03:00 tgl 1) sama-sama `mode: 'lengkap'`. Sekarang `BACKUP_PASSPHRASE` terisi di contoh
+`.env`, jadi keduanya bisa jalan. Kalau user mengganti passphrase jadi kosong, keduanya akan
+gagal sekali per periode (tidak lagi tiap menit) — itu perilaku yang disengaja.
+Uji lama `test/uji-backup-jadwal.mjs:132` (`mingguan tanpa passphrase melempar`) **masih
+berlaku dan tidak diubah**.
+
+Riwayat diagnosis lengkap: `artifacts/2026-12-06-bug-backup-banjir-notifikasi.md`.
+
+User melihat di panel: `[BACKUP] backup-mingguan gagal / Pesan: Mode lengkap memuat kredensial
+WhatsApp dan wajib BACKUP_PASSPHRASE. Paket dibatalkan.` **berulang tiap menit** 02:30–02:34.
+
+**Status kode saat ini (saya cek langsung, jangan percaya ingatan):**
+
+`src/backup/jadwal.ts` sekitar baris 211–233:
+```ts
+try {
+    const hasil = await jalankanJobBackup(...);
+    opsi.tandai(kunci);        // <- MASIH DI DALAM try (baris ~220)
+    ...
+} catch (error) {
+    console.error(...);
+    antreKeDev(`[BACKUP] ${job.nama} gagal\nPesan: ...`);   // <- baris ~230
+}
+```
+Artinya **bug-nya masih ada**: kalau `jalankanJobBackup` melempar, `opsi.tandai(kunci)` tidak
+pernah jalan, kunci periode tidak tertulis, dan penjadwal mencoba lagi tiap menit dalam jendela
+toleransi 5 menit.
+
+**Masalah bawaan yang lebih besar:** job `backup-mingguan` (02:30 Minggu) dan `backup-bulanan`
+(03:00 tgl 1) sama-sama `mode: 'lengkap'`. `src/backup/paket.ts:281-284` melempar
+`butuh_passphrase` untuk mode lengkap tanpa `BACKUP_PASSPHRASE`. Jadi **dua job itu tidak pernah
+menghasilkan paket sama sekali** di server tanpa passphrase. Backup harian (`ringkas`) tetap
+jalan, jadi data tidak hilang — tapi user tidak tahu.
+
+**Rencana perbaikan yang sudah ditulis lengkap:** prompt Sesi 3 di `docs/NEXT-SESSION.md`
+(mulai sekitar baris 170) dan analisis di `artifacts/2026-12-06-bug-backup-banjir-notifikasi.md`.
+Nomor baris di prompt Sesi 3 **sudah saya segarkan** ke kondisi `jadwal.ts` sekarang
+(`tandai` ~220, `catch` ~228, `paket.ts:281-284`).
+
+**Satu keputusan yang perlu diambil planner:** uji lama `test/uji-backup-jadwal.mjs:132`
+(`mingguan tanpa passphrase melempar`) **bertentangan** dengan rencana "turun otomatis ke
+ringkas". Kalau perbaikan itu dipilih, uji tersebut harus **sengaja diubah**, bukan dilonggarkan
+diam-diam. Kalau tidak dipilih, biarkan uji itu.
+
+### 3.2 `WA_WEB_VERSION` — belum diuji di panel
+Kalau panel memblokir `web.whatsapp.com/sw.js` (berbeda dari `web.whatsapp.com/ws` yang dipakai
+socket), versi akan jatuh ke `bawaan` dan 405 bisa muncul lagi. Jalan keluarnya env itu. **Belum
+ada bukti di panel.**
+
+### 3.3 Semua fitur backup — belum diuji di panel
+Termasuk: `backup-kirim` 2 jam, impor `.abk`, pemulihan, kirim berkas `.abk` ke WhatsApp.
+
+### 3.3b Rencana lanjutan backup — Sesi 7 (2026-12-06, BELUM dikerjakan)
+
+Diagnosis: `artifacts/2026-12-06-diagnosis-impor-tidak-terpulih.md`.
+Prompt siap tempel: `docs/NEXT-SESSION.md` bagian "Sesi 7".
+
+**Gejala user di panel:** log `[impor] dipindah: backup-ringkas-20261206-140004.abk` muncul,
+tapi data tidak kembali dan bot menjawab "belum ada, masih kosong".
+
+Akar (sudah dibuktikan lewat uji alur penuh, bukan dugaan):
+1. `data/import/` **hanya memindahkan** ke `data/backup/`; pemulihan hanya terpicu untuk nama
+   berakhiran `.abk.pulihkan`. Uji: sesudah impor `usaha = DB TIDAK ADA`; sesudah
+   `rencanaPulihkan` + `terapkanPulihkan` + `pulihkan-boot` baru `usaha = 7, jurnal = 21`.
+2. `imporFolder()` tidak membuat folder `data/import/` dan tidak mencetak apa pun kalau
+   foldernya tidak ada (`if (!existsSync(dir)) return ringkasan;`).
+3. `src/agents/agent.ts` blok instruksi admin **tidak menyebut** `data/import/`, jadi model
+   tidak bisa memandu user dan menjawab "kosong" (benar untuk "apakah bukunya ada",
+   menyesatkan untuk "apakah backup-nya masuk").
+
+| Butir | Berkas | Isi |
+|---|---|---|
+| A | `src/backup/impor-folder.ts` | `mkdirSync(akarImport(), { recursive: true })` di awal — folder selalu ada |
+| B | `src/backup/impor-folder.ts` | setelah `.abk` dipindah, **satu** kabar ke dev via `antreKeDev`: paket siap, data belum berubah, dua cara memulihkan |
+| C | `src/agents/agent.ts` | satu paragraf instruksi admin soal `data/import/` + beda "dipindah" vs "dipulihkan" |
+| D | `pack-upload.ps1` §12 | tegaskan urutan: pindah dulu, pulihkan belakangan |
+
+Fakta yang wajib dipegang sebelum menyentuh kode:
+- Paket baru lahir dari `backup-harian` (**02:00 sekali sehari**) atau `backup_paket`. `backup-kirim`
+  hanya mengantrekan yang belum terkirim → tanpa paket baru nol pesan. Karena itu mengubah
+  `setiapJam: 2` → `1` **tidak** membuat backup tiap jam.
+- Caption "Backup otomatis (...) Simpan berkas ini di luar server." berasal dari
+  `src/backup/kirim-berkala.ts`, bukan dari tool manual.
+- `.abk` di `data/backup/` adalah berkas aslinya, bukan tanda gagal kirim.
+- Pemulihan otomatis untuk **semua** `.abk` di folder **ditolak** (risiko menimpa data produksi).
+- **Sesi 5 dan 6 SUDAH selesai.** Zip `artifacts/pterodactyl-upload-2026-12-06.zip`
+  (761 KB / 85 entry) sudah diuji user di panel dan jalan.
+
+### 3.3c Diagnosis dari log panel 2026-12-06 — pemulihan berhasil, paketnya kosong
+
+Laporan: `artifacts/2026-12-06-diagnosis-restore-paket-kosong.md`.
+Prompt Sesi 8: `docs/NEXT-SESSION.md` bagian "Sesi 8".
+
+Dari `app-2026-12-06 (1).log` (945 baris):
+
+- 14:00:05 backup **306 KB** `...140004.abk` = data asli user.
+- 14:18:21 `[reset] selesai; data lama di data.sampah-20261206-141414/` — `data/` dipindah, bukan dihapus.
+- 14:18:29 backup **12 KB** `...141829.abk` = kosong, dibuat 8 detik sesudah reset.
+- 14:49:54 impor memindah paket 306 KB (bagus) ke `data/backup/`.
+- 15:11:31 pemulihan **berhasil** tetapi memakai `...141829-3.abk` = **paket 12 KB kosong**.
+- Akibat `renameSync(data, lama)` di `pulihkan-boot.mjs:81`, `data/backup/` ikut pindah ke
+  `data.sebelum-pulih-20261206-151131/data/backup/` → `daftar_backup` tampak kosong.
+
+Kesimpulan: rantai pemulihan **tidak rusak**. User memulihkan paket kosong tanpa pratinjau.
+Data asli masih di `data.sampah-20261206-141414/` dan di paket 306 KB. Pemulihan ulang harus
+memakai paket 306 KB lewat `rencana_pulihkan` (ada pratinjau jumlah baris) — lihat laporan
+bagian "Cara memulihkan data asli".
+
+### 3.4 Temuan yang sengaja TIDAK dikerjakan
+Supaya planner tidak mengira ini terlewat:
+- Parser `.env` di `boot.mjs` **tidak** membuang komentar inline (`KEY=nilai  # catatan` membuat
+  `# catatan` ikut jadi nilai). Bukan bug baru, tapi contoh `.env` di zip sudah saya perbaiki agar
+  tidak menyesatkan. Tidak perlu ubah parser kecuali diminta.
+- `logs/` tidak ikut di-backup (memang tidak perlu).
+
+---
+
+## 4. Aturan yang tidak boleh dilanggar (dari `AGENTS.md`)
+
+- Edit hanya di `flue/apps/agent/`. `sandbox/` bukan master.
+- **Jangan `npm install` tanpa izin user.** `node_modules` 219 MB sudah ada di `sandbox/`.
+- Jangan edit `node_modules/`.
+- Jangan menambah dependency tanpa izin.
+- Jangan bikin logika bot (parsing perintah, routing kata kunci, balasan template).
+- Jangan longgarkan gerbang admin. Admin hanya `WA_DEV_NUMBER`.
+- Jangan kirim mode `lengkap` ke WhatsApp; kirim berkas butuh `BACKUP_PASSPHRASE`; maks 20 MB.
+- Ekstensi `.abk` **jangan** diganti `.zip` (isi terenkripsi akan terbaca "arsip rusak").
+- Laporkan angka uji **apa adanya**, jangan dibulatkan.
+- Bedakan tegas **"terbukti lokal"** vs **"belum diuji di panel"**.
+
+---
+
+## 5. Cara memverifikasi klaim di file ini (kalau planner ragu)
+
+```powershell
+# 1. Kondisi bug banjir masih ada?
+Select-String -Path flue\apps\agent\src\backup\jadwal.ts -Pattern "opsi.tandai|catch \(error\)"
+
+# 2. Mode job yang butuh passphrase
+Select-String -Path flue\apps\agent\src\backup\jadwal.ts -Pattern "backup-mingguan|backup-bulanan"
+
+# 3. Uji yang bertentangan dengan rencana
+Select-String -Path flue\apps\agent\test\uji-backup-jadwal.mjs -Pattern "melempar"
+
+# 4. Uji penuh (dari sandbox, ~3-5 menit)
+cd sandbox; cmd /c "test\jalankan-semua-uji.cmd"
+# Harus: 1788 LULUS / 0 GAGAL / 6 DILEWATI / 31 berkas
+
+# 5. Versi klien WhatsApp sekarang
+cd sandbox; node -e "import('baileys').then(async m=>console.log(JSON.stringify(await m.fetchLatestWaWebVersion())))"
+
+# 6. Isi zip terakhir
+Add-Type -A System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::OpenRead('artifacts\pterodactyl-upload-2026-12-06.zip').Entries.FullName
+```
+
+Hasil uji log galat yang sudah terbukti (uji manual, bukan bagian suite):
+- `[wa] gagal start: EALLOWGIT contoh` → masuk `galat-*.log`
+- `pakai key sk-...` → tertulis `pakai key CUSTOM_API_KEY=***`
+- `Authorization: Bearer abc...` → tertulis `Authorization: Bearer ***`
+- Simulasi pipe putus: log tetap 1 KB, **tidak** loop (percobaan pertama sempat 40 MB, sudah
+  diperbaiki dengan mendeteksi event `error` pada stream).
+
+---
+
+## 6. Berkas kunci di sesi ini
+
+| Berkas | Status | Isi |
+|---|---|---|
+| `flue/apps/agent/catat-log.mjs` | baru | penangkap log + penyamaran rahasia |
+| `flue/apps/agent/src/channels/versi-wa.ts` | baru | pemilihan versi klien + fallback |
+| `flue/apps/agent/src/channels/whatsapp.ts` | diubah | pakai versi baru, pesan 405 |
+| `flue/apps/agent/boot.mjs` | diubah | import catat-log paling awal |
+| `flue/apps/agent/test/uji-versi-wa.mjs` | baru | 15 cek |
+| `flue/apps/agent/test/jalankan-semua-uji.cmd` | diubah | daftarkan uji baru |
+| `sync.cmd` | diubah | kecualikan `logs/` dari `/MIR` |
+| `pack-upload.ps1` | diubah | `catat-log.mjs` wajib + `logs/BACA-INI.txt` |
+| `artifacts/2026-12-06-whatsapp-405-versi-klien.md` | baru | laporan 405 |
+| `artifacts/2026-12-06-bug-backup-banjir-notifikasi.md` | baru | analisis bug banjir |
+| `docs/NEXT-SESSION.md` | diubah | prompt Sesi 3 + nomor baris disegarkan |
+
+---
+
+## 7. Langkah berikut yang saya sarankan (planner yang memutuskan)
+
+Urutan yang masuk akal, dengan alasan:
+
+1. **Minta user menguji zip 405 di panel lebih dulu.** Ini memblokir semua hal lain: selama
+   WhatsApp tidak tersambung, tidak ada tool yang bisa diuji. Yang harus dilihat di log:
+   `[wa] versi klien 2.3000.xxx (waweb)` lalu QR muncul.
+2. **Kalau 405 masih muncul**, periksa sumber versinya. Kalau `(bawaan)`, pakai `WA_WEB_VERSION`.
+3. **Baru kerjakan bug banjir notifikasi** (Sesi 3). Ini tidak memblokir apa pun tapi mengganggu
+   user, dan menyentuh `jadwal.ts` yang sama dengan Sesi 2 — jadi kerjakan **setelah** Sesi 2
+   benar-benar ditutup (sudah).
+4. Uji fitur backup di panel (kirim `.abk`, pulihkan, tunggu kiriman 2 jam).
+
+Hal yang **jangan** dilakukan planner:
+- Jangan menjalankan ulang diagnosis 405 dari nol; sudah ada bukti A/B di §2.5.
+- Jangan mengira `impor-abk` masih rusak; sudah lolos 37 cek.
+- Jangan menyentuh `jadwal.ts` untuk bug banjir secara paralel dengan sesi lain.
+
+---
+
+## 8. Bahasa dan gaya kerja dengan user
+
+- User paham alur, **bukan** source. Jelaskan dengan analogi dan langkah konkret.
+- Jangan minta user menilai kode atau memilih implementasi teknis.
+- Sebut dampak perubahan dalam 1–2 kalimat sebelum mengubah berkas.
+- Jujur soal apa yang belum terbukti. User **secara eksplisit** mengganti sesi karena khawatir
+  halusinasi — jadi setiap klaim di jawaban harus bisa ditunjuk berkasnya.

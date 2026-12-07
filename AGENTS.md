@@ -1,0 +1,300 @@
+# AGENTS.md — aturan workspace
+
+Bacanya sebelum menyentuh file. Dokumen ini yang mencegah sesi berikutnya salah paham.
+
+## Apa isi workspace
+
+Fork pribadi `withastro/flue` **v2.3.1** (framework agent TypeScript) plus satu app Flue yang
+akan dijalankan di Pterodactyl egg Node.js.
+
+App adalah **agent umum** (satu agent, bukan kumpulan app per role): satu agent generik +
+transport WhatsApp + dua tool internet (`web_search`, `web_fetch`) + input gambar. Sejak
+2026-12-03 ada **role pembukuan** di belakang flag `BUKU_ENABLED=false` (mesin, laporan teks,
+29 tool, ekspor XLSX/PDF/PNG/CSV/ZIP, berkas keluar, rekap harian terjadwal). Sejak
+2026-12-04 ada **gaji** di belakang flag sendiri `BUKU_GAJI=false` (18 tool, slip PDF/PNG,
+verifikasi karyawan, impor karyawan CSV/XLSX). Fitur bisnis lain tetap jangan ditambah sebelum
+diminta.
+Folder/package bernama `agent` / `agent-flue`; itu nama netral, bukan tanda semua fitur bisnis
+sudah ada.
+
+## Peta folder
+
+| Path | Isi | Boleh diedit? |
+|---|---|---|
+| `flue/` | Clone upstream + app. Git sendiri. **Satu-satunya tempat menulis kode.** | Ya |
+| `flue/apps/agent/` | App yang dipakai. Semua agent, channel, provider, `boot.mjs`, `package.json` di sini. | Ya |
+| `flue/packages/` | Framework Flue. App memakai `@flue/runtime` **dari npm**, jadi edit di sini tidak otomatis berpengaruh ke app. | Ya, sadar konsekuensinya |
+| `sandbox/` | Salinan hasil `sync.cmd`. Isinya `node_modules` (219,4 MB), `dist/`, `.env`, dan `auth_state/` setelah pairing WhatsApp. Tempat build, run, test. | **Tidak** — hasil generate |
+| `docs/` | Dokumen formal: stack, aturan, deploy. | Ya, kalau keputusan berubah |
+| `artifacts/` | Laporan, zip, output build. Bukan tempat source. | Ya, hasil generate |
+| `sync.cmd` | Salin `flue/apps/agent/` ke `sandbox/`. | Ya |
+| `HANDOFF.md` | Konteks kerja terakhir untuk sesi planner: bukti, masalah terbuka, cara verifikasi. | Ya, tiap akhir sesi |
+| `JALANKAN.cmd` | **Untuk user.** Double-click: cek env -> sync -> build -> start -> buka browser. | Ya |
+| `run-local.cmd` | Versi ringkas sync + build + start (tanpa cek env). | Ya |
+| `pack.cmd` / `pack-upload.ps1` | Sync + build + zip upload dengan entry ber-pemisah `/`. | Ya |
+| `buat-template.cmd` / `buat-template.ps1` | **Dihapus 2026-12-02.** Diganti `duplikat-workspace` yang menyalin seluruh workspace, bukan hanya source. | — |
+| `duplikat-workspace.cmd` / `.ps1` | Klon **seluruh workspace** ke `..\<nama>` untuk klien baru. Tanpa `node_modules`, `.git`, `fl.zip`, `.env`, `auth_state`, `dist` -> 13 MB, bukan 335 MB. `-IkutkanRahasia` untuk cadangan pribadi. | Ya |
+
+`node_modules` hanya ada di `sandbox/` dan tidak pernah ikut tersalin ke `flue/`.
+
+## Alur setiap perubahan
+
+1. Edit di `flue/apps/agent/`.
+2. `cmd /c sync.cmd` dari root workspace.
+3. `npm install --ignore-scripts` **hanya** kalau `package.json` berubah, dan **hanya dengan izin user**.
+   Lalu salin `sandbox/package-lock.json` balik ke `flue/apps/agent/`.
+4. Build di sandbox: `npx vite build`.
+5. Jalankan hasil produksi: `node boot.mjs` dengan `PORT` dan `WA_ENABLED=false`.
+6. Uji `/healthz` lalu endpoint agent. Pakai data uji, bukan data klien.
+7. Review `git -C flue diff`. Satu perubahan = satu tujuan.
+8. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
+
+## Larangan
+
+- **Ikut dokumentasi resmi Flue; jangan mengarang API.** Baca `npx flue docs read <halaman>`
+  sebelum memakai API baru. Kalau API tidak ada di dokumentasi, catat di `artifacts/` dan
+  tanya — jangan dikarang. Detail: `docs/RULES.md` bagian 5.
+- **Jangan `npm install`, `npm create`, atau download dependency tanpa izin user.** Kuota mahal
+  dan `node_modules` 219 MB sudah ada di `sandbox/`.
+- Jangan edit, hapus, atau patch `node_modules/`. Jangan salin balik ke `flue/`.
+- Jangan taruh API key/token di file yang masuk git. `.env` hanya di sandbox dan di server.
+- Jangan bikin bot logic: parsing command, routing kata kunci, balasan template, menu bernomor,
+  atau menolak pesan yang tidak cocok pola. Keputusan ada di model, kode hanya transport.
+- Jangan upload `.git/`, `node_modules/`, atau `.env` ke server.
+- Jangan build di server. `dist/` dibangun lokal di `sandbox/`.
+- Jangan mengedit `sandbox/` sebagai master; semua perubahan kembali ke `flue/`.
+
+## Fakta deploy (sudah dikonfirmasi user)
+
+- Panel: Pterodactyl, egg Node.js, Docker image `ghcr.io/parkervcp/yolks:nodejs_26`.
+- Startup command egg **terkunci** (tidak bisa diedit user): `npm install` dijalankan **setiap
+  boot** kalau `/home/container/package.json` ada, lalu `/usr/local/bin/${CMD_RUN}`.
+  Entry yang dijalankan ditentukan nilai `CMD_RUN`, bukan `package.json` saja.
+  **Di panel ini `CMD_RUN` = `npm start` (dikonfirmasi 2026-12-02)**, jadi jalurnya
+  `npm start` -> `node boot.mjs` dan paket upload sudah cocok. Kalau suatu saat nilainya
+  berbeda, tambahkan file entry yang cocok; jangan mencoba mengubah startup.
+- `SERVER_PORT` dari panel dipetakan ke `PORT` oleh `boot.mjs`.
+- `dist/` dibangun lokal; server tidak punya console untuk build.
+- Jangan upload seluruh `flue/`: itu monorepo framework (`private`, pnpm, `@flue/runtime:
+  "workspace:*"`), `npm install` di root gagal dan root tidak punya script `start`. Yang
+  di-deploy hanya app (`flue/apps/agent`) + `dist/`; framework datang dari npm.
+- `.npmrc` wajib berisi `ignore-scripts=true` **dan** `allow-git=all`. Tanpa `allow-git`,
+  npm di image server menolak `libsignal` (`EALLOWGIT`), `node_modules` tidak terbentuk, dan
+  `dist/server.mjs` gagal dengan `ERR_MODULE_NOT_FOUND @flue/runtime`.
+- Detail lengkap: `docs/DEPLOY-PTERODACTYL.md`.
+
+## Kondisi app saat ini
+
+- **Paket C pekerja: P14 absensi massal + P2 upah per jam (2026-12-07)**: `catat_absensi` satu tool
+  tiga cara — banyak karyawan (`semua_karyawan`/daftar nama), pola sebulan (`pola`), salin bulan
+  lalu (`salin_dari`). Inti `absensiMassal()` di `src/buku/gaji.ts`; **pola dan salin selalu
+  pratinjau** (`simpan` bawaan false), **tidak menimpa** tanggal yang sudah ada (dilewati +
+  disebut), salin menyebut sumbernya. Tipe `per_jam` di picklist: gaji = `gaji_pokok` × jam dari
+  `absensi.jam_masuk`..`jam_keluar`, tanpa kolom baru. Skema tidak berubah. Bukti: **1936 cek /
+  0 gagal / 6 dilewati**, `artifacts/2026-12-07-paket-c-absensi-per-jam.md`. Belum diuji di panel.
+- Agent: `src/agents/agent.ts`, nama agent `agent`, route `/agents/agent`.
+- Instruksi: asisten AI umum + aturan pemakaian `web_search`/`web_fetch` + aturan membaca gambar
+  + aturan memori (kapan `ingat`, `cari_arsip`, `minta_hapus`) + aturan pengingat terjadwal
+  + aturan admin untuk nomor dev. Waktu sekarang (WIB) ditempel tiap turn.
+- Tool: `src/tools/search.ts` (`web_search` -> `https://s.jina.ai/<kueri>`), `src/tools/fetch.ts`
+  (`web_fetch` -> `https://r.jina.ai/<url>`), `src/tools/http.ts` (utilitas transport Jina).
+  Keduanya butuh env `JINA_API_KEY`; balasan Jina berupa Markdown bersih
+  (`X-Retain-Images: none` untuk hemat token). Tanpa dependency baru.
+- **Memori jangka panjang** (`src/memori.ts`, `src/tools/memori.ts`): SQLite `data/agent.db` dengan
+  tabel `profil` (fakta per nomor), `arsip` (+FTS5), `permintaan`, `outbox`, `galat`, `job`.
+  Tool user: `ingat`, `cari_arsip`, `minta_hapus`, `cek_permintaan`. Tool admin (hanya untuk
+  `WA_DEV_NUMBER`): `daftar_permintaan`, `putuskan_permintaan`, `lihat_galat`, `kirim_ke_dev`.
+  Penghapusan memori **wajib disetujui dev**.
+- **Percakapan durabel**: `src/db.ts` -> `data/flue.db` via `sqlite()` dari `@flue/runtime/node`.
+- **Notifikasi ke dev**: `src/notifikasi.ts` (antrean `outbox`, retry, batas percobaan).
+- **Penangkap galat**: `src/log.ts` (`observe()` + `uncaughtException`/`unhandledRejection`).
+  Hanya kegagalan terminal yang dikirim ke dev; galat per-turn/per-tool dicatat lokal.
+- **Jadwal**: `src/jadwal.ts`, 4 job perawatan (tanpa dependency, tanpa panggilan model) **plus
+  pengirim pengingat buatan user**: tiap menit mengambil `tugas` yang jatuh tempo, menyusun
+  kalimat lewat model di percakapan internal, lalu menaruhnya di `outbox`. Juga memanggil
+  `periksaJadwalBuku()` untuk rekap harian pembukuan. Tanpa dependency baru
+  (lihat `docs/DECISIONS.md`). `JADWAL_ENABLED=false` mematikan semuanya; `JADWAL_UJI=<nama>`
+  untuk uji satu job (`buku-rekap-harian` menjalankan rekap pembukuan).
+- **Pengingat user**: tool `jadwalkan`, `daftar_jadwal`, `batal_jadwal`
+  (`src/tools/jadwal.ts`), waktu WIB (`src/waktu.ts`), tabel `tugas`. Tool ini hanya dipasang
+  untuk JID WhatsApp.
+- **Pembukuan (Sesi 1 + Sesi 2, `BUKU_ENABLED=false`)**: `src/buku/` (db, akun, jurnal, periode,
+  laporan, format, pengguna, administrasi, dokumen, berkas, jadwal, `ekspor/{xlsx,pdf,png,csv,zip,laporan}.ts`),
+  **11 tool** di `src/tools/buku.ts` + 17 tool di `src/tools/buku-admin.ts`, blok instruksi per peran di
+  `src/agents/instruksi-buku.ts`, database `data/pembukuan.db`, berkas ekspor di `data/ekspor/`.
+  Berkas keluar lewat outbox yang sama dengan notifikasi (`antreBerkas` + `pasangPengirimBerkas`
+  di channel); rekap harian 20:00 lewat tabel `jadwal_buku` + kunci `kunci_job`.
+  Bukti: **603 cek** di `test/` (lihat `artifacts/2026-12-03-pembukuan-fase2.md`).
+  Caranya: `test/jalankan-semua-uji.cmd`.
+- **Gaji (Sesi 3, `BUKU_GAJI=false` terpisah dari `BUKU_ENABLED`)**: `src/buku/gaji.ts` (karyawan,
+  absensi, lembur, pinjaman, hitung, finalisasi, verifikasi kode, rekap), `src/buku/slip.ts`
+  (dokumen slip), `src/buku/ekspor/slip.ts` (render PDF/PNG), **17 tool** di `src/tools/gaji.ts`,
+  blok instruksi gaji di `src/agents/instruksi-buku.ts`. Skema `user_version = 3` (7 tabel gaji).
+  Gaji hanya pemilik/admin; **finalisasi, kirim slip, dan pinjaman hanya pemilik**; karyawan hanya
+  `verifikasi_karyawan`/`slip_saya`/`pinjaman_saya`. **Slip hanya ke nomor terverifikasi**; kode
+  hanya dibuat saat karyawan sendiri menghubungi bot. **BPJS/PPh 21 estimasi**, bukan kepatuhan
+  pajak. Nomor rekening tidak pernah masuk log/audit/slip. Bukti: **211 cek**
+  (`uji-gaji.mjs` 165 + `e2e-gaji.mjs` 46), lihat `artifacts/2026-12-04-pembukuan-gaji.md`.
+- **Perbaikan HPP + batch karyawan + saldo minus (Sesi 4, 2026-12-04)**: tool baru
+  **`catat_penjualan`** (`src/tools/buku.ts`) menulis SATU jurnal empat baris — Kas debit omzet,
+  Penjualan kredit omzet, HPP debit, **Persediaan (1301) kredit** — karena `catat_transaksi` hanya
+  bisa dua baris dan dulu mengkredit Kas untuk HPP (Kas berkurang dua kali, Persediaan tidak turun;
+  neraca tetap balance sehingga tidak terlihat). Tool baru **`tambah_karyawan_batch`** +
+  **`impor_karyawan`** (`src/buku/gaji.ts`, `src/buku/impor.ts`) untuk daftar karyawan massal
+  (atomik, deteksi konflik nama, CSV/XLSX dari `data/masuk/`). Gerbang **`saldo_minus`** di
+  `catat_transaksi`/`catat_penjualan`: tolak dulu, simpan hanya dengan `izinkan_saldo_minus`.
+  Skema tidak berubah (`user_version = 3`). Bukti: **1015 cek** di 12 berkas + 3 uji model
+  sungguhan, lihat `artifacts/2026-12-04-perbaikan-hpp-batch.md`.
+- **Backup + pemulihan + autobackup (Sesi 1 devtools, 2026-12-05)**: `src/backup/` (salinan,
+  enkripsi BKP1 AES-256-GCM, paket, tujuan lokal, jadwal 4 job, pulihkan dua tahap),
+  `pulihkan-boot.mjs` (dipanggil `boot.mjs` **sebelum** `dist/server.mjs`), **4 tool admin** di
+  `src/tools/backup.ts` (`backup_paket`, `daftar_backup`, `rencana_pulihkan`, `terapkan_pulihkan`).
+  Mode `ringkas`/`lengkap` (wajib `BACKUP_PASSPHRASE`)/`folder` (tanpa enkripsi, tanpa
+  `auth_state`)/`+media`. Urutan wajib tulis -> verifikasi -> baru hapus. Pemulihan menukar data
+  saat boot, all-or-nothing; data lama di `data.sebelum-pulih-<stamp>/` (saudara `data/`, bukan di
+  dalamnya). Flag `BACKUP_ENABLED=false`. Skema tidak berubah. Bukti: **1437 cek / 0 gagal / 6
+  dilewati**, `artifacts/2026-12-05-sesi-1-backup.md`.
+- **Backup berkala + impor `.abk` (Sesi 2 backup v2, 2026-12-06)**: job **`backup-kirim`** tiap
+  2 jam (`src/backup/kirim-berkala.ts`) mengirim SATU paket `ringkas` yang belum terkirim ke
+  `WA_DEV_NUMBER`; catatan di tabel `backup_terkirim` (`data/agent.db`) supaya restart tidak
+  mengirim ulang; `terkirim` ditulis di `src/channels/whatsapp.ts` setelah `sendMessage` sukses;
+  tanpa paket baru = nol pesan/kuota; run pertama menandai paket lama `dasar`; `lengkap`/`folder`
+  tidak pernah dikirim; cabang "hari Minggu saja" dihapus. Berkas `.abk` dari nomor dev kini
+  diterima (`src/backup/impor-abk.ts` + `terimaPaketBackup`): nama wajib
+  `backup-(ringkas|lengkap|folder)-YYYYMMDD-HHMMSS.abk`, maks 20 MB, kepala `BKP1`, disimpan ke
+  `data/backup/` tanpa menimpa. Bukti: `jalankan-semua-uji.cmd` **1703 cek / 0 gagal / 6
+  dilewati**, `artifacts/2026-12-05-backup-berkala-impor.md`. Belum diuji di panel.
+- **Jujur soal kiriman + jadwal paket fleksibel (2026-12-06)**: (A) `backup_paket` manual kini
+  menulis `catatBackup(nama,'antre')` hanya kalau paket benar-benar masuk antrean, jadi
+  `backup-kirim` tidak mengirim paket yang sama dua kali; (B) env **`BACKUP_JAM_PAKET`**
+  (default 24 = 02:00 sekali sehari; 1..23 = paket ringkas tiap N jam lewat `setiapJam` yang
+  sudah ada) dan **`BACKUP_SIMPAN_RINGKAS`** (default 7, batas 3..72) — tanpa env perilakunya
+  sama persis seperti sebelumnya; (C) satu baris log boot
+  `[backup] paket tiap 24 jam (02:00), simpan 7, kirim tiap 2 jam`; (D) berkas yang gagal 5x
+  tidak hilang diam-diam: kolom baru `outbox.galat_terakhir` + `outbox.status`, baris ditandai
+  `terkirim` **dan** `status='gagal_permanen'`, dev menerima TEPAT SATU pesan (nama, tujuan,
+  jumlah percobaan, alasan terakhir) tanpa berkasnya, dan `status_sistem`/`daftar_backup`
+  menampilkannya; instruksi pembukuan diganti: kiriman bisa gagal dan model tidak boleh
+  menjanjikan berkas sampai. Bukti: **1753 cek / 0 gagal / 6 dilewati** (baseline 1718),
+  `uji-panel.mjs` LULUS, log boot nyata. `artifacts/2026-12-06-jujur-kiriman-jadwal-paket.md`.
+  Belum diuji di panel.
+- **Impor `.abk` lewat folder `data/import/` (Sesi 6, 2026-12-06)**: `src/backup/impor-folder.ts`
+  (`imporFolder()`) dipanggil `boot.mjs` **sebelum** `pulihkan-boot.mjs`, dalam try/catch.
+  `.abk` biasa divalidasi (nama/maks 20 MB/kepala `BKP1` lewat `validasiPaket()` di
+  `impor-abk.ts`, satu aturan dengan jalur WhatsApp) lalu **dipindah** ke `data/backup/` tanpa
+  menimpa; berkas ditolak dipindah ke `data/import/ditolak/` + `.alasan.txt` (tidak dihapus).
+  Hanya nama berakhiran **`.abk.pulihkan`** yang memicu pemulihan otomatis, dan wajib membuat
+  paket `lengkap` pengaman terverifikasi lebih dulu (gagal -> batal, data utuh). `pulihkan.ts`
+  tidak diubah. **`src/` sekarang wajib ikut zip upload** karena `boot.mjs` mengimpornya
+  (Node image menjalankan `.ts` langsung); `pack-upload.ps1` sudah menyalinnya dan `BACA-INI.txt`
+  punya bagian 12. Bukti: `uji-impor-folder.mjs` 35 cek, suite **1788 cek / 0 gagal / 6 dilewati**,
+  `artifacts/2026-12-06-impor-folder.md`. Belum diuji di panel.
+- **Reset keras + devtools (Sesi 2 devtools, 2026-12-05)**: `src/backup/reset.ts` (frasa
+  `HAPUS SEMUA DATA` + kode 6 angka 10 menit + backup `lengkap` wajib terverifikasi + batas
+  1x/24 jam), `reset-boot.mjs` (memindah `data/` ke `data.sampah-<stamp>/` **saat boot**;
+  `auth_state/` tidak disentuh), `jaga-boot.mjs` (penghitung boot-loop + pembatal aksi
+  menggantung), `src/laju.ts` (batas laju 1 jam), `src/devtools/{status,aksi,berkas}.ts`, **9 tool
+  admin** di `src/tools/devtools.ts` (`status_sistem`, `diagnosa`, `rencana_reset`, `reset_data`,
+  `restart_server`, `batal_restart`, `matikan_server`, `jalan_job`, `bersihkan_berkas`) + `POST
+  /dev/reset` bergerbang `AGENT_TOKEN`. Flag `DEVTOOLS_ENABLED=false`. Skema tidak berubah. Bukti:
+  **1536 cek / 0 gagal / 6 dilewati**, `artifacts/2026-12-05-sesi-2-reset-devtools.md`.
+- Multi-buku (Sesi E, 2026-12-05): satu nomor boleh punya beberapa buku terpisah (misalnya
+  "Toko" usaha + "Pertanian" pribadi). Skema naik `user_version = 5`: tabel `usaha` dibangun ulang
+  tanpa `UNIQUE(pemilik_jid)` + kolom `tipe_buku`, tabel baru `buku_aktif (jid, usaha_id)`.
+  `peranBuku()` membaca `buku_aktif` dulu lalu jatuh ke buku pertama (perilaku lama), jadi semua
+  tool lama tetap memakai `usaha_id` dari situ. Tool baru **`daftar_buku`** + **`pilih_buku`**
+  (karyawan tidak bisa pindah buku); `atur_usaha` dapat `baru` + `tipe_buku`. Isolasi per buku
+  berlaku untuk laporan, jurnal, gaji, ekspor, dan jadwal. Bukti: **66 cek baru**,
+  `jalankan-semua-uji.cmd` **1239 cek lolos / 0 gagal / 6 dilewati**, migrasi diuji pada salinan
+  database v3 asli tanpa kehilangan baris: `artifacts/2026-12-05-sesi-e-multibuku.md`.
+- Antrean kirim + gabung pesan masuk (Sesi 3 devtools, 2026-12-05): satu jalur kirim keluar di
+  `src/kirim/` (`antrean.ts` jeda per tujuan `KIRIM_JEDA_MS` default 5 dtk + gabung teks `\n\n`
+  maks 4000 char + berkas tidak digabung + batas global 1/dt & 30/menit + tabel `kirim` di
+  `agent.db` supaya restart tidak burst; `transport.ts` registry per awalan JID). `notifikasi.ts`
+  jadi pembungkus tipis dengan API sama + `devJid()`. `whatsapp.ts` menggabung
+  pesan masuk per JID (`KIRIM_GABUNG_MS` default 4 dtk, batas keras 12 dtk) dan balasan agent
+  lewat antrean. Channel Telegram **sudah dihapus** (lihat butir berikut).
+- **Telegram dihapus + backup lewat WhatsApp (2026-12-05)**: `src/channels/telegram.ts`,
+  `src/backup/tujuan-telegram.ts`, `uji-telegram-polling.mjs`, `uji-telegram-flag.mjs` dihapus,
+  bersama seluruh env `TELEGRAM_*`. Transport sekarang hanya WhatsApp; `namaTransport()` tidak
+  punya cabang `tg:` lagi dan baris `tg:` lama cukup disaring `polaTujuanSiap()` (tidak membuang
+  data, hanya tidak memakan jatah ambil). Jalur backup keluar: `src/backup/kirim-wa.ts` —
+  setiap paket terverifikasi -> **kabar teks** ke `WA_DEV_NUMBER`; paket **ringkas hari Minggu**
+  -> berkas `.abk` ke nomor dev, wajib `BACKUP_PASSPHRASE`, maks 20 MB. **Mode `lengkap`
+  (memuat `auth_state/`) tidak pernah dikirim.** `BACKUP_TUJUAN` kini hanya `lokal`. Bukti:
+  `jalankan-semua-uji.cmd` **1607 cek / 0 gagal / 6 dilewati** (26 berkas),
+  `artifacts/2026-12-05-hapus-telegram-backup-wa.md`. Belum diuji di panel.
+- **Versi klien WhatsApp (2026-12-06)**: `src/channels/versi-wa.ts` memilih versi klien
+  handshake dengan urutan `fetchLatestWaWebVersion()` (langsung dari `web.whatsapp.com/sw.js`)
+  -> `fetchLatestBaileysVersion()` (hanya kalau `isLatest`) -> versi bawaan + peringatan log.
+  Sebabnya: `fetchLatestBaileysVersion()` membaca konstanta repo (URL-nya kini 404) dan
+  nilainya `2.3000.1043857760` ditolak WhatsApp dengan **405 client_too_old** sejak
+  2026-11-30, sehingga QR tidak pernah muncul. Kode 405 kini punya pesan sendiri ("jangan
+  hapus auth_state"). Env darurat `WA_WEB_VERSION=2.3000.<angka>`. Cache 1 jam di memori,
+  tidak ditulis ke disk. Bukti lokal: versi basi -> 405, versi live -> QR diterima;
+  `uji-versi-wa.mjs` 15 cek; suite **1718 cek / 0 gagal / 6 dilewati** (30 berkas),
+  `artifacts/2026-12-06-whatsapp-405-versi-klien.md`. Belum diuji di panel.
+- Gambar: channel mengunduh `imageMessage` -> `attachments`. Vision **aktif secara default**;
+  matikan dengan `CUSTOM_VISION=false`. Gambar yang pernah masuk di-cache (maks 20, 30 menit)
+  supaya balasan atas gambar bisa membacanya ulang.
+- Reply: channel membaca `contextInfo.quotedMessage` lalu menambahkan blok kutipan ke `body`.
+  Tetap `kind: 'user'` (lihat `docs/DECISIONS.md`).
+- Channel: `src/channels/whatsapp.ts` (baileys), transport saja + arsip masuk/keluar.
+  `WA_ENABLED=false` mematikan.
+- QR: kalau `WA_PAIRING_NUMBER` kosong, `qrcode-terminal` mencetak QR blok Unicode ke console;
+  kalau nomor diisi, jalur kode pairing yang dipakai.
+- Provider: `src/provider.ts`. Model **hanya** lewat endpoint OpenAI-compatible sendiri
+  (`CUSTOM_BASE_URL` + `CUSTOM_MODEL` + `CUSTOM_API_KEY`). Tidak ada fallback ke provider
+  bawaan Pi. Kalau env itu kosong, server tetap hidup dan `/healthz` tetap `ok`, tapi setiap
+  pesan gagal dengan pesan yang menyebut env yang kurang.
+- Build: `npx vite build` -> `dist/server.mjs`, `dist/app.mjs`, `dist/providers-*.mjs`.
+  Semua import runtime hanya dependency produksi.
+- Env baru: `WA_DEV_NUMBER` (wajib untuk fitur dev), `AGENT_TOKEN` (opsional, kunci route
+  `/agents/*`), `WA_WEB_VERSION` (opsional, `2.3000.<angka>`; jalan darurat kalau WhatsApp
+  menolak versi klien dengan kode 405), `JADWAL_ENABLED`, `JADWAL_UJI` (uji satu job), `MEMORI_DB` (opsional, path DB memori),
+  `BUKU_ENABLED` (default false; menyalakan role pembukuan), `BUKU_DB` (opsional, path DB pembukuan),
+  `BUKU_GAJI` (default false; menyalakan gaji, hanya berlaku kalau `BUKU_ENABLED` juga nyala),
+  `BACKUP_ENABLED` (default false; menyalakan autobackup + tool backup dev), `BACKUP_PASSPHRASE`
+  (wajib untuk paket mode `lengkap` **dan** untuk mengirim paket ringkas ke WhatsApp),
+  `BACKUP_TUJUAN` (default `lokal`; tujuan luar sudah dihapus),
+  `BACKUP_JAM_PAKET` (default 24 = sekali sehari 02:00; 1..23 = paket ringkas tiap N jam),
+  `BACKUP_SIMPAN_RINGKAS` (default 7, batas 3..72; retensi paket ringkas),
+  `DEVTOOLS_ENABLED` (default false; menyalakan 9 tool devtools untuk nomor dev), `KIRIM_JEDA_MS`
+  (default 5000; jeda minimum per tujuan), `KIRIM_GABUNG_MS` (default 4000; jendela gabung pesan
+  masuk WhatsApp).
+- Kontrak API Flue yang dipakai: `docs/FLUE-CONTRACT.md`.
+
+## Dokumen
+
+Urutan baca untuk sesi baru:
+
+1. `AGENTS.md` (file ini) — aturan kerja, larangan, fakta deploy.
+2. `HANDOFF.md` — konteks kerja terakhir: apa yang terbukti, apa yang masih terbuka, dan cara
+   memverifikasi ulang setiap klaim. **Wajib dibaca sesi planner.**
+3. `docs/STATUS.md` — kondisi terakhir: apa yang sudah terbukti dan belum, langkah berikut.
+4. `docs/CODE-MAP.md` — fungsi tiap file dalam bahasa manusia, dan di mana mengubah.
+5. `docs/RULES.md` — aturan kerja dan keamanan.
+6. `docs/DECISIONS.md` — alasan keputusan yang sudah diambil.
+7. `docs/DEPLOY-PTERODACTYL.md` — kontrak upload, env, start, verifikasi.
+8. `docs/DUPLIKAT-KLIEN.md` — cara duplikat seluruh workspace per klien (satu klien = satu workspace).
+
+Pelengkap:
+
+- `docs/NEXT-SESSION.md` — prompt siap tempel untuk membuka sesi baru.
+- `docs/TES-BACKUP-WHATSAPP.md` — **untuk user**: langkah uji backup lewat WhatsApp dari lokal
+  sampai panel, lengkap dengan keluaran yang diharapkan dan cara membuka berkas `.abk`.
+- `docs/PLAYBOOK.md` — cara meniru alur ini ke project lain tanpa kacau.
+- `docs/STACK.md` — stack, struktur, target deploy.
+- `CARA-JALANIN-FLUE (1).md` — quickstart untuk manusia.
+- `artifacts/` — laporan bertanggal; bisa dibaca ulang tanpa konteks chat.
+
+## Cara kerja dengan user
+
+- User paham alur agent, **bukan** source. Jelaskan dengan analogi dan langkah konkret; jangan
+  minta user menilai kode atau memilih implementasi teknis.
+- Bedakan tegas "terbukti lokal" vs "belum diuji di server". Jangan klaim jalan di server tanpa
+  log panel.
+- Sebelum mengubah file: sebut dampaknya dalam 1-2 kalimat. Sebelum menambah dependency: minta
+  izin, sebut ukuran dan fungsinya.
+- Akhir sesi: perbarui `docs/STATUS.md` dan tulis laporan di `artifacts/` kalau ada perubahan
+  besar.

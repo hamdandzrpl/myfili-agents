@@ -1,0 +1,822 @@
+import { createFlueClient } from '@flue/sdk';
+import makeWASocket, {
+	DisconnectReason,
+	downloadMediaMessage,
+	useMultiFileAuthState,
+	type WAMessage,
+	type WASocket,
+} from 'baileys';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import qrcode from 'qrcode-terminal';
+import { laporGalat } from '../log.ts';
+import { simpanArsip, tandaiBackupTerkirim } from '../memori.ts';
+import { bacaBerkasKeluar } from '../buku/berkas.ts';
+import { periksaPaketBackup } from '../backup/kirim-wa.ts';
+import { namaPaketDariJalur } from '../backup/kirim-berkala.ts';
+import { gajiAktif } from '../buku/db.ts';
+import { BATAS_BERKAS_MASUK, simpanBerkasMasuk } from '../buku/impor.ts';
+import { simpanPaketMasuk, keteranganPaketMasuk } from '../backup/impor-abk.ts';
+import { versiWhatsApp } from './versi-wa.ts';
+import {
+	mulaiAntrean,
+	pasangPengirim,
+	pasangPengirimBerkas,
+	antreKirim,
+	devJid,
+} from '../notifikasi.ts';
+
+// Channel = pipa. Tidak ada parsing perintah, tidak ada balasan template.
+// Semua isi pesan diteruskan ke agent; semua jawaban agent diteruskan ke chat.
+
+const MOUNT = '/agents/agent';
+const AUTH_DIR = 'auth_state';
+const MAX_PANJANG_PESAN = 4000;
+const batasWaktuPesan = 5 * 60 * 1000;
+
+// Batas menunggu jawaban agent. Tanpa batas, satu submission yang macet membuat
+// percakapan menggantung: indikator "mengetik" menyala terus dan user tidak
+// pernah dapat balasan. Lewat batas ini, kegagalan dicatat dan user dibiarkan
+// mengirim pesan lagi (tidak ada balasan template; itu tetap urusan model).
+const BATAS_BALASAN_MS = 4 * 60 * 1000;
+
+type Fetcher = { fetch: (request: Request) => Response | Promise<Response> };
+
+const sudahDilihat = new Map<string, number>();
+let berjalan = false;
+
+export function startWhatsApp(app: Fetcher): void {
+	if (berjalan) return;
+	if (process.env.WA_ENABLED === 'false') {
+		console.log('[wa] dimatikan lewat WA_ENABLED=false');
+		return;
+	}
+	berjalan = true;
+	void sambung(app).catch((error) => {
+		console.error('[wa] gagal start:', error);
+		laporGalat('whatsapp:start', error);
+	});
+}
+
+// Panel Pterodactyl hanya teks. Mode small memakai blok Unicode tanpa ANSI, jadi QR
+// tetap tampil selama tema console gelap (teks terang di latar gelap).
+function tampilkanQr(qr: string): void {
+	console.log('[wa] scan QR ini: WhatsApp > Perangkat tertaut > Tautkan perangkat.');
+	qrcode.generate(qr, { small: true }, (teks: string) => console.log(teks));
+	console.log('[wa] QR cepat kedaluwarsa. Kalau tidak terbaca, isi WA_PAIRING_NUMBER untuk kode pairing.');
+}
+
+async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
+	const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+	const pilihan = await versiWhatsApp();
+	const { version } = pilihan;
+
+	// Catat sumber versi sekali per sambungan: kalau WhatsApp menolak dengan
+	// kode 405, log ini yang menunjukkan apakah versinya basi.
+	if (pilihan.sumber === 'bawaan') {
+		console.warn(
+			`[wa] versi klien memakai nilai bawaan ${version.join('.')} (${pilihan.catatan ?? 'sumber gagal'}); ` +
+				'kalau muncul kode 405, isi WA_WEB_VERSION di .env.',
+		);
+	} else {
+		console.log(`[wa] versi klien ${version.join('.')} (${pilihan.sumber})`);
+	}
+
+	const sock = makeWASocket({
+		version,
+		auth: state,
+		syncFullHistory: false,
+		markOnlineOnConnect: false,
+	});
+
+	sock.ev.on('creds.update', saveCreds);
+
+	sock.ev.on('connection.update', async (update) => {
+		const { connection, lastDisconnect, qr } = update;
+
+		if (qr) {
+			const nomor = process.env.WA_PAIRING_NUMBER?.replace(/\D/g, '');
+			if (nomor) {
+				const kode = await sock.requestPairingCode(nomor);
+				console.log(`[wa] kode pairing: ${kode} (masukkan di WhatsApp > Perangkat tertaut)`);
+			} else {
+				tampilkanQr(qr);
+			}
+		}
+
+		if (connection === 'open') {
+			console.log('[wa] tersambung');
+			// Antrean notifikasi ke dev baru bisa jalan setelah socket siap.
+			// Pemotongan panjang terjadi di sini, bukan di antrean: isi pesan
+			// tidak diubah, hanya dipecah sesuai batas pesan WhatsApp.
+			pasangPengirim(async (tujuan, teks) => {
+				for (const bagian of potong(teks, MAX_PANJANG_PESAN)) {
+					await sock.sendMessage(tujuan, { text: bagian });
+				}
+			});
+			// Berkas keluar (rekap, laporan) memakai antrean yang sama. Path
+			// diperiksa ulang di sini: kalau baris antrean sudah tidak aman
+			// (mis. berkas dihapus atau path diubah), pengiriman ditolak dan
+			// kegagalannya dicatat, bukan diam-diam mengirim file lain.
+			pasangPengirimBerkas(async (item) => {
+				// Paket backup punya aturan sendiri: hanya mode ringkas, hanya dari
+				// data/backup, wajib terenkripsi passphrase dev. Periksa ulang di
+				// sini supaya baris antrean lama/dimanipulasi tetap ditolak.
+				if (item.jenis === 'backup') {
+					const cek = periksaPaketBackup(item.berkas);
+					if (!cek.ok) throw new Error(cek.alasan ?? 'paket backup tidak boleh dikirim');
+					const jalur = resolve(process.cwd(), item.berkas);
+					await sock.sendMessage(item.tujuan, {
+						document: readFileSync(jalur),
+						mimetype: item.mime ?? 'application/octet-stream',
+						fileName: item.nama ?? cek.nama,
+						...(item.teks?.trim() ? { caption: item.teks.trim() } : {}),
+					});
+					// Catat di database, bukan memori: setelah restart job
+					// `backup-kirim` tidak boleh mengirim paket yang sama lagi.
+					tandaiBackupTerkirim(namaPaketDariJalur(item.berkas) ?? cek.nama);
+					return;
+				}
+				const { data, info } = bacaBerkasKeluar(
+					item.berkas,
+					item.jenis === 'gambar' ? 'gambar' : 'dokumen',
+				);
+				const caption = item.teks?.trim() || undefined;
+				if (item.jenis === 'gambar') {
+					await sock.sendMessage(item.tujuan, {
+						image: data,
+						mimetype: item.mime ?? info.mime,
+						...(caption ? { caption } : {}),
+					});
+					return;
+				}
+				await sock.sendMessage(item.tujuan, {
+					document: data,
+					mimetype: item.mime ?? info.mime,
+					fileName: item.nama ?? info.nama,
+					...(caption ? { caption } : {}),
+				});
+			});
+			mulaiAntrean();
+		}
+
+		if (connection === 'close') {
+			pasangPengirim(undefined);
+			pasangPengirimBerkas(undefined);
+			const kode = (lastDisconnect?.error as { output?: { statusCode?: number } })?.output?.statusCode;
+			if (kode === DisconnectReason.loggedOut) {
+				console.error('[wa] sesi logout. Hapus folder auth_state lalu start ulang untuk login baru.');
+				laporGalat('whatsapp', 'sesi logout; perlu pairing ulang');
+				return;
+			}
+			// 405 = client_too_old: WhatsApp menolak versi klien, bukan masalah auth.
+			// QR pun tidak akan muncul, jadi pesannya harus menjelaskan itu.
+			if (kode === 405) {
+				console.error(
+					'[wa] WhatsApp menolak versi klien (405). Ini BUKAN masalah auth_state: jangan hapus folder itu. ' +
+						'Versi klien diambil dari web.whatsapp.com; kalau tetap 405, isi WA_WEB_VERSION=2.3000.<angka> ' +
+						'di .env lalu restart. Angka terbaru terlihat di console browser WhatsApp Web.',
+				);
+				laporGalat('whatsapp', 'versi klien ditolak WhatsApp (405); bukan masalah auth');
+			}
+			laporGalat('whatsapp', `koneksi terputus (kode ${kode ?? '?'})`);
+			const tunggu = Math.min(60_000, 2_000 * (percobaan + 1));
+			console.warn(`[wa] terputus (kode ${kode ?? '?'}), sambung ulang dalam ${tunggu} ms`);
+			setTimeout(() => void sambung(app, percobaan + 1).catch(() => {}), tunggu);
+		}
+	});
+
+	sock.ev.on('messages.upsert', async ({ messages, type }) => {
+		if (type !== 'notify') return;
+		for (const pesan of messages) {
+			await teruskan(sock, app, pesan).catch((error) => laporGalat('whatsapp:proses', error));
+		}
+	});
+}
+
+// ---------------------------------------------------------------------------
+// Gabung pesan masuk
+// ---------------------------------------------------------------------------
+//
+// User yang mengetik lima pesan beruntun tidak boleh membuat lima balasan dan
+// lima panggilan model. Pesan ditampung per JID, lalu digabung jadi SATU pesan
+// user sebelum dikirim ke agent. Tiap pesan tetap diarsipkan saat masuk, jadi
+// riwayat tidak hilang.
+//
+// Jeda gabung: KIRIM_GABUNG_MS (default 4 dtk) dihitung ulang tiap pesan baru,
+// dengan batas keras 12 dtk dari pesan pertama supaya user yang terus mengetik
+// tidak menunda balasan selamanya. Dibuat sebagai fungsi dengan opsi supaya
+// bisa diuji tanpa socket dan tanpa menunggu 4 detik sungguhan.
+
+const GABUNG_MAKS_MS = 12_000;
+
+function jedaGabungMs(): number {
+	const n = Number(process.env.KIRIM_GABUNG_MS?.trim());
+	return Number.isFinite(n) && n >= 0 ? n : 4_000;
+}
+
+export type PesanMasuk = {
+	teks: string;
+	lampiran: Lampiran[];
+	sock: WASocket;
+	app: Fetcher;
+	// JID asli dari WhatsApp (bisa "@lid"). Balasan dikirim ke alamat ini karena
+	// itu yang dijamin bisa dibalas; `jid` penampung dipakai sebagai identitas.
+	balas?: string;
+};
+
+export type Gabungan = {
+	jid: string;
+	balas: string;
+	body: string;
+	lampiran: Lampiran[];
+	sock: WASocket;
+	app: Fetcher;
+};
+
+type Tampung = {
+	bagian: string[];
+	lampiran: Lampiran[];
+	sock: WASocket;
+	app: Fetcher;
+	balas: string;
+	pertama: number;
+	timer: ReturnType<typeof setTimeout>;
+};
+
+export function buatPenampung(
+	proses: (g: Gabungan) => void | Promise<void>,
+	opsi: { jedaMs?: number; maksMs?: number } = {},
+): { tambah: (jid: string, masuk: PesanMasuk) => void; lepas: (jid: string) => void } {
+	const jeda = opsi.jedaMs ?? jedaGabungMs();
+	const maks = opsi.maksMs ?? GABUNG_MAKS_MS;
+	const tampung = new Map<string, Tampung>();
+
+	const lepas = (jid: string): void => {
+		const data = tampung.get(jid);
+		if (!data) return;
+		tampung.delete(jid);
+		clearTimeout(data.timer);
+
+		const body = data.bagian.filter(Boolean).join('\n\n');
+		if (!body && data.lampiran.length === 0) return;
+		void proses({ jid, balas: data.balas, body, lampiran: data.lampiran, sock: data.sock, app: data.app });
+	};
+
+	const tambah = (jid: string, masuk: PesanMasuk): void => {
+		// Arsip per pesan, bukan per gabungan: riwayat harus utuh.
+		if (masuk.teks) simpanArsip(jid, 'masuk', masuk.teks);
+		const balas = masuk.balas ?? jid;
+
+		const sekarang = Date.now();
+		const ada = tampung.get(jid);
+		if (!ada) {
+			const data: Tampung = {
+				bagian: masuk.teks ? [masuk.teks] : [],
+				lampiran: [...masuk.lampiran],
+				sock: masuk.sock,
+				app: masuk.app,
+				balas,
+				pertama: sekarang,
+				timer: setTimeout(() => lepas(jid), jeda),
+			};
+			data.timer.unref?.();
+			tampung.set(jid, data);
+			return;
+		}
+
+		if (masuk.teks) ada.bagian.push(masuk.teks);
+		ada.lampiran.push(...masuk.lampiran);
+		ada.sock = masuk.sock;
+		ada.app = masuk.app;
+		ada.balas = balas;
+		clearTimeout(ada.timer);
+		// Batas keras: jangan menunggu lebih dari `maks` sejak pesan pertama.
+		const sisa = Math.max(0, ada.pertama + maks - sekarang);
+		ada.timer = setTimeout(() => lepas(jid), Math.min(jeda, sisa));
+		ada.timer.unref?.();
+	};
+
+	return { tambah, lepas };
+}
+
+const penampung = buatPenampung((g) => prosesPesan(g));
+
+function teksPesan(pesan: WAMessage): string | undefined {
+	const isi = pesan.message;
+	if (!isi) return undefined;
+	return (
+		isi.conversation ??
+		isi.extendedTextMessage?.text ??
+		isi.imageMessage?.caption ??
+		isi.videoMessage?.caption ??
+		isi.documentMessage?.caption ??
+		undefined
+	);
+}
+
+// Ambil teks dari sebuah isi pesan WhatsApp (dipakai untuk pesan yang di-reply).
+function teksDariIsi(isi: WAMessage['message'] | null | undefined): string | undefined {
+	if (!isi) return undefined;
+	return (
+		isi.conversation ??
+		isi.extendedTextMessage?.text ??
+		isi.imageMessage?.caption ??
+		isi.videoMessage?.caption ??
+		isi.documentMessage?.caption ??
+		undefined
+	);
+}
+
+// Jenis media pesan yang di-reply, untuk memberi konteks saat isinya bukan teks.
+function jenisMedia(isi: WAMessage['message'] | null | undefined): string | undefined {
+	if (!isi) return undefined;
+	if (isi.imageMessage) return 'gambar';
+	if (isi.videoMessage) return 'video';
+	if (isi.audioMessage) return 'pesan suara';
+	if (isi.documentMessage) return 'dokumen';
+	if (isi.stickerMessage) return 'stiker';
+	return undefined;
+}
+
+// WhatsApp mengirim pesan yang di-reply di dalam `contextInfo.quotedMessage`.
+// Isinya hanya snapshot saat itu; teks panjang bisa terpotong dan media tidak
+// ikut terunduh. Jadi ini konteks tambahan, bukan pengganti riwayat percakapan.
+function pesanYangDibalas(pesan: WAMessage): { teks?: string; media?: string } | undefined {
+	const isi = pesan.message;
+	if (!isi) return undefined;
+
+	// contextInfo menempel di tipe pesan apa pun; ambil yang pertama ada.
+	const contextInfo =
+		isi.extendedTextMessage?.contextInfo ??
+		isi.imageMessage?.contextInfo ??
+		isi.videoMessage?.contextInfo ??
+		isi.documentMessage?.contextInfo ??
+		isi.stickerMessage?.contextInfo ??
+		isi.audioMessage?.contextInfo;
+
+	const dikutip = contextInfo?.quotedMessage;
+	if (!dikutip) return undefined;
+
+	const teks = teksDariIsi(dikutip)?.trim();
+	const media = jenisMedia(dikutip);
+	if (!teks && !media) return undefined;
+	return { ...(teks ? { teks } : {}), ...(media ? { media } : {}) };
+}
+
+// Gambar yang di-reply sudah ikut dilampirkan ke model. Menyisakan keterangan
+// "(gambar)" di body justru membuat model mengira isinya tidak tersedia, jadi
+// bagian itu dibuang. Teks kutipan (caption) tetap dipertahankan.
+function bersihkanKutipanGambar(
+	balasan: { teks?: string; media?: string } | undefined,
+	gambarDilampirkan: boolean,
+): { teks?: string; media?: string } | undefined {
+	if (!balasan || !gambarDilampirkan) return balasan;
+	if (balasan.teks) return { teks: balasan.teks };
+	return undefined;
+}
+
+// Gabungkan pesan user dengan konteks balasan. Body tetap string biasa karena
+// itu kontrak `DeliveredMessage`. Tidak ada penafsiran isi: hanya menyertakan
+// teks yang memang dikirim WhatsApp, dan model yang memutuskan artinya.
+function gabungDenganBalasan(teks: string, balasan: { teks?: string; media?: string } | undefined): string {
+	if (!balasan) return teks;
+
+	const isiBalasan = balasan.teks
+		? balasan.teks
+		: balasan.media
+			? `(${balasan.media})`
+			: '';
+	if (!isiBalasan) return teks;
+
+	const kutipan = `Pesan yang saya balas:\n"""\n${isiBalasan}\n"""`;
+	return teks ? `${teks}\n\n${kutipan}` : kutipan;
+}
+
+// Batas dari runtime Flue: 14 MiB karakter base64 per lampiran. Dicek di sini
+// supaya gambar kebesaran tidak membuat request ditolak 400.
+const BATAS_GAMBAR_BASE64 = 14 * 1024 * 1024;
+
+// WhatsApp hanya mengirim SALINAN pesan yang di-reply, dan salinan itu tidak
+// selalu membawa `url` media (bergantung platform pengirim). Jadi gambar yang
+// pernah masuk disimpan sebentar di memori, supaya balasan seperti "gambar tadi
+// warnanya apa?" tetap bisa dibaca model tanpa menunggu WhatsApp mengirim ulang.
+const BATAS_CACHE_GAMBAR = 20;
+const UMUR_CACHE_GAMBAR = 30 * 60 * 1000;
+const cacheGambar = new Map<string, { data: string; mimeType: string; waktu: number }>();
+
+type Lampiran = { type: 'image'; data: string; mimeType: string; filename?: string };
+
+function simpanCacheGambar(id: string | null | undefined, lampiran: Lampiran): void {
+	if (!id) return;
+	const sekarang = Date.now();
+	for (const [kunci, isi] of cacheGambar) {
+		if (sekarang - isi.waktu > UMUR_CACHE_GAMBAR) cacheGambar.delete(kunci);
+	}
+	cacheGambar.set(id, {
+		data: lampiran.data,
+		mimeType: lampiran.mimeType,
+		waktu: sekarang,
+	});
+	// Batasi jumlah supaya memori tidak membengkak (20 gambar x ~1 MB).
+	while (cacheGambar.size > BATAS_CACHE_GAMBAR) {
+		const tertua = cacheGambar.keys().next();
+		if (tertua.done) break;
+		cacheGambar.delete(tertua.value);
+	}
+}
+
+function ambilCacheGambar(id: string | null | undefined): Lampiran | undefined {
+	if (!id) return undefined;
+	const isi = cacheGambar.get(id);
+	if (!isi) return undefined;
+	if (Date.now() - isi.waktu > UMUR_CACHE_GAMBAR) {
+		cacheGambar.delete(id);
+		return undefined;
+	}
+	return { type: 'image', data: isi.data, mimeType: isi.mimeType };
+}
+
+// Ubah buffer gambar jadi lampiran Flue, dengan pemeriksaan ukuran.
+function jadikanLampiran(buffer: Buffer, mime: string, nama?: string): Lampiran | undefined {
+	const base64 = buffer.toString('base64');
+	if (base64.length > BATAS_GAMBAR_BASE64) {
+		console.warn('[wa] gambar dilewati: melebihi batas ukuran lampiran');
+		return undefined;
+	}
+	return {
+		type: 'image',
+		data: base64,
+		mimeType: mime,
+		...(nama ? { filename: nama } : {}),
+	};
+}
+
+// Ambil gambar dari pesan WhatsApp. Hanya image/*; dokumen dan video tidak
+// diteruskan sebagai lampiran karena agent belum mengolahnya.
+async function lampiranGambar(pesan: WAMessage): Promise<Lampiran[]> {
+	const gambar = pesan.message?.imageMessage;
+	if (!gambar) return [];
+
+	const mime = gambar.mimetype ?? 'image/jpeg';
+	if (!mime.startsWith('image/')) return [];
+
+	const buffer = await downloadMediaMessage(pesan, 'buffer', {});
+	const lampiran = jadikanLampiran(
+		Buffer.from(buffer),
+		mime,
+		pesan.key.id ? `${pesan.key.id}.${mime.split('/')[1] ?? 'jpg'}` : undefined,
+	);
+	if (!lampiran) return [];
+
+	// Simpan supaya balasan atas gambar ini tidak perlu unduh ulang.
+	simpanCacheGambar(pesan.key.id, lampiran);
+	return [lampiran];
+}
+
+// Dokumen masuk (CSV/XLSX). Ini transport, bukan pembacaan isi: channel hanya
+// mengunduh berkasnya, menyimpannya lewat modul impor (path dibuat sistem di
+// data/masuk/), lalu memberi tahu model nama + id berkas. Model tidak pernah
+// menerima path filesystem, dan tool impor_karyawan tidak menerima path dari
+// model sama sekali.
+const EKSTENSI_DOKUMEN_MASUK = new Set(['.csv', '.xlsx']);
+
+type DokumenMasuk = { nama: string; id: string; ukuran: number; jenis: string };
+
+async function simpanDokumenMasuk(pesan: WAMessage, jid: string): Promise<DokumenMasuk | undefined> {
+	const dokumen = pesan.message?.documentMessage;
+	if (!dokumen) return undefined;
+
+	const namaAsli = (dokumen.fileName ?? '').trim();
+	const ekstensi = namaAsli ? namaAsli.slice(namaAsli.lastIndexOf('.')).toLowerCase() : '';
+	if (!EKSTENSI_DOKUMEN_MASUK.has(ekstensi)) {
+		console.log(`[wa] dokumen dilewati (bukan CSV/XLSX): ${namaAsli || '(tanpa nama)'}`);
+		return undefined;
+	}
+	if (Number(dokumen.fileLength ?? 0) > BATAS_BERKAS_MASUK) {
+		console.warn(`[wa] dokumen dilewati: ${dokumen.fileLength} byte melebihi batas`);
+		return undefined;
+	}
+
+	const buffer = Buffer.from(await downloadMediaMessage(pesan, 'buffer', {}));
+	if (buffer.length > BATAS_BERKAS_MASUK) {
+		console.warn('[wa] dokumen dilewati: ukuran melebihi batas setelah diunduh');
+		return undefined;
+	}
+
+	const tersimpan = simpanBerkasMasuk(jid, { nama: namaAsli, data: buffer, mime: dokumen.mimetype });
+	console.log(`[wa] dokumen masuk tersimpan: ${tersimpan.relatif} (${tersimpan.ukuran} byte)`);
+	return {
+		nama: tersimpan.nama,
+		id: tersimpan.id,
+		ukuran: tersimpan.ukuran,
+		jenis: tersimpan.jenis,
+	};
+}
+
+// Paket backup (.abk) yang dikirim balik ke bot. Hanya diterima dari nomor dev:
+// berkas ini bisa menukar seluruh isi data/ saat boot, jadi bukan untuk user
+// biasa. Validasi nama/ukuran/kepala BKP1 ada di src/backup/impor-abk.ts.
+// Hasilnya tetap berupa teks untuk model (bukan berkas impor karyawan).
+async function terimaPaketBackup(pesan: WAMessage, jid: string): Promise<string | undefined> {
+	const dokumen = pesan.message?.documentMessage;
+	if (!dokumen) return undefined;
+
+	const namaAsli = (dokumen.fileName ?? '').trim();
+	if (!namaAsli.toLowerCase().endsWith('.abk')) return undefined;
+	if (!devJid(jid)) {
+		console.log('[wa] paket backup dari nomor bukan dev ditolak');
+		return '(paket backup ditolak: hanya nomor dev yang boleh mengirim paket pemulihan)';
+	}
+
+	let buffer: Buffer;
+	try {
+		buffer = Buffer.from(await downloadMediaMessage(pesan, 'buffer', {}));
+	} catch (error) {
+		return `(paket backup gagal diunduh: ${error instanceof Error ? error.message : String(error)})`;
+	}
+
+	const hasil = simpanPaketMasuk(namaAsli, buffer);
+	if (hasil.ok) {
+		console.log(`[wa] paket backup diterima: ${hasil.nama} (${hasil.ukuran} byte)`);
+	} else {
+		console.warn(`[wa] paket backup ditolak: ${hasil.alasan}`);
+	}
+	return keteranganPaketMasuk(hasil);
+}
+
+// Ambil gambar yang di-reply. Dua jalur:// 1. dari cache memori (paling andal, tidak butuh jaringan)
+// 2. unduh ulang dari `quotedMessage` kalau WhatsApp menyertakan url/mediaKey
+async function lampiranDariBalasan(pesan: WAMessage): Promise<Lampiran | undefined> {
+	const isi = pesan.message;
+	if (!isi) return undefined;
+
+	const contextInfo =
+		isi.extendedTextMessage?.contextInfo ??
+		isi.imageMessage?.contextInfo ??
+		isi.videoMessage?.contextInfo ??
+		isi.documentMessage?.contextInfo;
+
+	const dikutip = contextInfo?.quotedMessage;
+	if (!dikutip) return undefined;
+
+	// Jalur 1: cache berdasarkan id pesan yang dikutip.
+	const idDikutip = contextInfo?.stanzaId;
+	const dariCache = ambilCacheGambar(idDikutip);
+	if (dariCache) return dariCache;
+
+	// Jalur 2: unduh ulang, hanya kalau salinannya membawa data media lengkap.
+	const gambarKutipan = dikutip.imageMessage;
+	if (!gambarKutipan) return undefined;
+	if (!gambarKutipan.url && !gambarKutipan.directPath) return undefined;
+	if (!gambarKutipan.mediaKey) return undefined;
+
+	const mime = gambarKutipan.mimetype ?? 'image/jpeg';
+	try {
+		// downloadMediaMessage membaca `message.message`, jadi bungkus ulang
+		// kutipan sebagai pesan biasa.
+		const buffer = await downloadMediaMessage(
+			{ key: pesan.key, message: { imageMessage: gambarKutipan } } as WAMessage,
+			'buffer',
+			{},
+		);
+		return jadikanLampiran(Buffer.from(buffer), mime);
+	} catch (error) {
+		console.warn(
+			'[wa] gagal mengunduh gambar yang di-reply:',
+			error instanceof Error ? error.message : error,
+		);
+		return undefined;
+	}
+}
+
+// Indikator "typing..." bawaan WhatsApp (tiga titik beranimasi), bukan bubble chat.
+// Ini murni transport: memberi tahu WhatsApp bahwa balasan sedang disiapkan, supaya
+// user tidak mengira bot diam. Isi jawaban tetap ditentukan model.
+//
+// WhatsApp mematikan status ini sendiri setelah beberapa detik, jadi diperbarui
+// berkala selama agent masih bekerja. Diterima lewat `Pick<...>` supaya mudah diuji
+// tanpa socket sungguhan.
+const JEDA_TYPING_MS = 8_000;
+
+export function mulaiMengetik(sock: Pick<WASocket, 'sendPresenceUpdate'>, jid: string): () => void {
+	let hidup = true;
+
+	const kirim = () => {
+		if (!hidup) return;
+		void sock.sendPresenceUpdate('composing', jid).catch((error) => {
+			// Kegagalan presence tidak boleh mengganggu pengiriman jawaban.
+			console.warn(
+				'[wa] gagal mengirim status mengetik:',
+				error instanceof Error ? error.message : error,
+			);
+			hidup = false;
+			clearInterval(timer);
+		});
+	};
+
+	kirim();
+	const timer = setInterval(kirim, JEDA_TYPING_MS);
+	timer.unref?.();
+
+	return () => {
+		// Dipanggil bisa lebih dari sekali (jalur sukses dan jalur error). Hanya
+		// yang pertama yang mengirim "paused".
+		if (!hidup) return;
+		hidup = false;
+		clearInterval(timer);
+		void sock.sendPresenceUpdate('paused', jid).catch(() => {});
+	};
+}
+
+function sudahAda(id: string | null | undefined): boolean {	if (!id) return false;
+	const sekarang = Date.now();
+	for (const [kunci, waktu] of sudahDilihat) {
+		if (sekarang - waktu > batasWaktuPesan) sudahDilihat.delete(kunci);
+	}
+	if (sudahDilihat.has(id)) return true;
+	sudahDilihat.set(id, sekarang);
+	return false;
+}
+
+// Identitas percakapan (agent/memori) vs alamat asli (tempat membalas).
+//
+// WhatsApp multi-device bisa mengirim remoteJid sebagai LID ("<angka>@lid") yang
+// BUKAN nomor telepon; nomor aslinya ada di key.senderPn. Identitas memakai
+// senderPn supaya gerbang nomor dev, memori, pembukuan, dan gaji tidak terpecah
+// dua bentuk. Tanpa senderPn: tetap "@lid", tanpa menebak nomor. Balasan tetap
+// ke remoteJid asli karena itu yang dijamin bisa dibalas.
+export function identitasPesan(
+	pesan: WAMessage,
+): { jid: string; jidBalas: string } | undefined {
+	const jidBalas = pesan.key.remoteJid;
+	if (!jidBalas || pesan.key.fromMe) return undefined;
+	if (jidBalas.endsWith('@g.us') || jidBalas === 'status@broadcast') return undefined;
+
+	const pn = pesan.key.senderPn?.trim();
+	if (!jidBalas.endsWith('@lid') || !pn) return { jid: jidBalas, jidBalas };
+	// senderPn bisa memuat akhiran perangkat ("<nomor>:<perangkat>@...").
+	const nomor = pn.split('@')[0]?.split(':')[0] ?? '';
+	if (!nomor) return { jid: jidBalas, jidBalas };
+	return { jid: `${nomor}@s.whatsapp.net`, jidBalas };
+}
+
+async function teruskan(sock: WASocket, app: Fetcher, pesan: WAMessage): Promise<void> {
+	const identitas = identitasPesan(pesan);
+	if (!identitas) return;
+	const { jid, jidBalas } = identitas;
+	if (sudahAda(pesan.key.id)) return;
+
+	const teks = teksPesan(pesan)?.trim();
+
+	let lampiran: Lampiran[] = [];
+	try {
+		lampiran = await lampiranGambar(pesan);
+	} catch (error) {
+		console.warn('[wa] gagal mengunduh gambar:', error instanceof Error ? error.message : error);
+		laporGalat('whatsapp:media', error, jid);
+	}
+
+	// Kalau pesan ini membalas sebuah gambar, sertakan gambarnya juga supaya model
+	// bisa membacanya lagi (mis. "gambar tadi warnanya apa?").
+	if (lampiran.length === 0) {
+		try {
+			const dariBalasan = await lampiranDariBalasan(pesan);
+			if (dariBalasan) lampiran = [dariBalasan];
+		} catch (error) {
+			console.warn(
+				'[wa] gagal menyiapkan gambar dari balasan:',
+				error instanceof Error ? error.message : error,
+			);
+		}
+	}
+
+	// Body disusun setelah lampiran diketahui: kalau gambar yang di-reply berhasil
+	// dilampirkan, keterangan "(gambar)" dibuang agar model tidak mengira isinya hilang.
+	const dibalas = bersihkanKutipanGambar(pesanYangDibalas(pesan), lampiran.length > 0);
+	let isiPesan = gabungDenganBalasan(teks ?? '', dibalas);
+
+	// Dokumen CSV/XLSX disimpan ke data/masuk/ dan disebut di body supaya model
+	// tahu ada berkas yang bisa dibaca tool impor_karyawan. Isi berkas tidak
+	// dibaca di sini: itu tugas tool, dan model tidak boleh menerima path.
+	let dokumen: DokumenMasuk | undefined;
+	if (gajiAktif()) {
+		try {
+			dokumen = await simpanDokumenMasuk(pesan, jid);
+		} catch (error) {
+			console.warn(
+				'[wa] gagal menyimpan dokumen masuk:',
+				error instanceof Error ? error.message : error,
+			);
+			laporGalat('whatsapp:dokumen', error, jid);
+		}
+	}
+	if (dokumen) {
+		const keterangan = `(dokumen: ${dokumen.nama}, ${dokumen.ukuran} byte, id ${dokumen.id})`;
+		isiPesan = isiPesan ? `${isiPesan}\n\n${keterangan}` : keterangan;
+	}
+
+	// Paket backup (.abk) yang dikirim balik ke bot. Isi berkas tidak dibaca di
+	// sini: hanya nama/ukuran/kepala BKP1 yang diperiksa, lalu hasilnya
+	// dilampirkan ke body supaya model yang menjelaskan. Tetap tanpa path
+	// filesystem untuk model.
+	try {
+		const paket = await terimaPaketBackup(pesan, jid);
+		if (paket) {
+			isiPesan = isiPesan ? `${isiPesan}\n\n${paket}` : paket;
+		}
+	} catch (error) {
+		console.warn('[wa] gagal menerima paket backup:', error instanceof Error ? error.message : error);
+		laporGalat('whatsapp:paket', error, jid);
+	}
+
+	// Pesan tanpa teks dan tanpa gambar (sticker, voice note, media lain) tidak punya
+	// isi untuk diteruskan. Ini batas transport, bukan filter kata kunci.
+	if (!isiPesan && lampiran.length === 0) return;
+
+	await sock.readMessages([pesan.key]);
+
+	// Arsip + penahanan sebentar supaya pesan beruntun digabung jadi satu.
+	// Indikator mengetik baru menyala saat pemrosesan benar-benar mulai.
+	penampung.tambah(jid, { teks: isiPesan, lampiran, sock, app, balas: jidBalas });
+}
+
+// Kirim satu pesan user (sudah digabung) ke agent, lalu serahkan jawabannya ke
+// antrean kirim. Tidak ada sock.sendMessage langsung di sini: jeda dan
+// penggabungan keluar diatur satu modul (src/kirim/antrean.ts).
+async function prosesPesan(g: Gabungan): Promise<void> {
+	const { jid, balas, body: isiPesan, lampiran, sock, app } = g;
+	const idPercakapan = encodeURIComponent(jid);
+	const token = process.env.AGENT_TOKEN?.trim();
+	const klien = createFlueClient({
+		url: `http://flue.local${MOUNT}/${idPercakapan}`,
+		fetch: (input, init) => app.fetch(new Request(input, init)),
+		// Route /agents/* dikunci hanya kalau AGENT_TOKEN diisi di server.
+		...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
+	});
+
+	// Body tetap string (dokumentasi DeliveredMessage). Kalau hanya gambar tanpa
+	// caption, body dikosongkan dan gambarnya yang dibawa lewat `attachments`.
+	// Konteks pesan yang di-reply ikut di body karena itu satu-satunya jalur teks
+	// yang diizinkan kontrak `kind: 'user'`.
+	//
+	// Indikator mengetik dinyalakan selama agent bekerja, lalu dimatikan sebelum
+	// jawaban dikirim (WhatsApp juga mematikannya sendiri saat pesan terkirim).
+	const selesaiMengetik = mulaiMengetik(sock, balas);
+	// Batas waktu berlaku untuk kirim maupun baca: kalau runtime atau model
+	// menggantung, percakapan dilepas dan indikator mengetik dimatikan, supaya
+	// user tidak menatap "mengetik..." selamanya tanpa pernah dapat balasan.
+	const pembatal = new AbortController();
+	const jamBalasan = setTimeout(() => pembatal.abort(), BATAS_BALASAN_MS);
+	jamBalasan.unref?.();
+
+	let balasan;
+	try {
+		const diterima = await klien.send({
+			message: {
+				kind: 'user',
+				body: isiPesan,
+				...(lampiran.length > 0 ? { attachments: lampiran } : {}),
+			},
+			signal: pembatal.signal,
+		});
+		balasan = await klien.read(diterima, { signal: pembatal.signal });
+	} catch (error) {
+		if (pembatal.signal.aborted) {
+			console.warn('[wa] agent tidak menyelesaikan balasan dalam 4 menit; percakapan dilepas');
+		}
+		laporGalat('whatsapp:balasan', error, jid);
+		return;
+	} finally {
+		clearTimeout(jamBalasan);
+		selesaiMengetik();
+	}
+	const jawaban = (balasan.text ?? '').trim();
+	if (!jawaban) {
+		// Terjadi kalau turn selesai tanpa teks (mis. model hanya memanggil tool
+		// lalu diam). Tidak ada pesan yang dikirim; catat supaya kelihatan di panel.
+		console.warn('[wa] agent selesai tanpa teks balasan; tidak ada pesan dikirim');
+		return;
+	}
+
+	// Jawaban agent diarsipkan apa adanya, sama seperti pesan masuk. Satu item
+	// antrean berisi jawaban utuh: pemecahan panjang dilakukan pengirim WhatsApp
+	// (potong()). Kalau dipecah di sini, antrean akan menggabungkannya kembali.
+	simpanArsip(jid, 'keluar', jawaban);
+	antreKirim(balas, jawaban);
+}
+
+// Potong hanya kalau melebihi batas pesan WhatsApp. Isi tidak diubah.
+function potong(teks: string, batas: number): string[] {
+	if (teks.length <= batas) return [teks];
+	const bagian: string[] = [];
+	let sisa = teks;
+	while (sisa.length > batas) {
+		const titik = sisa.lastIndexOf('\n', batas);
+		const ambil = titik > batas * 0.5 ? titik : batas;
+		bagian.push(sisa.slice(0, ambil));
+		sisa = sisa.slice(ambil).replace(/^\n/, '');
+	}
+	if (sisa) bagian.push(sisa);
+	return bagian;
+}

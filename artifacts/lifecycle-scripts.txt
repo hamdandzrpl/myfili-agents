@@ -1,0 +1,9 @@
+@google/genai@2.21.0|preinstall|echo 'preinstall: no-op'
+@mongodb-js/zstd@7.0.0|install|prebuild-install --runtime napi || npm run clean-install
+braintrust@3.25.0|postinstall|node ./scripts/install.js
+core-js-pure@3.49.0|postinstall|node -e "try{require('./postinstall')}catch(e){}"
+esbuild@0.28.1|postinstall|node install.js
+node-liblzma@2.2.0|postinstall|node-gyp-build
+protobufjs@7.6.5|postinstall|node scripts/postinstall
+protobufjs@7.6.6|postinstall|node scripts/postinstall
+workerd@1.20260730.1|postinstall|node install.js
