@@ -1,0 +1,42 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"ignore": ["demo/**"],
+	"ignoreDependencies": ["@flue/cli", "agents", "wrangler", "cloudflare"],
+	"ignoreIssues": {
+		"packages/runtime/src/runtime/schemas.ts": ["duplicates"],
+		"packages/runtime/src/sandbox.ts": ["duplicates"],
+		"examples/cloudflare/src/sandboxes/cloudflare-computer.ts": ["exports", "types"]
+	},
+	"workspaces": {
+		".": {
+			"entry": [".flue/{app,cloudflare,agents/*,workflows/*}.{ts,mts,js,mjs}"],
+			"project": [".flue/**/*.{ts,mts,js,mjs}"],
+			"ignoreDependencies": ["bgproc", "just-bash"]
+		},
+		"examples/*": {
+			"entry": [
+				"{src/{app,db,cloudflare,agents/*,channels/*},flue.config,vite.config,vite.config.cloudflare,vite.config.ui}.{ts,mts,js,mjs}"
+			],
+			"project": ["src/**/*.{ts,mts,js,mjs}"]
+		},
+		"examples/vitest-evals": {
+			"entry": ["src/evals/**/*.eval.ts", "src/agents/*.ts", "src/app.ts", "flue.config.ts"],
+			"project": ["src/**/*.ts", "*.ts"]
+		},
+
+		"apps/www": {
+			"entry": [
+				"src/homepage-shaders.ts",
+				"src/pages/**/*.{astro,md,mdx}",
+				"src/layouts/**/*.astro"
+			]
+		},
+		"packages/runtime": {
+			"entry": ["test/fixtures/durable-boundary-child.mjs", "test/**/*.test-d.ts"],
+			"ignoreDependencies": ["@hono/node-server"]
+		},
+		"packages/vite": {
+			"ignoreDependencies": ["@earendil-works/pi-ai"]
+		}
+	}
+}

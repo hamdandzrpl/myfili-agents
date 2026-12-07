@@ -1,0 +1,44 @@
+# ===== Workspace induk (myfili-agents) =====
+# Salinan hasil sync/build. Bukan master. Lihat AGENTS.md.
+sandbox/
+
+# Repo git kedua di dalam flue/. Riwayat upstream 47 MB tidak ikut repo ini.
+flue/.git/
+flue/.git.upstream/
+
+# Dependency & hasil build
+node_modules/
+dist/
+.cache/
+.turbo/
+*.tsbuildinfo
+
+# Cache npm lokal (sempat ikut ter-commit di v1, sengaja dilepas)
+.npm-cache/
+
+# Rahasia
+.env
+.env.local
+.env.*.local
+.npmrc
+
+# Data runtime (database pribadi, sesi WhatsApp, backup)
+data/
+auth_state/
+backup/
+logs/
+*.log
+*.tmp
+
+# Arsip besar (zip paket upload, dump). Laporan .md tetap ikut.
+artifacts/*.zip
+artifacts/*.log
+artifacts/*.json
+*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.code-workspace
