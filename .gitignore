@@ -37,6 +37,8 @@ logs/
 artifacts/*.zip
 artifacts/*.log
 artifacts/*.json
+# Log mentah hasil uji (ratusan KB, hanya bukti sementara)
+artifacts/_suite-*.txt
 *.zip
 
 # OS / editor
