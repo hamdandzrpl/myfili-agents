@@ -240,6 +240,17 @@ PAKET UPLOAD PTERODACTYL
    Kalau ingin mematikan salah satunya, ubah jadi false lalu restart.
    Tidak ada fitur yang menyala diam-diam di luar daftar ini.
 
+   PESAN SUARA (baca voice note) - MATI secara bawaan karena butuh kunci
+   dari layanan lain (Groq). Untuk menyalakan, isi tiga baris ini di .env:
+     STT_ENABLED=true
+     GROQ_API_KEY=...          (buat di https://console.groq.com/keys)
+     STT_MODEL=whisper-large-v3   (salin PERSIS dari console Groq)
+   Selama STT_ENABLED=false, voice note dijawab satu kalimat sopan
+   ("belum bisa mendengar pesan suara"), bot tidak diam.
+
+   SUHU JAWABAN MODEL: CUSTOM_TEMPERATURE=0.9 (0 = kaku, 1 = lebih bebas).
+   Kosongkan = 0.9. Turunkan kalau jawaban terlalu melebar.
+
    JADWAL PAKET BACKUP (opsional, dua baris komentar di .env):
      BACKUP_JAM_PAKET      kosong/24 = paket sekali sehari 02:00 (perilaku lama).
                            Isi 1..23 = paket ringkas dibuat tiap N jam.
@@ -303,75 +314,15 @@ Detail lengkap: docs/DEPLOY-PTERODACTYL.md
 [System.IO.File]::WriteAllText((Join-Path $stage 'BACA-INI.txt'), $bacaIni, (New-Object System.Text.UTF8Encoding($false)))
 
 # Contoh .env siap-salin (TANPA key asli). User menyalin ini lalu mengisi key di panel.
-# Sejak 2026-12-06 SEMUA fitur ditulis AKTIF (true), bukan dikomentari: user cukup
-# mengisi kunci API dan nomor, lalu Start. Tidak ada lagi saklar tersembunyi.
-$envContoh = @'
-# =====================================================================
-# SALIN FILE INI MENJADI /home/container/.env
-# File ini HANYA contoh. Aplikasi membaca ".env", bukan ".env.example".
-# Semua fitur di bawah sudah dinyalakan (true). Isi hanya baris berlabel
-# "ISI DI SINI" lalu Start.
-# =====================================================================
-
-# ============ WAJIB - kosong salah satu = bot tidak menjawab ============
-# Alamat endpoint model. Harus berakhiran /v1
-CUSTOM_BASE_URL=https://api.vikey.ai/v1
-# ISI DI SINI: kunci API dari penyedia model Anda
-CUSTOM_API_KEY=
-# Nama model PERSIS dari penyedia (bukan nama tampilan)
-CUSTOM_MODEL=openai/gpt-6-luna
-
-# Nomor WhatsApp bot (628xxx, tanpa + dan spasi).
-# Kosong = QR muncul di console panel.
-WA_PAIRING_NUMBER=
-# ISI DI SINI: nomor ANDA (bukan nomor bot).
-# Wajib diisi: tanpa ini semua tool admin/backup/devtools tidak terpasang.
-WA_DEV_NUMBER=
-
-# ============ FITUR - semua AKTIF ============
-WA_ENABLED=true
-JADWAL_ENABLED=true
-BUKU_ENABLED=true
-BUKU_GAJI=true
-BACKUP_ENABLED=true
-# Paket backup dienkripsi dengan kata ini. WAJIB terisi supaya backup
-# mingguan/bulanan dan pengiriman ke WhatsApp jalan.
-# GANTI dengan kalimat rahasia Anda sendiri sebelum dipakai sungguhan.
-BACKUP_PASSPHRASE=ubah-passphrase-ini
-BACKUP_TUJUAN=lokal
-# Frekuensi paket backup ringkas. Kosong/24 = sekali sehari 02:00 (perilaku lama).
-# Isi 1..23 untuk paket tiap N jam (slot 00:00, N:00, 2N:00, ...).
-# BACKUP_JAM_PAKET=24
-# Berapa paket ringkas disimpan (3..72). Naikkan kalau paket dibuat tiap jam.
-# BACKUP_SIMPAN_RINGKAS=7
-DEVTOOLS_ENABLED=true
-
-# ============ MODEL (penyesuaian) ============
-CUSTOM_VISION=true
-CUSTOM_MAX_TOKENS=8192
-CUSTOM_CONTEXT_WINDOW=128000
-CUSTOM_REASONING=false
-
-# ============ ANTREAN KIRIM ============
-KIRIM_JEDA_MS=5000
-KIRIM_GABUNG_MS=4000
-
-# ============ OPSIONAL ============
-# ISI DI SINI kalau mau web_search jalan. Kosong = web_search tidak dipakai.
-JINA_API_KEY=
-# Kosong = route /agents/* terbuka (aman selama port tidak diekspos).
-AGENT_TOKEN=
-# Hanya diisi kalau log menampilkan kode 405. Contoh: 2.3000.1057578925
-# WA_WEB_VERSION=
-# Untuk uji satu job jadwal sekali saat boot. Contoh: buku-rekap-harian
-# JADWAL_UJI=
-'@
+# SUMBER TUNGGAL = flue/apps/agent/.env.example. Jangan tulis ulang isinya di sini:
+# dulu blok ini disalin manual dan ketinggalan env baru (CUSTOM_TEMPERATURE, STT_*).
+$envExample = Join-Path $app '.env.example'
+if (-not (Test-Path $envExample)) { throw 'file wajib hilang: .env.example' }
+$envContoh = [System.IO.File]::ReadAllText($envExample)
 [System.IO.File]::WriteAllText((Join-Path $stage 'ENV-CONTOH.txt'), $envContoh, (New-Object System.Text.UTF8Encoding($false)))
 
 # .env.example ikut di zip supaya bisa diunduh/dibaca langsung dari panel.
-# Isinya SAMA dengan ENV-CONTOH.txt (satu sumber kebenaran: file app).
-$envExample = Join-Path $app '.env.example'
-if (-not (Test-Path $envExample)) { throw 'file wajib hilang: .env.example' }
+# Isinya SAMA dengan ENV-CONTOH.txt karena keduanya berasal dari berkas yang sama.
 Copy-Item $envExample (Join-Path $stage '.env.example') -Force
 
 # 5. Zip dengan entry memakai "/"

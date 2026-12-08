@@ -59,7 +59,7 @@ Yang selesai 2026-12-07/08 (kode, teruji lokal, **belum di panel**):
 | Workspace | `C:\Users\ACER\Downloads\agent project` |
 | Kode | `flue/apps/agent/` (satu-satunya tempat menulis) |
 | Build/uji | `sandbox/` (hasil `sync.cmd`, bukan master) |
-| Zip upload terakhir | `artifacts/pterodactyl-upload-2026-12-07.zip` — **belum memuat pesan suara (Tahap 3)** |
+| Zip upload terakhir | **`artifacts/pterodactyl-upload-2026-12-08.zip`** (807 KB, 86 entry) — sudah memuat pesan suara |
 | Uji terakhir | **2114 LULUS / 0 GAGAL / 6 DILEWATI** (2026-12-08). Nilai lama 1929 di bawah = 2026-12-06. |
 | Status panel | **tidak ada yang terbukti di panel.** Semua bukti di bawah = lokal |
 
@@ -233,7 +233,7 @@ memakai bagian 3.000 di bawah sebagai acuan zip; itu zip 2026-12-06.
 
 | Yang belum | Bukti yang ada | Cara menutup |
 |---|---|---|
-| Tahap 3 (pesan suara) masuk zip upload | zip terakhir `pterodactyl-upload-2026-12-07.zip` dibuat sebelum Tahap 3 | jalankan `cmd /c pack.cmd` setelah suite hijau |
+| Tahap 3 (pesan suara) masuk zip upload | **SUDAH** — `artifacts/pterodactyl-upload-2026-12-08.zip` (807 KB, 86 entry, `src/channels/suara.ts` ada di dalam) | — |
 | Pesan suara lewat VN WhatsApp sungguhan | hanya HTTP 200 ke Groq + `test/uji-suara.mjs` (fetch ditiru) | kirim VN di panel, lihat balasan bot |
 | Model mencatat transaksi dari body `(pesan suara: "...")` | belum dicek | VN berisi "beli galon 20000", lihat jurnal |
 | Saldo minus, `sesuaikan_saldo`, pagar `penerima`, temperature | `uji-saldo-minus.mjs` 23, `uji-sesuaikan-saldo.mjs` 34, suite 2114 | uji di panel dengan `BUKU_ENABLED=true` |
@@ -519,7 +519,8 @@ Hasil uji log galat yang sudah terbukti (uji manual, bukan bagian suite):
 **Diperbarui 2026-12-08.** Langkah 1-4 di bawah adalah saran lama 2026-12-06; status 405 dan
 banjir notifikasi sudah selesai di kode. Urutan yang masuk akal sekarang:
 
-1. **Buat zip upload baru** (`cmd /c pack.cmd`) — zip 2026-12-07 belum memuat pesan suara.
+1. **Zip sudah siap**: `artifacts/pterodactyl-upload-2026-12-08.zip` (807 KB, 86 entry). Upload
+   ke panel, timpa. `src/channels/suara.ts` sudah ada di dalam zip.
 2. **Uji di panel** dengan urutan: `/healthz` → WA tersambung → `BUKU_ENABLED=true` +
    `BUKU_GAJI=true` → saldo minus/`sesuaikan_saldo` → VN WhatsApp (isi `STT_ENABLED=true`,
    `GROQ_API_KEY`, `STT_MODEL=whisper-large-v3`).

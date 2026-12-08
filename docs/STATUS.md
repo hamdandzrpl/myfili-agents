@@ -37,9 +37,13 @@ relevan; jangan biarkan status basi.
   (`artifacts/_suite-tahap3b.txt`). **Belum diuji lewat voice note WhatsApp sungguhan.**
   `pembahasan1.md` sudah **ditutup** (bagian 18 = status per kode); zip upload terakhir
   `artifacts/pterodactyl-upload-2026-12-07.zip` **belum memuat Tahap 3**.
+- **Paket upload 2026-12-08:** `artifacts/pterodactyl-upload-2026-12-08.zip` (807 KB, 86 entry,
+  `dist/` 6 berkas, `src/` 68 berkas) — **sudah memuat pesan suara** (`src/channels/suara.ts`).
+  `pack-upload.ps1` kini menyalin `ENV-CONTOH.txt` langsung dari `.env.example` (satu sumber),
+  jadi `CUSTOM_TEMPERATURE` dan `STT_*` tidak bisa ketinggalan lagi. Belum diuji di panel.
 - **Paket upload 2026-12-07:** `artifacts/pterodactyl-upload-2026-12-07.zip` (787 KB, 85 entry,
-  `dist/` 6 berkas, `src/` 67 berkas). Build sukses; tidak ada kode yang diubah. Panduan uji
-  WhatsApp: `docs/TES-WHATSAPP-PEKERJA.md`.
+  `dist/` 6 berkas, `src/` 67 berkas) — **tidak memuat Tahap 3**. Build sukses; tidak ada kode
+  yang diubah. Panduan uji WhatsApp: `docs/TES-WHATSAPP-PEKERJA.md`.
 - **Pekerja v1 selesai di kode (2026-12-07):** sepuluh item dari `pembahasan1.md` bagian 14
   sudah terpasang — jadwal pengingat absensi/gaji, rekap gaji terjadwal, `hitungGaji` untuk
   `harian`/`per_jam`/prorata, tunjangan harian, `kena_bpjs` per karyawan, tool `atur_gaji`,
