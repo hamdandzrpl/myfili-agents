@@ -7,6 +7,49 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **Pembaruan terakhir: 2026-12-08.** Bagian 15-17 `pembahasan1.md` sudah selesai di kode dan
+> di-commit (`d917f46`). Lihat bagian **0** di bawah. Bagian 1-8 di bawah ini ditulis
+> 2026-12-06 dan masih berlaku untuk hal-hal di luar pekerjaan 2026-12-07/08.
+
+---
+
+## 0. Kondisi paling baru (2026-12-08) — baca ini dulu
+
+| Hal | Nilai |
+|---|---|
+| HEAD ter-push | `d917f46` "feat(agent): saldo minus dijelaskan, sesuaikan_saldo, gaya bicara, pesan suara" |
+| Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main`, working tree bersih |
+| Uji terakhir | **2114 cek / 0 gagal / 6 dilewati** (`artifacts/_suite-tahap3b.txt`) |
+| `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
+| Skema DB | **tidak berubah** di 2026-12-07/08 — `user_version` tetap, tidak perlu migrasi |
+| Status panel | **tidak ada yang terbukti di panel.** Semua bukti = lokal |
+
+Yang selesai 2026-12-07/08 (kode, teruji lokal, **belum di panel**):
+
+1. **Pekerja v1** — sepuluh item `pembahasan1.md` bagian 14 (jadwal pengingat, rekap gaji
+   terjadwal, `hitungGaji` harian/per_jam/prorata, tunjangan harian, `kena_bpjs`, `atur_gaji`,
+   `ekspor_gaji`, absensi massal pola + salin bulan lalu). Bukti: `artifacts/2026-12-07-paket-c-absensi-per-jam.md`.
+2. **Saldo minus + gaya bicara** — `catatanSaldoMinus()`, `saran` sekali, tool `sesuaikan_saldo`
+   (khusus pemilik), `saran` di temuan `saldo_negatif`, pagar `penerima` `jadwalkan_laporan`,
+   5 baris instruksi rekonsiliasi, `CUSTOM_TEMPERATURE` (default 0.9), blok "Contoh nada" +
+   7 emoji. Bukti: `artifacts/2026-12-08-saldo-minus-gaya-bicara.md`.
+3. **Pesan suara WhatsApp** — `src/channels/suara.ts` + cabang `audioMessage` di `whatsapp.ts`,
+   Groq `whisper-large-v3` lewat `fetch`+`FormData` (tanpa dependency baru). Env baru:
+   `STT_ENABLED`, `GROQ_API_KEY`, `STT_MODEL`, `STT_MAKS_MB`. Bukti:
+   `artifacts/2026-12-08-pesan-suara.md`.
+
+**Masih terbuka, jangan diklaim beres:**
+
+- `S1` (pesan suara) belum diuji lewat **voice note WhatsApp sungguhan**. Yang terbukti hanya
+  HTTP 200 ke Groq.
+- Belum dicek apakah model benar-benar **mencatat transaksi** setelah menerima body
+  `(pesan suara: "...")`.
+- Semua di atas belum diuji di **panel Pterodactyl**; zip upload terakhir masih
+  `artifacts/pterodactyl-upload-2026-12-07.zip` (sebelum Tahap 3), jadi **belum ada zip** yang
+  memuat pesan suara.
+- `pembahasan1.md` sudah ditutup (bagian 18 = status per kode). Sesi planning berikutnya mulai
+  dari kebutuhan baru, bukan dari dokumen itu.
+
 ---
 
 ## 1. Posisi proyek sekarang
@@ -16,8 +59,8 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 | Workspace | `C:\Users\ACER\Downloads\agent project` |
 | Kode | `flue/apps/agent/` (satu-satunya tempat menulis) |
 | Build/uji | `sandbox/` (hasil `sync.cmd`, bukan master) |
-| Zip upload terakhir | `artifacts/pterodactyl-upload-2026-12-06.zip` (zip lama); **belum dibuat ulang untuk Paket B** |
-| Uji terakhir | **1929 LULUS / 0 GAGAL / 6 DILEWATI**, 34 berkas (Paket B pekerja) |
+| Zip upload terakhir | `artifacts/pterodactyl-upload-2026-12-07.zip` — **belum memuat pesan suara (Tahap 3)** |
+| Uji terakhir | **2114 LULUS / 0 GAGAL / 6 DILEWATI** (2026-12-08). Nilai lama 1929 di bawah = 2026-12-06. |
 | Status panel | **tidak ada yang terbukti di panel.** Semua bukti di bawah = lokal |
 
 Suite uji dijalankan: `cd sandbox; cmd /c "test\jalankan-semua-uji.cmd"`.
@@ -182,6 +225,22 @@ Bukti: `jalankan-semua-uji.cmd` **1865 LULUS / 0 GAGAL / 6 DILEWATI** (baseline 
 ---
 
 ## 3. Masalah yang MASIH TERBUKA (ini yang penting untuk planner)
+
+### 3.001 Pekerjaan 2026-12-07/08 — yang belum terbukti (BACA INI DULU)
+
+Tiga pekerjaan terakhir **lulus uji lokal** tapi **belum satu pun terbukti di panel**. Jangan
+memakai bagian 3.000 di bawah sebagai acuan zip; itu zip 2026-12-06.
+
+| Yang belum | Bukti yang ada | Cara menutup |
+|---|---|---|
+| Tahap 3 (pesan suara) masuk zip upload | zip terakhir `pterodactyl-upload-2026-12-07.zip` dibuat sebelum Tahap 3 | jalankan `cmd /c pack.cmd` setelah suite hijau |
+| Pesan suara lewat VN WhatsApp sungguhan | hanya HTTP 200 ke Groq + `test/uji-suara.mjs` (fetch ditiru) | kirim VN di panel, lihat balasan bot |
+| Model mencatat transaksi dari body `(pesan suara: "...")` | belum dicek | VN berisi "beli galon 20000", lihat jurnal |
+| Saldo minus, `sesuaikan_saldo`, pagar `penerima`, temperature | `uji-saldo-minus.mjs` 23, `uji-sesuaikan-saldo.mjs` 34, suite 2114 | uji di panel dengan `BUKU_ENABLED=true` |
+| Absensi massal pola/salin, upah per jam | `artifacts/2026-12-07-paket-c-absensi-per-jam.md`, suite 1936 | uji di panel |
+
+Catatan jujur dari laporan Tahap 3: run pertama gagal di `uji-backup-jadwal.mjs` dengan
+`disk_penuh` karena disk C: benar-benar 0 byte; setelah ruang pulih, lulus sendiri. Bukan bug kode.
 
 ### 3.000 Zip deploy terbaru — SIAP UPLOAD PANEL (2026-12-06 12:50)
 
@@ -457,18 +516,18 @@ Hasil uji log galat yang sudah terbukti (uji manual, bukan bagian suite):
 
 ## 7. Langkah berikut yang saya sarankan (planner yang memutuskan)
 
-Urutan yang masuk akal, dengan alasan:
+**Diperbarui 2026-12-08.** Langkah 1-4 di bawah adalah saran lama 2026-12-06; status 405 dan
+banjir notifikasi sudah selesai di kode. Urutan yang masuk akal sekarang:
 
-1. **Minta user menguji zip 405 di panel lebih dulu.** Ini memblokir semua hal lain: selama
-   WhatsApp tidak tersambung, tidak ada tool yang bisa diuji. Yang harus dilihat di log:
-   `[wa] versi klien 2.3000.xxx (waweb)` lalu QR muncul.
-2. **Kalau 405 masih muncul**, periksa sumber versinya. Kalau `(bawaan)`, pakai `WA_WEB_VERSION`.
-3. **Baru kerjakan bug banjir notifikasi** (Sesi 3). Ini tidak memblokir apa pun tapi mengganggu
-   user, dan menyentuh `jadwal.ts` yang sama dengan Sesi 2 — jadi kerjakan **setelah** Sesi 2
-   benar-benar ditutup (sudah).
-4. Uji fitur backup di panel (kirim `.abk`, pulihkan, tunggu kiriman 2 jam).
+1. **Buat zip upload baru** (`cmd /c pack.cmd`) — zip 2026-12-07 belum memuat pesan suara.
+2. **Uji di panel** dengan urutan: `/healthz` → WA tersambung → `BUKU_ENABLED=true` +
+   `BUKU_GAJI=true` → saldo minus/`sesuaikan_saldo` → VN WhatsApp (isi `STT_ENABLED=true`,
+   `GROQ_API_KEY`, `STT_MODEL=whisper-large-v3`).
+3. **Baru putuskan kebutuhan berikutnya** bersama user. `pembahasan1.md` sudah ditutup; jangan
+   menambah bagian baru ke dokumen itu.
 
 Hal yang **jangan** dilakukan planner:
+- Jangan menganggap pesan suara sudah terbukti hanya karena HTTP 200 ke Groq.
 - Jangan menjalankan ulang diagnosis 405 dari nol; sudah ada bukti A/B di §2.5.
 - Jangan mengira `impor-abk` masih rusak; sudah lolos 37 cek.
 - Jangan menyentuh `jadwal.ts` untuk bug banjir secara paralel dengan sesi lain.

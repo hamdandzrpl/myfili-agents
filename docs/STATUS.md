@@ -35,6 +35,8 @@ relevan; jangan biarkan status basi.
   false), `GROQ_API_KEY`, `STT_MODEL`, `STT_MAKS_MB`. Uji nyata ke Groq: HTTP 200 dengan
   `whisper-large-v3`. Bukti: `test/uji-suara.mjs` 22 cek, suite **2114 cek / 0 gagal / 6 dilewati**
   (`artifacts/_suite-tahap3b.txt`). **Belum diuji lewat voice note WhatsApp sungguhan.**
+  `pembahasan1.md` sudah **ditutup** (bagian 18 = status per kode); zip upload terakhir
+  `artifacts/pterodactyl-upload-2026-12-07.zip` **belum memuat Tahap 3**.
 - **Paket upload 2026-12-07:** `artifacts/pterodactyl-upload-2026-12-07.zip` (787 KB, 85 entry,
   `dist/` 6 berkas, `src/` 67 berkas). Build sukses; tidak ada kode yang diubah. Panduan uji
   WhatsApp: `docs/TES-WHATSAPP-PEKERJA.md`.

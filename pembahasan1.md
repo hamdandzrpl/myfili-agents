@@ -1,6 +1,8 @@
 # Pembahasan 1 — Revisi Pembukuan & Pembukuan Pekerja
 
-> **Status dokumen:** catatan diskusi. **Belum ada satu baris kode yang diubah.**
+> **Status dokumen:** **DITUTUP 2026-12-08.** Bagian 15-17 sudah dikerjakan dan di-commit;
+> rincian status per kode ada di **bagian 18**. Dokumen ini disimpan sebagai catatan asal-usul
+> usulan, bukan daftar tugas aktif.
 > Tujuan: jadi acuan sesi pengerjaan berikutnya supaya tidak perlu menebak lagi.
 >
 > **Cara pakai:** tiap usulan punya kode (mis. `R2`, `B3`, `P4`). Saat sesi pengerjaan,
@@ -2393,6 +2395,40 @@ Jangan pakai pack.cmd kalau suite belum lulus. Jangan klaim jalan di server.
 Kalau Anda ingin satu build kecil saja hari ini, potong prompt di atas dan ambil **hanya Tahap 1**.
 Itu bagian yang paling terasa ke user (±4 jam). Tahap 2 dan 3 bisa sesi berikutnya tanpa
 mengubah apa pun dari Tahap 1.
+
+---
+
+## 18. Penutup — status per kode (2026-12-08)
+
+Bagian 15, 16, dan 17 **sudah dikerjakan** di sesi builder 2026-12-08. Semua ada di commit
+`d917f46` (repo `myfili-agents`, branch `main`). Tidak ada migrasi skema.
+
+| Kode | Isi | Status |
+|---|---|---|
+| `M1` | Saldo minus dijelaskan di laporan | **selesai** — `catatanSaldoMinus()` di `src/buku/format.ts`, dipasang ke `saldoKas`/`rekapHarian`/`rekapPeriode` + label pendek dashboard |
+| `M2` | Field `saran` sekali saat pengeluaran tanpa saldo awal | **selesai** — `catat_transaksi`/`catat_penjualan`, berhenti setelah jurnal `kunci_unik='saldo_awal'` ada |
+| `R1` | Tool `sesuaikan_saldo` | **selesai** — khusus pemilik, satu jurnal `umum` bertanggal hari ini, laporan bulan lama tidak berubah |
+| `R2` | `periksa_buku` menunjukkan jalan keluar | **selesai** — temuan `saldo_negatif` membawa `saran` |
+| `R3` | Cara model bertanya saat catatan kacau | **selesai** — 5 baris instruksi rekonsiliasi |
+| `G1` | Gaya bicara (`G1a`/`G1b`/`G1c`) | **selesai** — `CUSTOM_TEMPERATURE` (default 0.9) + blok "Contoh nada" + 7 emoji yang diizinkan |
+| `G2` | Pagar `penerima` di `jadwalkan_laporan` | **selesai** — karyawan ditolak kecuali `rekap_harian` |
+| — | Bot tidak pernah memulai chat ke karyawan | **selesai** — 2 baris instruksi |
+| `S1` | Pesan suara WhatsApp lewat Groq | **selesai di kode**, **belum diuji voice note sungguhan** |
+
+Bukti: **2114 cek / 0 gagal / 6 dilewati** (`artifacts/_suite-tahap3b.txt`). Rincian:
+`artifacts/2026-12-08-saldo-minus-gaya-bicara.md` (Tahap 1-2) dan
+`artifacts/2026-12-08-pesan-suara.md` (Tahap 3).
+
+**Yang masih terbuka** (jangan dianggap beres):
+
+1. Belum diuji di **panel Pterodactyl**; belum ada zip upload yang memuat Tahap 3.
+2. `S1` belum dicoba lewat **voice note WhatsApp sungguhan** — yang terbukti hanya HTTP 200 ke
+   Groq dengan `whisper-large-v3`.
+3. Belum dipastikan model benar-benar mencatat transaksi setelah menerima body
+   `(pesan suara: "...")`.
+
+Dokumen ini ditutup di sini. Kalau ada kebutuhan baru, buat catatan baru; jangan menambah
+bagian 19 ke dokumen ini.
 
 ---
 

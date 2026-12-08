@@ -1,5 +1,10 @@
 # MULAI SESI BARU
 
+> **2026-12-08 — dokumen ini sebagian besar SUDAH USANG.** Semua sesi 1-8 di bawah sudah
+> dikerjakan. Untuk memulai sesi baru sekarang: baca `HANDOFF.md` bagian **0** dan **3.001**,
+> lalu `docs/STATUS.md` bagian "Ringkas". `pembahasan1.md` sudah ditutup (bagian 18).
+> Jangan menempel prompt lama di dokumen ini tanpa memeriksa statusnya lebih dulu.
+
 Baca file ini dulu, lalu tempel prompt di bawah ke sesi baru. Tujuannya: sesi baru langsung
 paham konteks, tidak mengulang kesalahan, dan tidak membuat user menilai source yang tidak
 dibacanya.
