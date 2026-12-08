@@ -14,6 +14,7 @@ import {
 	backupBuku,
 	periksaBuku,
 	saldoAwal,
+	sesuaikanSaldo,
 	transferKas,
 } from '../buku/administrasi.ts';
 import {
@@ -265,6 +266,69 @@ export function saldoAwalTool(jid: string) {
 						)}, hutang + modal ${rupiah(hasil.total_kredit)} (modal ${rupiah(
 							hasil.modal,
 						)}). Saldo kas sekarang ${rupiah(kas.total)}.`,
+					},
+				};
+			} catch (error) {
+				return galatBisnis(error);
+			}
+		},
+	});
+}
+
+// ---------------------------------------------------------------------------
+// sesuaikan_saldo
+// ---------------------------------------------------------------------------
+
+export function sesuaikanSaldoTool(jid: string) {
+	return defineTool({
+		name: 'sesuaikan_saldo',
+		description:
+			'Samakan saldo kas/bank dengan uang yang SEBENARNYA ada hari ini (rekonsiliasi/stock opname). Pakai saat user bilang catatan saldo tidak cocok dengan uang fisik, misalnya "uang di kas sekarang 2 juta tapi catatanmu 500 ribu". Isi jumlah_sebenarnya dengan angka hasil hitung hari ini dan sebab yang sesuai: modal (uang pemilik yang dulu dipakai), pendapatan (penjualan yang belum tercatat), beban (pengeluaran yang belum tercatat), atau prive (uang diambil pemilik). Jangan tanyakan saldo tanggal lampau; cukup angka hari ini. Selisih ditulis sebagai satu jurnal bertanggal hari ini, dan laporan bulan sebelumnya TIDAK berubah. Hanya pemilik yang bisa memakai tool ini.',
+		input: v.object({
+			akun_kas: v.optional(v.pipe(v.string(), v.maxLength(80))),
+			jumlah_sebenarnya: v.pipe(
+				v.number(),
+				v.integer(),
+				v.minValue(0),
+				v.maxValue(999_999_999_999),
+			),
+			sebab: v.picklist(['modal', 'pendapatan', 'beban', 'prive']),
+			tanggal: v.optional(v.pipe(v.string(), v.maxLength(10))),
+			catatan: v.optional(v.pipe(v.string(), v.maxLength(250))),
+		}),
+		async run({ data }) {
+			try {
+				const pengguna = konteksPemilik(jid);
+				const kas = cariAkunKas(pengguna.usaha_id, data.akun_kas);
+				if (!kas.akun) {
+					throw new BukuError(
+						'akun_kas_tidak_dikenal',
+						kas.alasan ?? `Akun kas "${data.akun_kas}" tidak dikenal.`,
+						{ pilihan: kas.pilihan },
+					);
+				}
+				const hasil = sesuaikanSaldo({
+					usaha_id: pengguna.usaha_id,
+					oleh: jid,
+					tanggal: data.tanggal ? validasiTanggal(data.tanggal) : tanggalWib(),
+					akun: kas.akun,
+					jumlah_sebenarnya: data.jumlah_sebenarnya,
+					sebab: data.sebab,
+					catatan: data.catatan,
+				});
+				const saldoSekarang = saldoKas(pengguna.usaha_id, tanggalWib());
+				return {
+					output: {
+						ok: true,
+						nomor: hasil.jurnal.nomor,
+						tanggal: hasil.tanggal,
+						akun_kas: { kode: hasil.akun.kode, nama: hasil.akun.nama },
+						saldo_catatan: hasil.saldo_catatan,
+						saldo_sebenarnya: hasil.saldo_sebenarnya,
+						selisih: hasil.selisih,
+						sebab: hasil.sebab,
+						saldo_kas_sekarang: saldoSekarang.total,
+						teks: hasil.teks,
 					},
 				};
 			} catch (error) {
@@ -677,6 +741,21 @@ export function jadwalkanLaporanTool(jid: string) {
 				const pengguna = konteksPemilik(jid);
 				let penerima = data.penerima?.trim();
 				if (penerima) penerima = normalisasiNomor(penerima).jid;
+				// Pagar penerima: pengingat absensi menyebut nama karyawan lain, dan
+				// rekap gaji memuat gaji orang lain. Keduanya tidak boleh dikirim ke
+				// nomor karyawan. rekap_harian hanya berisi ringkasan kas, jadi boleh
+				// ke admin lain. Penerima kosong = pemilik sendiri, selalu boleh.
+				if (penerima && penerima !== pengguna.usaha.pemilik_jid && data.jenis !== 'rekap_harian') {
+					const terdaftar = daftarPengguna(pengguna.usaha_id).find(
+						(p) => p.jid === penerima && p.aktif === 1,
+					);
+					if (!terdaftar || (terdaftar.peran !== 'pemilik' && terdaftar.peran !== 'admin')) {
+						throw new BukuError(
+							'penerima_tidak_berhak',
+							`Jadwal ${data.jenis} tidak boleh dikirim ke nomor karyawan: isinya menyebut nama atau gaji karyawan lain. Kirim ke pemilik atau admin saja.`,
+						);
+					}
+				}
 				const hasil = jadwalkanBuku(pengguna.usaha_id, jid, {
 					jenis: data.jenis,
 					jam: data.jam,
@@ -760,6 +839,7 @@ export function batalJadwalBukuTool(jid: string) {
 export const TOOL_PEMILIK = [
 	'tambah_pengguna',
 	'saldo_awal',
+	'sesuaikan_saldo',
 	'tutup_buku',
 	'buka_buku',
 	'periksa_buku',

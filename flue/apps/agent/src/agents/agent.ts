@@ -40,6 +40,7 @@ import {
 	panduanPembukuanTool,
 	periksaBukuTool,
 	saldoAwalTool,
+	sesuaikanSaldoTool,
 	statusSetupTool,
 	tambahPenggunaTool,
 	transferKasTool,
@@ -209,6 +210,7 @@ export function Agent({ id }: AgentProps) {
 	if (buku?.boleh_keuangan && buku.peran === 'pemilik') {
 		useTool(tambahPenggunaTool(jid));
 		useTool(saldoAwalTool(jid));
+		useTool(sesuaikanSaldoTool(jid));
 		useTool(tutupBukuTool(jid));
 		useTool(bukaBukuTool(jid));
 		useTool(periksaBukuTool(jid));

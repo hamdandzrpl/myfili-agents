@@ -173,7 +173,12 @@ export function svgDashboard(data: DataDashboard): HasilSvgDashboard {
 
 	// --- empat kartu --------------------------------------------------------
 	const kartu: Array<{ label: string; nilai: number; warna: string }> = [
-		{ label: 'Kas & bank sekarang', nilai: data.kas, warna: WARNA.teks },
+		{
+			// Label pendek saja: gambar tidak bisa memuat paragraf penjelasan.
+			label: data.kas < 0 ? 'Kas minus - cek saldo awal' : 'Kas & bank sekarang',
+			nilai: data.kas,
+			warna: data.kas < 0 ? WARNA.keluar : WARNA.teks,
+		},
 		{ label: 'Uang masuk hari ini', nilai: data.masuk_hari_ini, warna: WARNA.masuk },
 		{ label: 'Uang keluar hari ini', nilai: data.keluar_hari_ini, warna: WARNA.keluar },
 		{

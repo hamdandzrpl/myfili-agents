@@ -17,6 +17,8 @@ call :jalankan uji-periksa-buku.mjs
 call :jalankan uji-buku-sesi2.mjs
 call :jalankan uji-setup-satu-langkah.mjs
 call :jalankan uji-hpp.mjs
+call :jalankan uji-saldo-minus.mjs
+call :jalankan uji-sesuaikan-saldo.mjs
 call :jalankan uji-faktur.mjs
 call :jalankan uji-ekspor.mjs
 call :jalankan uji-dashboard.mjs
@@ -45,6 +47,7 @@ call :jalankan uji-antrean-blokir.mjs
 call :jalankan uji-gabung-masuk.mjs
 call :jalankan uji-jid-lid.mjs
 call :jalankan uji-versi-wa.mjs
+call :jalankan uji-suara.mjs
 call :jalankan e2e-buku.mjs
 call :jalankan e2e-gaji.mjs
 call :jalankan uji-panel.mjs

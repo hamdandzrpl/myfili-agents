@@ -18,6 +18,7 @@ import { gajiAktif } from '../buku/db.ts';
 import { BATAS_BERKAS_MASUK, simpanBerkasMasuk } from '../buku/impor.ts';
 import { simpanPaketMasuk, keteranganPaketMasuk } from '../backup/impor-abk.ts';
 import { versiWhatsApp } from './versi-wa.ts';
+import { pesanSuaraKeBody, suaraAktif, transkripSuara } from './suara.ts';
 import {
 	mulaiAntrean,
 	pasangPengirim,
@@ -728,6 +729,32 @@ async function teruskan(sock: WASocket, app: Fetcher, pesan: WAMessage): Promise
 	} catch (error) {
 		console.warn('[wa] gagal menerima paket backup:', error instanceof Error ? error.message : error);
 		laporGalat('whatsapp:paket', error, jid);
+	}
+
+	// Pesan suara (voice note) ditranskrip dulu, lalu hasilnya ditempel ke body.
+	// Audio mentah TIDAK pernah diteruskan ke model sebagai lampiran. Kalau
+	// transkripsi gagal atau STT dimatikan, body tetap diisi satu kalimat sopan
+	// supaya bot membalas, bukan diam.
+	const audio = pesan.message?.audioMessage;
+	if (audio) {
+		let tambahan: string;
+		if (!suaraAktif()) {
+			tambahan = pesanSuaraKeBody({ ok: false, alasan: 'stt_mati' });
+		} else {
+			try {
+				const buffer = Buffer.from(await downloadMediaMessage(pesan, 'buffer', {}));
+				tambahan = pesanSuaraKeBody(
+					await transkripSuara(buffer, audio.mimetype ?? 'audio/ogg'),
+				);
+			} catch (error) {
+				console.warn(
+					'[wa] gagal memproses pesan suara:',
+					error instanceof Error ? error.message : error,
+				);
+				tambahan = pesanSuaraKeBody({ ok: false, alasan: 'unduh_gagal' });
+			}
+		}
+		isiPesan = isiPesan ? `${isiPesan}\n\n${tambahan}` : tambahan;
 	}
 
 	// Pesan tanpa teks dan tanpa gambar (sticker, voice note, media lain) tidak punya

@@ -151,6 +151,160 @@ export function saldoAwal(opsi: {
 }
 
 // ---------------------------------------------------------------------------
+// Penyesuaian saldo (rekonsiliasi kas)
+// ---------------------------------------------------------------------------
+//
+// Saldo awal hanya boleh sekali dan bertanggal lampau. Kalau catatan sudah
+// telanjur jauh dari kenyataan, jalan keluarnya bukan mengingat masa lalu, tapi
+// menghitung uang hari ini lalu mencatat selisihnya. Selisih ditulis satu jurnal
+// 'umum' bertanggal hari ini; laporan bulan sebelumnya tidak berubah.
+
+export type SebabSesuaikan = 'modal' | 'pendapatan' | 'beban' | 'prive';
+
+const AKUN_SEBAB: Record<SebabSesuaikan, string> = {
+	modal: '3101',
+	pendapatan: '4103',
+	beban: '6199',
+	prive: '3102',
+};
+
+export type HasilSesuaikan = {
+	akun: Akun;
+	tanggal: string;
+	saldo_catatan: number;
+	saldo_sebenarnya: number;
+	selisih: number;
+	sebab: SebabSesuaikan;
+	jurnal: Jurnal;
+	baris: BarisJurnal[];
+	teks: string;
+};
+
+export function sesuaikanSaldo(opsi: {
+	usaha_id: number;
+	oleh: string;
+	tanggal: string;
+	akun: Akun;
+	jumlah_sebenarnya: number;
+	sebab: SebabSesuaikan;
+	catatan?: string;
+}): HasilSesuaikan {
+	const tanggal = validasiTanggal(opsi.tanggal);
+	const jumlah = Number(opsi.jumlah_sebenarnya);
+	if (!Number.isInteger(jumlah) || jumlah < 0) {
+		throw new BukuError(
+			'nominal_tidak_valid',
+			'Jumlah sebenarnya harus bilangan bulat nol atau lebih.',
+		);
+	}
+	if (jumlah > 999_999_999_999) {
+		throw new BukuError('nominal_tidak_valid', 'Jumlah sebenarnya melebihi batas nominal.');
+	}
+	if (Number(opsi.akun.is_kas) !== 1) {
+		throw new BukuError('bukan_akun_kas', `Akun ${opsi.akun.nama} bukan akun kas/bank.`);
+	}
+
+	const posisi = saldoAkun(opsi.usaha_id, { sampai: tanggal }).find((a) => a.id === opsi.akun.id);
+	const saldoCatatan = Number(posisi?.saldo ?? 0);
+	const selisih = jumlah - saldoCatatan;
+	if (selisih === 0) {
+		throw new BukuError(
+			'selisih_nol',
+			`Saldo catatan ${opsi.akun.nama} per ${tanggalPendek(tanggal)} sudah sama dengan jumlah sebenarnya (${rupiah(
+				jumlah,
+			)}); tidak ada yang perlu disesuaikan.`,
+		);
+	}
+
+	const positif = selisih > 0;
+	const cocok = positif
+		? opsi.sebab === 'modal' || opsi.sebab === 'pendapatan'
+		: opsi.sebab === 'beban' || opsi.sebab === 'prive';
+	if (!cocok) {
+		throw new BukuError(
+			'sebab_tidak_cocok',
+			`Selisih ${rupiah(selisih)}: saldo sebenarnya ${
+				positif ? 'lebih besar' : 'lebih kecil'
+			} daripada catatan, jadi sebab "${opsi.sebab}" tidak masuk akal. ${
+				positif
+					? 'Untuk saldo bertambah, pilih modal atau pendapatan.'
+					: 'Untuk saldo berkurang, pilih beban atau prive.'
+			}`,
+		);
+	}
+
+	const lawanKode = AKUN_SEBAB[opsi.sebab];
+	const lawan = akunDariKode(opsi.usaha_id, lawanKode);
+	if (!lawan) {
+		throw new BukuError(
+			'akun_tidak_ada',
+			`Akun ${lawanKode} tidak ditemukan di daftar akun usaha ini.`,
+		);
+	}
+
+	// Arah baris mengikuti sebab, bukan ditebak dari tanda selisih.
+	const nilai = Math.abs(selisih);
+	const baris = positif
+		? [
+				{ akun_id: opsi.akun.id, debit: nilai },
+				{ akun_id: lawan.id, kredit: nilai },
+			]
+		: [
+				{ akun_id: lawan.id, debit: nilai },
+				{ akun_id: opsi.akun.id, kredit: nilai },
+			];
+
+	const keterangan =
+		`Penyesuaian saldo ${opsi.akun.nama} (${opsi.sebab})` +
+		(opsi.catatan?.trim() ? `: ${opsi.catatan.trim().slice(0, 250)}` : '');
+
+	const hasil = postingJurnal({
+		usaha_id: opsi.usaha_id,
+		tanggal,
+		jenis: 'umum',
+		keterangan,
+		baris,
+		oleh: opsi.oleh,
+	});
+
+	catatAudit({
+		usaha_id: opsi.usaha_id,
+		jid: opsi.oleh,
+		aksi: 'jurnal:sesuaikan_saldo',
+		entitas: 'jurnal',
+		entitas_id: hasil.jurnal.nomor,
+		data: {
+			akun: { kode: opsi.akun.kode, nama: opsi.akun.nama },
+			saldo_catatan: saldoCatatan,
+			saldo_sebenarnya: jumlah,
+			selisih,
+			sebab: opsi.sebab,
+			lawan: lawanKode,
+		},
+	});
+
+	const teks = [
+		`Saldo ${opsi.akun.nama} per ${tanggalPendek(tanggal)}: catatan ${rupiah(
+			saldoCatatan,
+		)}, sebenarnya ${rupiah(jumlah)}, selisih ${rupiah(selisih)}.`,
+		`Dicatat sebagai ${hasil.jurnal.nomor} dengan sebab ${opsi.sebab}.`,
+		'Laporan bulan-bulan sebelumnya tidak berubah; penyesuaian ini hanya memperbaiki hitungan mulai tanggal ini.',
+	].join('\n');
+
+	return {
+		akun: opsi.akun,
+		tanggal,
+		saldo_catatan: saldoCatatan,
+		saldo_sebenarnya: jumlah,
+		selisih,
+		sebab: opsi.sebab,
+		jurnal: hasil.jurnal,
+		baris: hasil.baris,
+		teks,
+	};
+}
+
+// ---------------------------------------------------------------------------
 // Transfer antar kas/bank
 // ---------------------------------------------------------------------------
 
@@ -237,6 +391,7 @@ export type TemuanPeriksa = {
 	label: string;
 	jumlah: number;
 	contoh: string[];
+	saran?: string;
 };
 
 export type HasilPeriksa = {
@@ -349,6 +504,8 @@ export function periksaBuku(usahaId: number, tanggal?: string): HasilPeriksa {
 			label: 'Saldo kas/bank minus',
 			jumlah: kasMinus.length,
 			contoh: kasMinus.slice(0, 5).map((a) => `${a.nama}: ${rupiah(a.saldo)}`),
+			saran:
+				'Hitung uang di kas dan rekening hari ini, lalu samakan dengan sesuaikan_saldo. Tidak perlu ingat saldo di masa lalu - cukup angka hari ini.',
 		});
 	}
 	if (terbalik.length > 0) {

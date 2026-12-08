@@ -429,6 +429,27 @@ function saldoSetelah(usahaId: number, kode: string, tanggal: string, delta: num
 	return { saldo_sebelum: sebelum, saldo_sesudah: sebelum + delta };
 }
 
+// Saran sekali saja saat pengeluaran dicatat padahal saldo awal belum ada.
+// Hanya muncul pada transaksi kas PERTAMA buku ini, supaya tidak diulang di
+// setiap transaksi berikutnya.
+function saranSaldoAwal(usahaId: number): string | undefined {
+	const k = koneksiBuku();
+	const adaSaldoAwal = k
+		.prepare("SELECT 1 FROM jurnal WHERE usaha_id = ? AND kunci_unik = 'saldo_awal' LIMIT 1")
+		.get(usahaId);
+	if (adaSaldoAwal) return undefined;
+	const jumlahKas = k
+		.prepare(
+			`SELECT COUNT(DISTINCT j.id) AS n FROM jurnal j
+			 JOIN jurnal_baris b ON b.jurnal_id = j.id
+			 JOIN akun a ON a.id = b.akun_id
+			 WHERE j.usaha_id = ? AND j.status = 'final' AND a.is_kas = 1`,
+		)
+		.get(usahaId) as { n?: number } | undefined;
+	if (Number(jumlahKas?.n ?? 0) > 1) return undefined;
+	return 'Belum ada saldo awal yang dicatat. Kalau uang di kas memang ada sejak awal, catat dulu saldo awalnya supaya laporan tidak terlihat minus.';
+}
+
 // Saldo satu akun APA PUN (bukan hanya akun kas) sampai tanggal tertentu.
 // Dipakai untuk memeriksa Persediaan, yang bukan akun kas.
 function saldoAkunSampai(usahaId: number, kode: string, tanggal: string): number {
@@ -600,6 +621,11 @@ export function catatTransaksiTool(jid: string) {
 				// Baris "sudah tercatat" (kunci unik sama) tidak menambah data.
 				if (!hasil.sudah_ada) tandaiDashboard(pengguna.usaha_id, jid);
 
+				const saran =
+					!hasil.sudah_ada && data.jenis === 'keluar'
+						? saranSaldoAwal(pengguna.usaha_id)
+						: undefined;
+
 				return {
 					output: {
 						ok: true,
@@ -619,6 +645,7 @@ export function catatTransaksiTool(jid: string) {
 						saldo_kas_sekarang: saldoSekarang.total,
 						saldo_kas_per_tanggal: saldoTanggal.total,
 						...(peringatan ? { peringatan } : {}),
+						...(saran ? { saran } : {}),
 						teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} ${hasil.jurnal.nomor}: ${
 							data.jenis
 						} ${rupiah(data.jumlah)} lewat ${akunKas.nama} untuk ${akunKategori.nama}. Saldo kas sekarang ${rupiah(
@@ -824,6 +851,8 @@ export function catatPenjualanTool(jid: string) {
 
 				if (!hasil.sudah_ada) tandaiDashboard(pengguna.usaha_id, jid);
 
+				const saran = !hasil.sudah_ada ? saranSaldoAwal(pengguna.usaha_id) : undefined;
+
 				return {
 					output: {
 						ok: true,
@@ -854,6 +883,7 @@ export function catatPenjualanTool(jid: string) {
 						saldo_kas_sekarang: saldoSekarang.total,
 						saldo_kas_per_tanggal: saldoTanggal.total,
 						...(peringatan.length > 0 ? { peringatan } : {}),
+						...(saran ? { saran } : {}),
 						teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} ${
 							hasil.jurnal.nomor
 						}: penjualan ${rupiah(omzet)} lewat ${akunKas.nama} untuk ${

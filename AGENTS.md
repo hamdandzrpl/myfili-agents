@@ -85,6 +85,24 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Saldo minus + gaya bicara (Tahap 1 & 2 `pembahasan1.md` 17.1, 2026-12-08)**: `catatanSaldoMinus()`
+  di `src/buku/format.ts` dipasang ke `saldoKas`/`rekapHarian`/`rekapPeriode` + label pendek di
+  dashboard; field `saran` sekali di `catat_transaksi`/`catat_penjualan` selama belum ada
+  `kunci_unik='saldo_awal'`; tool baru **`sesuaikan_saldo`** (khusus pemilik) — satu jurnal `umum`
+  bertanggal hari ini, arah baris mengikuti sebab, laporan bulan lama tidak berubah; `saran` pada
+  temuan `saldo_negatif`; pagar penerima `jadwalkan_laporan` (karyawan ditolak kecuali
+  `rekap_harian`); 5 baris instruksi rekonsiliasi; `samplingParams.temperature` dari
+  `CUSTOM_TEMPERATURE` (default 0.9); blok "Contoh nada" + 7 emoji yang diizinkan. Skema tidak
+  berubah. Bukti: **2092 cek / 0 gagal / 6 dilewati**,
+  `artifacts/2026-12-08-saldo-minus-gaya-bicara.md`. Belum diuji di panel.
+- **Pesan suara (Tahap 3 `pembahasan1.md` 17.1, 2026-12-08)**: `src/channels/suara.ts` (`transkripSuara`,
+  `pesanSuaraKeBody`, `suaraAktif`) memakai `fetch` + `FormData` + `Blob` bawaan Node, endpoint
+  `https://api.groq.com/openai/v1/audio/transcriptions`, model dari `STT_MODEL`, batas waktu 45 dtk,
+  batas ukuran `STT_MAKS_MB` (default 16). `src/channels/whatsapp.ts` punya satu cabang
+  `audioMessage`: berhasil → body `(pesan suara: "...")`; gagal/STT mati → satu kalimat sopan supaya
+  bot tidak diam. Audio mentah TIDAK diteruskan ke model. Env baru: `STT_ENABLED` (default false),
+  `GROQ_API_KEY`, `STT_MODEL`, `STT_MAKS_MB`. Bukti: `test/uji-suara.mjs` 22 cek; uji nyata ke Groq
+  HTTP 200 dengan `whisper-large-v3`. Belum diuji lewat voice note WhatsApp sungguhan.
 - **Paket C pekerja: P14 absensi massal + P2 upah per jam (2026-12-07)**: `catat_absensi` satu tool
   tiga cara — banyak karyawan (`semua_karyawan`/daftar nama), pola sebulan (`pola`), salin bulan
   lalu (`salin_dari`). Inti `absensiMassal()` di `src/buku/gaji.ts`; **pola dan salin selalu

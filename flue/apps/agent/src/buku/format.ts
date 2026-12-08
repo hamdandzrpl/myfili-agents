@@ -32,6 +32,16 @@ export function angka(nilai: number): string {
 	return ANGKA.format(Math.trunc(nilai) || 0);
 }
 
+// Satu kalimat penjelas HANYA kalau total kas minus. Dipakai laporan supaya
+// user tidak panik: minus berarti catatan pengeluaran lebih besar daripada
+// catatan uang masuk, bukan berarti uangnya benar-benar habis. Mengembalikan
+// string kosong untuk total nol atau positif, jadi pemanggil cukup mengabaikan
+// hasil kosong.
+export function catatanSaldoMinus(total: number): string {
+	if (total >= 0) return '';
+	return `Saldo kas minus ${rupiah(Math.abs(total))}. Artinya pengeluaran yang tercatat lebih besar daripada uang masuk yang tercatat, bukan berarti uangnya habis. Biasanya karena saldo awal belum dicatat, atau pembelian kredit dicatat sebagai pengeluaran tunai.`;
+}
+
 export function validasiTanggal(teks: string): string {
 	const isi = teks.trim();
 	const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isi);

@@ -5,6 +5,7 @@ import {
 	akhirBulan,
 	awalBulan,
 	barisTeks,
+	catatanSaldoMinus,
 	pastikanRentang,
 	periodeTeks,
 	potongTeks,
@@ -16,6 +17,13 @@ import {
 
 // Laporan teks. Semua total dihitung di sini, bukan oleh model. Struktur data
 // yang dikembalikan sama untuk chat sekarang dan untuk PNG/PDF/XLSX nanti.
+
+// Kalimat penjelas saldo minus sebagai baris teks (dipisah baris kosong).
+// Kosong kalau saldo normal.
+function catatanMinus(total: number): string[] {
+	const catatan = catatanSaldoMinus(total);
+	return catatan ? ['', catatan] : [];
+}
 
 export type SaldoAkun = Akun & {
 	debit: number;
@@ -110,6 +118,7 @@ export function saldoKas(usahaId: number, tanggal?: string): HasilSaldoKas {
 		`Saldo kas${tgl ? ` per ${tanggalPanjang(tgl)}` : ' sekarang'}`,
 		...perAkun.map((a) => `- ${a.nama}: ${rupiah(a.saldo)}`),
 		`Total: ${rupiah(total)}`,
+		...catatanMinus(total),
 	].join('\n');
 
 	return { tanggal: tgl ?? '', per_akun: perAkun, total, teks };
@@ -246,6 +255,7 @@ export function rekapHarian(usahaId: number, tanggal: string): HasilRekapHarian 
 						),
 				]
 			: ['', 'Belum ada transaksi kas hari ini.']),
+		...catatanMinus(sisa),
 	].join('\n');
 
 	return {
@@ -325,6 +335,7 @@ export function rekapPeriode(usahaId: number, dari: string, sampai: string): Has
 			? [`Pendapatan terbesar: ${topPendapatan.nama} ${rupiah(topPendapatan.jumlah)}`]
 			: []),
 		...(topBeban ? [`Pengeluaran terbesar: ${topBeban.nama} ${rupiah(topBeban.jumlah)}`] : []),
+		...catatanMinus(sisa),
 	].join('\n');
 
 	return {

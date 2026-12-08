@@ -1,6 +1,6 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-07 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-08 (Asia/Jakarta)**.
 
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang
 relevan; jangan biarkan status basi.
@@ -11,6 +11,30 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Saldo minus + gaya bicara (Tahap 1 & 2 dari `pembahasan1.md` 17.1, 2026-12-08):**
+  (a) `catatanSaldoMinus()` di `src/buku/format.ts` dipasang ke `saldoKas`, `rekapHarian`,
+  `rekapPeriode`, plus label pendek "Kas minus - cek saldo awal" di kartu dashboard;
+  (b) field `saran` di `catat_transaksi`/`catat_penjualan` yang muncul **sekali** selama belum ada
+  jurnal `kunci_unik='saldo_awal'`; (c) tool baru **`sesuaikan_saldo`** (khusus pemilik) di
+  `src/buku/administrasi.ts` + `src/tools/buku-admin.ts` — satu jurnal `umum` bertanggal hari ini,
+  arah baris mengikuti `sebab` (modal/pendapatan → kas bertambah, beban/prive → kas berkurang),
+  kombinasi arah-sebab yang tidak masuk akal ditolak, laporan bulan lama tidak berubah;
+  (d) temuan `saldo_negatif` di `periksa_buku` kini membawa `saran`; (e) pagar penerima
+  `jadwalkan_laporan` (karyawan ditolak kecuali `rekap_harian`); (f) 5 baris instruksi R3 +
+  larangan "bot tidak pernah memulai chat ke karyawan"; (g) `samplingParams.temperature` dari
+  `CUSTOM_TEMPERATURE` (default 0.9, nilai ngawur → 0.9) di `src/provider.ts`; (h) blok "Contoh
+  nada" + 7 emoji yang diizinkan di `instruksi-buku.ts`, tiga larangan emoji lama tetap.
+  Bukti: **2092 cek / 0 gagal / 6 dilewati** (`artifacts/_suite-tahap2.txt`, ringkasan di
+  `artifacts/2026-12-08-saldo-minus-gaya-bicara.md`). **Belum diuji di panel/WhatsApp.**
+- **Pesan suara (Tahap 3 dari `pembahasan1.md` 17.1, 2026-12-08):** `src/channels/suara.ts`
+  (`transkripSuara`, `pesanSuaraKeBody`, `suaraAktif`) memakai `fetch` + `FormData` + `Blob` bawaan
+  Node, endpoint Groq `https://api.groq.com/openai/v1/audio/transcriptions`, model dari `STT_MODEL`,
+  batas waktu 45 dtk, batas ukuran `STT_MAKS_MB` (default 16). `src/channels/whatsapp.ts` punya satu
+  cabang `audioMessage`: berhasil → body `(pesan suara: "...")`; gagal/STT mati → satu kalimat sopan
+  supaya bot tidak diam. Audio mentah TIDAK diteruskan ke model. Env baru: `STT_ENABLED` (default
+  false), `GROQ_API_KEY`, `STT_MODEL`, `STT_MAKS_MB`. Uji nyata ke Groq: HTTP 200 dengan
+  `whisper-large-v3`. Bukti: `test/uji-suara.mjs` 22 cek, suite **2114 cek / 0 gagal / 6 dilewati**
+  (`artifacts/_suite-tahap3b.txt`). **Belum diuji lewat voice note WhatsApp sungguhan.**
 - **Paket upload 2026-12-07:** `artifacts/pterodactyl-upload-2026-12-07.zip` (787 KB, 85 entry,
   `dist/` 6 berkas, `src/` 67 berkas). Build sukses; tidak ada kode yang diubah. Panduan uji
   WhatsApp: `docs/TES-WHATSAPP-PEKERJA.md`.

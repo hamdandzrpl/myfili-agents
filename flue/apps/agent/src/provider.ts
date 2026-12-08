@@ -32,6 +32,14 @@ function prosesVisibilitas(): Array<'text' | 'image'> {
 	return ['text', 'image'];
 }
 
+// Temperature sedikit lebih tinggi dari 0 supaya gaya bicara tidak kaku.
+// Endpoint [OI]-compatible memakai temperature; nilai bukan angka jatuh ke 0.9
+// supaya env yang salah ketik tidak membuat model menolak request.
+export function suhu(): number {
+	const nilai = Number(process.env.CUSTOM_TEMPERATURE ?? 0.9);
+	return Number.isFinite(nilai) ? nilai : 0.9;
+}
+
 if (baseUrl && modelId) {
 	setProvider(
 		createProvider({
@@ -58,6 +66,7 @@ if (baseUrl && modelId) {
 					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 					contextWindow: Number(process.env.CUSTOM_CONTEXT_WINDOW ?? 128000),
 					maxTokens: Number(process.env.CUSTOM_MAX_TOKENS ?? 8192),
+					samplingParams: { temperature: suhu() },
 				},
 			],
 			api: openAICompletionsApi(),
