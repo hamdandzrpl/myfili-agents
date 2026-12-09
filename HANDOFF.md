@@ -10,6 +10,11 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > **Pembaruan terakhir: 2026-12-08.** Bagian 15-17 `pembahasan1.md` sudah selesai di kode dan
 > di-commit (`d917f46`). Lihat bagian **0** di bawah. Bagian 1-8 di bawah ini ditulis
 > 2026-12-06 dan masih berlaku untuk hal-hal di luar pekerjaan 2026-12-07/08.
+>
+> **Sesi planning backend ditutup 2026-12-08.** Semua kode sudah di-commit dan di-push
+> (`86a593e`). Sesi berikutnya membuka **topik baru**, tidak melanjutkan `pembahasan1.md`.
+> Satu pekerjaan yang masih menggantung: `cmd /c pack.cmd` (zip upload) belum dibuat ulang
+> setelah pesan suara + izin chat + sidik backup.
 
 ---
 
@@ -17,9 +22,9 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 | Hal | Nilai |
 |---|---|
-| HEAD ter-push | `d917f46` "feat(agent): saldo minus dijelaskan, sesuaikan_saldo, gaya bicara, pesan suara" |
+| HEAD ter-push | `86a593e` "feat(agent): pintu izin chat 3 nomor + autobackup hanya kalau data berubah" |
 | Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` |
-| Working tree | **kotor**: izin chat + sidik backup **belum di-commit** (lihat `git status`). Commit berikutnya harus memuat `src/izin.ts`, `src/backup/sidik.ts`, dua uji baru, dan `.gitignore` app yang diperbaiki. |
+| Working tree | **bersih** (2026-12-08, sesudah commit `86a593e`). `src/izin.ts`, `src/backup/sidik.ts`, 12 modul `src/backup/` yang tadinya tak terlacak, dua uji baru, dan `.gitignore` app sudah masuk git + ter-push. |
 | Uji terakhir | **2151 cek / 0 gagal / 7 dilewati** (2026-12-08, sesudah izin chat + sidik backup) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
 | Skema DB | **tidak berubah** di 2026-12-07/08 — `user_version` tetap, tidak perlu migrasi |
@@ -52,8 +57,9 @@ Yang selesai 2026-12-07/08 (kode, teruji lokal, **belum di panel**):
 - Belum dicek apakah model benar-benar **mencatat transaksi** setelah menerima body
   `(pesan suara: "...")`.
 - Semua di atas belum diuji di **panel Pterodactyl**; zip upload terakhir masih
-  `artifacts/pterodactyl-upload-2026-12-07.zip` (sebelum Tahap 3), jadi **belum ada zip** yang
-  memuat pesan suara.
+  `artifacts/pterodactyl-upload-2026-12-07.zip` (sebelum Tahap 3, pesan suara, izin chat, dan
+  sidik backup), jadi **belum ada zip** yang memuat keempat pekerjaan itu. Jalankan
+  `cmd /c pack.cmd` sebelum upload.
 - `pembahasan1.md` sudah ditutup (bagian 18 = status per kode). Sesi planning berikutnya mulai
   dari kebutuhan baru, bukan dari dokumen itu.
 
