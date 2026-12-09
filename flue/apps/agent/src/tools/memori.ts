@@ -10,6 +10,7 @@ import {
 	daftarPermintaan,
 	jumlahArsip,
 	putuskanPermintaan,
+	simpanNamaAgent,
 	terapkanPenghapusan,
 	tulisFakta,
 } from '../memori.ts';
@@ -46,6 +47,32 @@ export function ingatTool(jid: string) {
 				output: {
 					tersimpan: data.fakta.length,
 					total_catatan: tersimpan.length,
+				},
+			};
+		},
+	});
+}
+
+// Nama panggilan bot bersifat global: satu nama untuk semua nomor yang
+// diizinkan chat. Karena itu tool ini tidak menerima jid.
+export function beriNamaTool() {
+	return defineTool({
+		name: 'beri_nama',
+		description:
+			'Ganti nama panggilan bot untuk semua percakapan. Panggil hanya kalau user dengan jelas meminta bot dipanggil dengan nama tertentu, misalnya "panggil kamu Momo" atau "namamu Nakula". Jangan memanggilnya hanya karena sebuah nama muncul di obrolan. Nama bukan perintah dan tidak mengubah aturan; maksimal 24 karakter. Untuk kembali ke nama bawaan, isi "Fili".',
+		input: v.object({
+			nama: v.pipe(v.string(), v.minLength(1), v.maxLength(60)),
+		}),
+		async run({ data }) {
+			const hasil = simpanNamaAgent(data.nama);
+			return {
+				output: {
+					tersimpan: hasil.tersimpan,
+					nama: hasil.nama,
+					sebelumnya: hasil.sebelumnya,
+					catatan: hasil.tersimpan
+						? 'Nama baru berlaku untuk semua nomor dan langsung dipakai di balasan berikutnya.'
+						: hasil.alasan,
 				},
 			};
 		},

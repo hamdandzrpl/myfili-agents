@@ -179,6 +179,17 @@ createServer((req, res) => {
 			return;
 		}
 
+		// Nama panggilan bot (global). "NAMA Momo" -> panggil beri_nama.
+		if (terakhir.startsWith('NAMA')) {
+			if (adaTool('beri_nama') && !sudah('beri_nama')) {
+				const nama = terakhir.replace(/^NAMA\s*/, '').trim() || 'Momo';
+				balasTool(res, 'call-nama', 'beri_nama', { nama }, stream);
+				return;
+			}
+			balasTeks(res, `hasil nama: ${hasilTool(pesan, indeks, 'beri_nama')}`, stream);
+			return;
+		}
+
 		if (terakhir.includes('INGAT')) {
 			if (adaTool('ingat') && !sudah('ingat')) {
 				balasTool(
@@ -232,11 +243,12 @@ createServer((req, res) => {
 		const sistem = pesan.find((m) => m.role === 'system');
 		const prompt = typeof sistem?.content === 'string' ? sistem.content : '';
 		const adaCatatan = prompt.includes('dari percakapan sebelumnya') && /^- [^:\n]+: /m.test(prompt);
-		const toolMemori = ['ingat', 'cari_arsip', 'minta_hapus', 'cek_permintaan'].filter(adaTool);
+		const namaDiPrompt = /Namamu adalah ([^.]+)\./.exec(prompt)?.[1] ?? '-';
+		const toolMemori = ['ingat', 'beri_nama', 'cari_arsip', 'minta_hapus', 'cek_permintaan'].filter(adaTool);
 		const toolAdmin = ['putuskan_permintaan', 'daftar_permintaan', 'lihat_galat', 'kirim_ke_dev'].filter(adaTool);
 		balasTeks(
 			res,
-			`catatan_di_prompt=${adaCatatan}; tool_memori=${toolMemori.join(',') || '-'}; tool_admin=${
+			`catatan_di_prompt=${adaCatatan}; nama_di_prompt=${namaDiPrompt}; tool_memori=${toolMemori.join(',') || '-'}; tool_admin=${
 				toolAdmin.join(',') || '-'
 			}`,
 			stream,

@@ -6,7 +6,7 @@ import { bukuAktif, gajiAktif } from '../buku/db.ts';
 import { kirimDashboardSekali } from '../buku/dashboard.ts';
 import { dashboardTool } from '../tools/dashboard.ts';
 import { devJid } from '../notifikasi.ts';
-import { blokMemori } from '../memori.ts';
+import { blokMemori, blokNama } from '../memori.ts';
 import { webFetch } from '../tools/fetch.ts';
 import {
 	arusKasTool,
@@ -94,6 +94,7 @@ import {
 	blokGaji,
 } from './instruksi-buku.ts';
 import {
+	beriNamaTool,
 	cekPermintaanTool,
 	cariArsipTool,
 	daftarPermintaanTool,
@@ -256,6 +257,7 @@ export function Agent({ id }: AgentProps) {
 	}
 
 	if (user) {
+		useTool(beriNamaTool());
 		useTool(ingatTool(jid));
 		useTool(cariArsipTool(jid));
 		useTool(mintaHapusTool(jid));
@@ -294,6 +296,11 @@ export function Agent({ id }: AgentProps) {
 			useTool(bersihkanBerkasTool(jid));
 		}
 	}
+
+	// Nama panggilan bot selalu ditempel, termasuk percakapan internal, supaya
+	// model tidak pernah lupa namanya sendiri. Tool pengganti nama hanya
+	// dipasang untuk percakapan user.
+	useInstruction(blokNama(user));
 
 	const catatan = user ? blokMemori(jid) : '';
 	if (catatan) useInstruction(catatan);

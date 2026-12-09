@@ -11,6 +11,20 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Nama panggilan bot / nametag (2026-12-09):** user boleh menamai bot sesuka hati, dan model
+  **wajib ingat namanya sendiri** di semua percakapan. Nama bersifat **global** (satu untuk semua
+  nomor yang diizinkan lewat `WA_IZIN_*`/`WA_DEV_NUMBER`), bukan per nomor. Nama bawaan **"Fili"**.
+  Penyimpanan: tabel baru `pengaturan (kunci, nilai, diperbarui)` di `data/agent.db`
+  (`CREATE TABLE IF NOT EXISTS`, skema pembukuan/gaji tidak tersentuh). Kode: `bacaNamaAgent()`,
+  `simpanNamaAgent()`, `blokNama()` di `src/memori.ts`; tool **`beri_nama`** di
+  `src/tools/memori.ts`; `useInstruction(blokNama(user))` di `src/agents/agent.ts` ditempel
+  **selalu** (termasuk percakapan internal pengingat/rekap) supaya nama tidak pernah lupa.
+  Sanitasi: karakter kontrol/tak terlihat dibuang, spasi dirapikan, dipotong 24 karakter, nama
+  kosong ditolak dan nama lama tetap dipakai. Blok instruksi menegaskan nama hanya panggilan,
+  tidak mengubah aturan, dan tidak untuk mengaku sebagai pihak lain. `Agent.agentName` **tidak
+  disentuh**. Bukti: `test/uji-nametag.mjs` (27 cek), `test/e2e-nametag.mjs` (11 cek, model stub,
+  tanpa biaya token), suite penuh **2189 LULUS / 0 GAGAL / 7 dilewati** (`artifacts/suite-nametag.log`).
+  **Belum diuji lewat WhatsApp sungguhan.**
 - **Pintu izin chat + autobackup hanya kalau berubah (2026-12-08):** `src/izin.ts` (baru) membaca
   `WA_IZIN_1`/`WA_IZIN_2`/`WA_DEV_NUMBER`, menormalkan nomor (08.. / 8.. / +62 / JID penuh), lalu
   `bolehChat()`. Di `teruskan()` (`src/channels/whatsapp.ts`) cek izin berjalan setelah

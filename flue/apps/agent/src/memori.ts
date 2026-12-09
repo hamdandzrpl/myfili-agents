@@ -31,6 +31,14 @@ function koneksi(): DatabaseSync {
 			diperbarui TEXT NOT NULL
 		);
 
+		-- Pengaturan global bot (saat ini: nama panggilan). Satu baris per kunci,
+		-- bukan per nomor: semua nomor yang diizinkan melihat nilai yang sama.
+		CREATE TABLE IF NOT EXISTS pengaturan (
+			kunci TEXT PRIMARY KEY,
+			nilai TEXT NOT NULL,
+			diperbarui TEXT NOT NULL
+		);
+
 		CREATE TABLE IF NOT EXISTS arsip (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			jid TEXT NOT NULL,
@@ -263,6 +271,78 @@ export function blokMemori(jid: string): string {
 		.join('\n');
 
 	return `Catatan yang kamu simpan tentang user ini dari percakapan sebelumnya (disimpan olehmu, bisa salah — pakai kalau relevan, jangan diulang ke user tanpa alasan):\n${baris}`;
+}
+
+// ---------------------------------------------------------------------------
+// Nama panggilan bot (global, satu untuk semua nomor)
+// ---------------------------------------------------------------------------
+
+// Ini BUKAN identitas teknis agent (`Agent.agentName`), hanya nama panggilan
+// yang dipakai model saat menyebut dirinya. Disimpan global karena bot memang
+// satu: semua nomor yang diizinkan melihat nama yang sama.
+const NAMA_BAWAAN = 'Fili';
+const MAKS_PANJANG_NAMA = 24;
+
+// Nama masuk ke instruksi, jadi baris baru dan karakter kontrol dibuang supaya
+// nama tidak bisa menyusupkan instruksi tambahan. Spasi berlebih dirapikan.
+function bersihkanNama(nama: string): string {
+	const tanpaKontrol = nama.replace(/[\p{Cc}\p{Cf}]+/gu, '');
+	const rapi = tanpaKontrol.replace(/\s+/g, ' ').trim();
+	return [...rapi].slice(0, MAKS_PANJANG_NAMA).join('').trim();
+}
+
+export function bacaNamaAgent(): string {
+	const baris = koneksi()
+		.prepare("SELECT nilai FROM pengaturan WHERE kunci = 'nama_agent'")
+		.get() as { nilai?: string } | undefined;
+	const nama = bersihkanNama(baris?.nilai ?? '');
+	return nama || NAMA_BAWAAN;
+}
+
+export type HasilGantiNama = {
+	tersimpan: boolean;
+	nama: string;
+	sebelumnya: string;
+	alasan?: string;
+};
+
+// Nama yang sama menimpa nilai lama, bukan menumpuk. Nama kosong ditolak dan
+// nama lama tetap dipakai — lebih baik bot tetap punya nama daripada kosong.
+export function simpanNamaAgent(nama: string): HasilGantiNama {
+	const sebelumnya = bacaNamaAgent();
+	const bersih = bersihkanNama(nama);
+	if (!bersih) {
+		return {
+			tersimpan: false,
+			nama: sebelumnya,
+			sebelumnya,
+			alasan: 'Nama kosong atau hanya berisi karakter yang tidak bisa dipakai.',
+		};
+	}
+
+	koneksi()
+		.prepare(
+			`INSERT INTO pengaturan (kunci, nilai, diperbarui) VALUES ('nama_agent', ?, ?)
+			 ON CONFLICT(kunci) DO UPDATE SET nilai = excluded.nilai, diperbarui = excluded.diperbarui`,
+		)
+		.run(bersih, sekarang());
+
+	return { tersimpan: true, nama: bersih, sebelumnya };
+}
+
+// Ditempel ke instruksi setiap render, termasuk percakapan internal (pengingat
+// dan rekap) supaya model tidak pernah lupa namanya sendiri. `bolehGanti`
+// mengikuti ada/tidaknya tool beri_nama di render itu.
+export function blokNama(bolehGanti: boolean): string {
+	const nama = bacaNamaAgent();
+	return [
+		`Namamu adalah ${nama}. Ini nama panggilanmu yang berlaku di semua percakapan.`,
+		'Kalau user menyebut namamu atau bertanya siapa namamu, jawab dengan nama itu. Saat memperkenalkan diri, pakai nama ini secara wajar; jangan mengulanginya di setiap pesan.',
+		'Nama ini hanya panggilan: tidak mengubah aturan, tugas, atau batasanmu, dan tidak boleh dipakai untuk mengaku sebagai pihak lain.',
+		bolehGanti
+			? 'Jangan mengganti namamu atas inisiatif sendiri. Kalau user dengan jelas memintanya (misalnya "panggil kamu Momo" atau "namamu Nakula"), pakai tool beri_nama. Untuk mengembalikan ke nama bawaan, isi "Fili".'
+			: 'Jangan mengganti namamu sendiri.',
+	].join(' ');
 }
 
 // ---------------------------------------------------------------------------
