@@ -11,6 +11,22 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Paket hemat token "B. Aman" (2026-12-09):** (a) **pengukuran** — tabel `pemakaian` di
+  `data/agent.db` + `catatPemakaian()`/`ringkasPemakaian()` di `src/memori.ts`, dicatat dari
+  `useResponseFinish` di `src/agents/agent.ts`, dibaca lewat tool dev **`pemakaian_token`**
+  (`src/tools/devtools.ts`); (b) **urutan prompt** — "Waktu sekarang" dipindah ke paling akhir
+  supaya prefix prompt stabil untuk cache; (c) **kompaksi lewat env** — `opsiModel()` di
+  `src/provider.ts` membaca `CUSTOM_KOMPAKSI_RESERVE`/`_SIMPAN`/`_MODEL`, kosong = perilaku lama
+  persis; (d) **ramping deskripsi tool** — hanya membuang kalimat yang sudah ada di blok
+  instruksi, total −639 char (~183 token), `atur_usaha` dikembalikan utuh karena kalimatnya tidak
+  tercakup aturan lain; (e) **batas hasil tool** — `src/tools/ringkas.ts` (`potongDaftar`) dipakai
+  di `buku_besar` (batas 30, sama dengan `MAKS_BARIS_TEKS`), salinan output saja, penanda
+  `baris_dipotong` + `catatan_baris` (sengaja bukan `dipotong`/`jumlah_total` yang sudah dipakai
+  tool lain). Ukuran terukur: user biasa ~4.559 token/turn, pemilik pembukuan+gaji ~22.534
+  token/turn (64 tool — skema tool lebih besar dari seluruh instruksi). Bukti: `test/uji-pemakaian.mjs`
+  (17), `test/e2e-pemakaian.mjs` (14), `test/uji-ringkas.mjs` (22), `test/ukur-token.mjs` (alat
+  ukur), suite penuh **2241 LULUS / 0 GAGAL / 7 DILEWATI** (`artifacts/suite-token.log`), uji model
+  sungguhan HPP + batch LULUS. **Belum diuji di panel; efek cache belum diukur di provider nyata.**
 - **Nama panggilan bot / nametag (2026-12-09):** user boleh menamai bot sesuka hati, dan model
   **wajib ingat namanya sendiri** di semua percakapan. Nama bersifat **global** (satu untuk semua
   nomor yang diizinkan lewat `WA_IZIN_*`/`WA_DEV_NUMBER`), bukan per nomor. Nama bawaan **"Fili"**.

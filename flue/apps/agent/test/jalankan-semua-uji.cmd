@@ -51,9 +51,12 @@ call :jalankan uji-izin-chat.mjs
 call :jalankan uji-versi-wa.mjs
 call :jalankan uji-suara.mjs
 call :jalankan uji-nametag.mjs
+call :jalankan uji-pemakaian.mjs
+call :jalankan uji-ringkas.mjs
 call :jalankan e2e-buku.mjs
 call :jalankan e2e-gaji.mjs
 call :jalankan e2e-nametag.mjs
+call :jalankan e2e-pemakaian.mjs
 call :jalankan uji-panel.mjs
 
 echo.

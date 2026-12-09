@@ -85,6 +85,19 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Nametag + paket hemat token (2026-12-09)**: (1) Nama panggilan bot disimpan di tabel
+  `pengaturan` (`data/agent.db`), tool `beri_nama`, `bacaNamaAgent`/`simpanNamaAgent`/`blokNama`
+  di `src/memori.ts`; `blokNama()` ditempel selalu (juga di percakapan internal), bawaan
+  **"Fili"**, global untuk semua nomor, sanitasi 24 code point. `Agent.agentName` tidak disentuh.
+  (2) Pengukuran token: tabel `pemakaian` + `catatPemakaian`/`ringkasPemakaian`, dicatat dari
+  `useResponseFinish`, dibaca lewat tool dev `pemakaian_token`. (3) "Waktu sekarang" dipindah ke
+  **akhir** instruksi supaya prefix prompt stabil untuk cache. (4) Kompaksi lewat env
+  `CUSTOM_KOMPAKSI_*` (`opsiModel()` di `src/provider.ts`), kosong = perilaku lama. (5) Deskripsi
+  tool diramping hanya untuk kalimat yang sudah ada di blok instruksi (−639 char; `atur_usaha`
+  dikembalikan utuh). (6) `src/tools/ringkas.ts` (`potongDaftar`) memotong salinan output
+  `buku_besar` ke 30 baris dengan penanda `baris_dipotong`/`catatan_baris`; data dan ekspor file
+  tidak berubah. Bukti: suite **2241 LULUS / 0 GAGAL / 7 DILEWATI**, `artifacts/2026-12-09-paket-token.md`.
+  **Belum diuji di panel.**
 - **Pintu izin chat + autobackup hanya kalau berubah (2026-12-08)**: `src/izin.ts` membaca
   `WA_IZIN_1`/`WA_IZIN_2`/`WA_DEV_NUMBER`, menormalkan nomor seperti `normalisasiNomor`, dan
   memberi `bolehChat()`. Di `teruskan()` (`src/channels/whatsapp.ts`) cek ini berjalan tepat
@@ -296,7 +309,9 @@ sudah ada.
   bersama `WA_DEV_NUMBER` = bot melayani semua),
   `DEVTOOLS_ENABLED` (default false; menyalakan 9 tool devtools untuk nomor dev), `KIRIM_JEDA_MS`
   (default 5000; jeda minimum per tujuan), `KIRIM_GABUNG_MS` (default 4000; jendela gabung pesan
-  masuk WhatsApp).
+  masuk WhatsApp), `CUSTOM_KOMPAKSI_RESERVE` + `CUSTOM_KOMPAKSI_SIMPAN` (opsional; token sisa
+  sebelum meringkas / token riwayat terbaru yang utuh; kosong = perilaku lama persis),
+  `CUSTOM_KOMPAKSI_MODEL` (opsional; model peringkas `provider/model`).
 - Kontrak API Flue yang dipakai: `docs/FLUE-CONTRACT.md`.
 
 ## Dokumen

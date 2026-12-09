@@ -84,3 +84,40 @@ export function modelSpec(): string {
 	}
 	return `${ID}/${modelId}`;
 }
+
+// Pengaturan kompaksi percakapan (meringkas riwayat lama supaya konteks tidak
+// membengkak). Bawaannya TIDAK diisi: perilaku sama persis seperti sebelumnya.
+// Baru aktif kalau salah satu env di bawah diisi, jadi pemilik bot bisa
+// mencoba nilai lebih hemat tanpa mengubah kode.
+//
+//   CUSTOM_KOMPAKSI_RESERVE   sisa ruang sebelum meringkas (token)
+//   CUSTOM_KOMPAKSI_SIMPAN    token riwayat terbaru yang tetap utuh
+//   CUSTOM_KOMPAKSI_MODEL     model peringkas, format "provider/model"
+//
+// Dokumentasi: flue docs read reference/agent-hooks-api (CompactionConfig).
+export function opsiModel(): { compaction?: { reserveTokens?: number; keepRecentTokens?: number; model?: string } } {
+	const angka = (nilai: string | undefined, min: number, maks: number): number | undefined => {
+		const n = Number(nilai?.trim());
+		if (!nilai || !Number.isFinite(n)) return undefined;
+		const bulat = Math.trunc(n);
+		if (bulat < min || bulat > maks) return undefined;
+		return bulat;
+	};
+
+	const reserve = angka(process.env.CUSTOM_KOMPAKSI_RESERVE, 1024, 100000);
+	const simpan = angka(process.env.CUSTOM_KOMPAKSI_SIMPAN, 1024, 100000);
+	const peringkas = process.env.CUSTOM_KOMPAKSI_MODEL?.trim();
+
+	if (reserve === undefined && simpan === undefined && !peringkas) return {};
+
+	const compaction: { reserveTokens?: number; keepRecentTokens?: number; model?: string } = {};
+	if (reserve !== undefined) compaction.reserveTokens = reserve;
+	if (simpan !== undefined) compaction.keepRecentTokens = simpan;
+	if (peringkas) compaction.model = peringkas;
+
+	console.log(
+		`[model] kompaksi diatur: reserve=${reserve ?? 'bawaan'}, simpan=${simpan ?? 'bawaan'}` +
+			(peringkas ? `, peringkas=${peringkas}` : ''),
+	);
+	return { compaction };
+}

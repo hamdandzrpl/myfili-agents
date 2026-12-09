@@ -37,13 +37,16 @@ function kirimJSON(res, pesan, akhir) {
 	);
 }
 
-function potonganSSE(delta, akhir) {
+function potonganSSE(delta, akhir, pakaiUsage = false) {
 	const data = JSON.stringify({
 		id: 'chatcmpl-stub',
 		object: 'chat.completion.chunk',
 		created: Math.floor(Date.now() / 1000),
 		model: 'stub-model',
 		choices: [{ index: 0, delta, finish_reason: akhir }],
+		// Usage hanya dikirim di potongan terakhir, seperti provider sungguhan
+		// yang mendukung stream_options.include_usage.
+		...(pakaiUsage ? { usage: { prompt_tokens: 10, completion_tokens: 10, total_tokens: 20 } } : {}),
 	});
 	return `data: ${data}\n\n`;
 }
@@ -55,7 +58,7 @@ function kirimSSE(res, delta, akhir) {
 		Connection: 'keep-alive',
 	});
 	res.write(potonganSSE({}, null));
-	res.write(potonganSSE(delta, akhir));
+	res.write(potonganSSE(delta, akhir, akhir === 'stop' || akhir === 'tool_calls'));
 	res.write('data: [DONE]\n\n');
 	res.end();
 }
@@ -190,6 +193,27 @@ createServer((req, res) => {
 			return;
 		}
 
+		// Pembukuan: "USAHA" -> panggil atur_usaha supaya nomor ini jadi pemilik
+		// buku (dipakai test/ukur-token.mjs untuk mengukur prompt pemilik).
+		if (terakhir === 'USAHA') {
+			if (adaTool('atur_usaha') && !sudah('atur_usaha')) {
+				balasTool(res, 'call-usaha', 'atur_usaha', { nama: 'Toko Uji', saldo_awal: 1000000 }, stream);
+				return;
+			}
+			balasTeks(res, `hasil usaha: ${hasilTool(pesan, indeks, 'atur_usaha')}`, stream);
+			return;
+		}
+
+		// Pemakaian token (khusus dev). "PEMAKAIAN" -> panggil pemakaian_token.
+		if (terakhir.includes('PEMAKAIAN')) {
+			if (adaTool('pemakaian_token') && !sudah('pemakaian_token')) {
+				balasTool(res, 'call-pemakaian', 'pemakaian_token', { hari: 7 }, stream);
+				return;
+			}
+			balasTeks(res, `hasil pemakaian: ${hasilTool(pesan, indeks, 'pemakaian_token')}`, stream);
+			return;
+		}
+
 		if (terakhir.includes('INGAT')) {
 			if (adaTool('ingat') && !sudah('ingat')) {
 				balasTool(
@@ -245,12 +269,17 @@ createServer((req, res) => {
 		const adaCatatan = prompt.includes('dari percakapan sebelumnya') && /^- [^:\n]+: /m.test(prompt);
 		const namaDiPrompt = /Namamu adalah ([^.]+)\./.exec(prompt)?.[1] ?? '-';
 		const toolMemori = ['ingat', 'beri_nama', 'cari_arsip', 'minta_hapus', 'cek_permintaan'].filter(adaTool);
-		const toolAdmin = ['putuskan_permintaan', 'daftar_permintaan', 'lihat_galat', 'kirim_ke_dev'].filter(adaTool);
+		const toolAdmin = ['putuskan_permintaan', 'daftar_permintaan', 'lihat_galat', 'kirim_ke_dev', 'pemakaian_token'].filter(adaTool);
+		// Ukuran payload yang benar-benar dikirim ke model. Dipakai uji
+		// pengukuran token: bukan perkiraan, ini string asli dari runtime.
+		const promptChars = prompt.length;
+		const toolsChars = JSON.stringify(isi.tools ?? []).length;
+		const totalTools = (isi.tools ?? []).length;
 		balasTeks(
 			res,
 			`catatan_di_prompt=${adaCatatan}; nama_di_prompt=${namaDiPrompt}; tool_memori=${toolMemori.join(',') || '-'}; tool_admin=${
 				toolAdmin.join(',') || '-'
-			}`,
+			}; prompt_chars=${promptChars}; tools_chars=${toolsChars}; jumlah_tool=${totalTools}`,
 			stream,
 		);
 	});

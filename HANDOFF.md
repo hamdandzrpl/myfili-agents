@@ -7,13 +7,25 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **Pembaruan terakhir: 2026-12-09.** Nametag (nama panggilan bot) selesai: tabel `pengaturan` di
-> `agent.db`, tool `beri_nama`, `blokNama()` yang selalu ditempel, nama bawaan **Fili**, global
-> untuk semua nomor. Bukti: `test/uji-nametag.mjs` (27 cek) + `test/e2e-nametag.mjs` (11 cek),
-> suite penuh **2189 cek / 0 gagal / 7 dilewati** (`artifacts/suite-nametag.log`), laporan
-> `artifacts/2026-12-09-nametag.md`. **Belum diuji lewat WhatsApp/panel.** Topik berikutnya yang
-> sudah disepakati arahnya: paket hemat token "B" (ukur dulu + cache + ramping deskripsi tool
-> secara hati-hati + batas hasil tool + kompaksi lewat env default mati) — **belum dikerjakan**.
+> **Pembaruan terakhir: 2026-12-09.** Dua pekerjaan selesai di sesi ini.
+>
+> **1. Nametag** (nama panggilan bot): tabel `pengaturan` di `agent.db`, tool `beri_nama`,
+> `blokNama()` yang selalu ditempel, nama bawaan **Fili**, global untuk semua nomor. Bukti:
+> `test/uji-nametag.mjs` (27 cek) + `test/e2e-nametag.mjs` (11 cek) + `uji-model-nyata-nametag.mjs`
+> (5 cek model sungguhan), laporan `artifacts/2026-12-09-nametag.md`.
+>
+> **2. Paket hemat token "B. Aman"**: pengukuran `pemakaian` + tool dev `pemakaian_token`,
+> urutan prompt untuk cache (Waktu sekarang di akhir), kompaksi lewat env default mati
+> (`CUSTOM_KOMPAKSI_*`), ramping deskripsi tool −639 char, batas hasil tool (`src/tools/ringkas.ts`,
+> dipakai di `buku_besar`). Ukur: user biasa ~4.559 token/turn; pemilik pembukuan+gaji ~22.534
+> token/turn karena 64 tool. Bukti: `test/uji-pemakaian.mjs` (17), `test/e2e-pemakaian.mjs` (14),
+> `test/uji-ringkas.mjs` (22), alat ukur `test/ukur-token.mjs`, suite penuh
+> **2241 cek / 0 gagal / 7 dilewati** (`artifacts/suite-token.log`), laporan
+> `artifacts/2026-12-09-paket-token.md`.
+>
+> **Belum diuji lewat WhatsApp/panel.** Efek cache prefix belum diukur di provider nyata (kolom
+> `cache_read`/`cache_write` sudah ada dan terisi kalau provider mengirimnya). `pack.cmd` masih
+> belum dibuat ulang: zip terakhir belum memuat nametag maupun paket token.
 >
 > **Pembaruan 2026-12-08.** Bagian 15-17 `pembahasan1.md` sudah selesai di kode dan
 > di-commit (`d917f46`). Lihat bagian **0** di bawah. Bagian 1-8 di bawah ini ditulis

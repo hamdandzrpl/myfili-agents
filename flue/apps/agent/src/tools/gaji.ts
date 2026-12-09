@@ -405,7 +405,7 @@ export function catatAbsensiTool(jid: string) {
 	return defineTool({
 		name: 'catat_absensi',
 		description:
-			'Catat kehadiran karyawan. Tiga cara: (a) satu/beberapa karyawan untuk satu hari atau rentang dengan status sama; (b) pola sebulan — isi `pola` berisi hari apa statusnya apa (mis. Senin–Sabtu hadir, Minggu libur); (c) salin bulan lalu — isi `salin_dari` dengan bulan sumber "YYYY-MM". Isi `semua_karyawan: true` atau daftar nama di `karyawan` untuk banyak orang sekaligus. PENTING: pola dan salin selalu PRATINJAU dulu (simpan: false, bawaan); tunjukkan ringkasannya ke user dan baru kirim ulang dengan simpan: true setelah user setuju. Tanggal yang sudah punya absensi TIDAK ditimpa; tool menyebut mana yang dilewati. Status: hadir, izin, sakit, alfa, cuti, libur. Tanggal "YYYY-MM-DD" WIB. Jangan menghitung potongan sendiri.',
+			'Catat kehadiran karyawan. Tiga cara: (a) satu/beberapa karyawan untuk satu hari atau rentang dengan status sama; (b) pola sebulan — isi `pola` berisi hari apa statusnya apa (mis. Senin–Sabtu hadir, Minggu libur); (c) salin bulan lalu — isi `salin_dari` dengan bulan sumber "YYYY-MM". Isi `semua_karyawan: true` atau daftar nama di `karyawan` untuk banyak orang sekaligus. PENTING: pola dan salin selalu PRATINJAU dulu (simpan: false, bawaan); tunjukkan ringkasannya ke user dan baru kirim ulang dengan simpan: true setelah user setuju. Tanggal yang sudah punya absensi TIDAK ditimpa; tool menyebut mana yang dilewati. Status: hadir, izin, sakit, alfa, cuti, libur. Tanggal "YYYY-MM-DD" WIB.',
 		input: v.object({
 			karyawan: v.optional(
 				v.union([

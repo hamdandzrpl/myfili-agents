@@ -1,6 +1,8 @@
 import { defineTool } from '@flue/runtime';
 import * as v from 'valibot';
 import { devJid } from '../notifikasi.ts';
+import { ringkasPemakaian } from '../memori.ts';
+import { samarkan } from '../log.ts';
 import { diagnosa, statusSistem } from '../devtools/status.ts';
 import { AksiError, batalkanRestart, matikanServer, restartServer, statusBoot } from '../devtools/aksi.ts';
 import { BerkasError, hapusBersih, pratinjauBersih } from '../devtools/berkas.ts';
@@ -196,6 +198,40 @@ export function jalanJobTool(jid: string) {
 			}
 			const ok = await jalankanJobSekarang(nama);
 			return { output: { ok, nama, dijalankan: ok, daftar: daftarJob() } };
+		},
+	});
+}
+
+export function pemakaianTokenTool(jid: string) {
+	return defineTool({
+		name: 'pemakaian_token',
+		description:
+			'Tampilkan pemakaian token model beberapa hari terakhir: jumlah balasan, token masuk/keluar, token yang terbaca dari cache, rata-rata token masuk per balasan, dan nomor yang paling banyak memakai. Pakai saat pemilik bot menanyakan biaya atau mau menghemat. Angka apa adanya dari catatan; jangan mengarang.',
+		input: v.object({
+			hari: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(90))),
+		}),
+		async run({ data }) {
+			if (!devJid(jid)) return bukanDev();
+			const hasil = ringkasPemakaian(data.hari ?? 7);
+			return {
+				output: {
+					ok: true,
+					hari: hasil.hari,
+					balasan: hasil.balasan,
+					input: hasil.input,
+					output: hasil.output,
+					cache_read: hasil.cache_read,
+					cache_write: hasil.cache_write,
+					total: hasil.total,
+					rata_input_per_balasan: hasil.rata_input,
+					per_nomor: hasil.per_jid.map((p) => ({
+						nomor: p.jid === 'internal' ? 'internal' : samarkan(p.jid),
+						balasan: p.balasan,
+						input: p.input,
+						total: p.total,
+					})),
+				},
+			};
 		},
 	});
 }

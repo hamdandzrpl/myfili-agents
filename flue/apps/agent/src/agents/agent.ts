@@ -1,12 +1,12 @@
 'use agent';
-import { useAgentFinish, useInstruction, useModel, useTool, type AgentProps } from '@flue/runtime';
-import { modelSpec } from '../provider.ts';
+import { useAgentFinish, useInstruction, useModel, useResponseFinish, useTool, type AgentProps } from '@flue/runtime';
+import { modelSpec, opsiModel } from '../provider.ts';
 import { aksesBuku } from '../buku/akun.ts';
 import { bukuAktif, gajiAktif } from '../buku/db.ts';
 import { kirimDashboardSekali } from '../buku/dashboard.ts';
 import { dashboardTool } from '../tools/dashboard.ts';
 import { devJid } from '../notifikasi.ts';
-import { blokMemori, blokNama } from '../memori.ts';
+import { blokMemori, blokNama, catatPemakaian } from '../memori.ts';
 import { webFetch } from '../tools/fetch.ts';
 import {
 	arusKasTool,
@@ -81,6 +81,7 @@ import {
 	diagnosaTool,
 	jalanJobTool,
 	matikanServerTool,
+	pemakaianTokenTool,
 	rencanaResetTool,
 	resetDataTool,
 	restartServerTool,
@@ -145,7 +146,21 @@ export function Agent({ id }: AgentProps) {
 	// paling sensitif. Gaji tidak pernah menyala kalau pembukuan mati.
 	const gaji = gajiAktif() && user ? aksesBuku(jid) : undefined;
 
-	useModel(modelSpec());
+	useModel(modelSpec(), opsiModel());
+
+	// Pengukuran biaya: satu baris per balasan. Tidak memanggil model, tidak
+	// mengubah jawaban; hanya supaya pemakaian token bisa dibaca apa adanya.
+	useResponseFinish(({ response }) => {
+		const u = response.usage;
+		catatPemakaian({
+			jid: user ? jid : undefined,
+			input: u.input,
+			output: u.output,
+			cache_read: u.cacheRead,
+			cache_write: u.cacheWrite,
+			total: u.totalTokens,
+		});
+	});
 
 	useTool(webSearch);
 	useTool(webFetch);
@@ -287,6 +302,7 @@ export function Agent({ id }: AgentProps) {
 		if (devtoolsAktif()) {
 			useTool(statusSistemTool(jid));
 			useTool(diagnosaTool(jid));
+			useTool(pemakaianTokenTool(jid));
 			useTool(rencanaResetTool(jid));
 			useTool(resetDataTool(jid));
 			useTool(restartServerTool(jid));
@@ -325,8 +341,10 @@ export function Agent({ id }: AgentProps) {
 		);
 	}
 
-	// Waktu sekarang ikut instruksi supaya model bisa menghitung "jam 7 malam"
-	// tanpa menebak. Zona server (panel) UTC, jadi jangan diserahkan ke Date lokal.
+	// Waktu sekarang SENGAJA ditaruh paling akhir. Isinya berubah tiap menit,
+	// dan provider yang mendukung cache prefix membayar lebih murah kalau bagian
+	// awal prompt tidak berubah antar turn. Menaruhnya di depan akan memotong
+	// cache tepat di tengah blok besar di atas.
 	if (user) useInstruction(`Waktu sekarang: ${sekarangWib()}. Semua waktu untuk user memakai WIB (Asia/Jakarta, UTC+7).`);
 
 	// Instruksi admin hanya untuk nomor dev. User biasa tidak pernah melihat

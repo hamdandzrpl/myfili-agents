@@ -144,6 +144,20 @@ function koneksi(): DatabaseSync {
 		);
 		CREATE INDEX IF NOT EXISTS tugas_waktu ON tugas (status, waktu);
 		CREATE INDEX IF NOT EXISTS tugas_jid ON tugas (jid, status);
+
+		-- Pemakaian token model per balasan. Hanya untuk pengukuran biaya;
+		-- tidak pernah dibaca model dan tidak memengaruhi jawaban.
+		CREATE TABLE IF NOT EXISTS pemakaian (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			jid TEXT,
+			waktu TEXT NOT NULL,
+			input INTEGER NOT NULL DEFAULT 0,
+			output INTEGER NOT NULL DEFAULT 0,
+			cache_read INTEGER NOT NULL DEFAULT 0,
+			cache_write INTEGER NOT NULL DEFAULT 0,
+			total INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE INDEX IF NOT EXISTS pemakaian_waktu ON pemakaian (waktu);
 	`);
 
 	// Migrasi ringan: file DB dari versi sebelumnya tetap dipakai, tidak dihapus.
@@ -1019,4 +1033,97 @@ export function ukuranDb(): number {
 	const halaman = Number(baris?.page_count ?? 0);
 	const ukuran = koneksi().prepare('PRAGMA page_size').get() as { page_size?: number } | undefined;
 	return halaman * Number(ukuran?.page_size ?? 0);
+}
+
+// ---------------------------------------------------------------------------
+// Pemakaian token model
+// ---------------------------------------------------------------------------
+
+export type MasukanPemakaian = {
+	jid?: string;
+	input: number;
+	output: number;
+	cache_read: number;
+	cache_write: number;
+	total: number;
+};
+
+// Dicatat sekali per balasan (dari useResponseFinish). Angka 0 dibuang supaya
+// percakapan internal yang tidak memakai model tidak menambah baris.
+export function catatPemakaian(data: MasukanPemakaian): void {
+	if (!data.total || data.total <= 0) return;
+	koneksi()
+		.prepare(
+			`INSERT INTO pemakaian (jid, waktu, input, output, cache_read, cache_write, total)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		)
+		.run(
+			data.jid ?? null,
+			sekarang(),
+			Math.max(0, Math.trunc(data.input)),
+			Math.max(0, Math.trunc(data.output)),
+			Math.max(0, Math.trunc(data.cache_read)),
+			Math.max(0, Math.trunc(data.cache_write)),
+			Math.max(0, Math.trunc(data.total)),
+		);
+}
+
+export type RingkasPemakaian = {
+	hari: number;
+	balasan: number;
+	input: number;
+	output: number;
+	cache_read: number;
+	cache_write: number;
+	total: number;
+	rata_input: number;
+	per_jid: Array<{ jid: string; balasan: number; input: number; total: number }>;
+};
+
+// Ringkasan N hari terakhir. `per_jid` disamarkan oleh pemanggil kalau perlu.
+export function ringkasPemakaian(hari = 7, batasJid = 10): RingkasPemakaian {
+	const jumlahHari = Number.isFinite(hari) ? Math.max(1, Math.min(90, Math.trunc(hari))) : 7;
+	const batas = new Date(Date.now() - jumlahHari * 24 * 60 * 60 * 1000).toISOString();
+
+	const total = koneksi()
+		.prepare(
+			`SELECT COUNT(*) AS balasan,
+			        COALESCE(SUM(input), 0) AS input,
+			        COALESCE(SUM(output), 0) AS output,
+			        COALESCE(SUM(cache_read), 0) AS cache_read,
+			        COALESCE(SUM(cache_write), 0) AS cache_write,
+			        COALESCE(SUM(total), 0) AS total
+			 FROM pemakaian WHERE waktu >= ?`,
+		)
+		.get(batas) as Record<string, number> | undefined;
+
+	const perJid = koneksi()
+		.prepare(
+			`SELECT COALESCE(jid, 'internal') AS jid, COUNT(*) AS balasan,
+			        COALESCE(SUM(input), 0) AS input, COALESCE(SUM(total), 0) AS total
+			 FROM pemakaian WHERE waktu >= ?
+			 GROUP BY COALESCE(jid, 'internal')
+			 ORDER BY total DESC LIMIT ?`,
+		)
+		.all(batas, Math.max(1, Math.min(50, batasJid))) as Array<{
+		jid: string;
+		balasan: number;
+		input: number;
+		total: number;
+	}>;
+
+	const balasan = Number(total?.balasan ?? 0);
+	const input = Number(total?.input ?? 0);
+
+	return {
+		hari: jumlahHari,
+		balasan,
+		input,
+		output: Number(total?.output ?? 0),
+		cache_read: Number(total?.cache_read ?? 0),
+		cache_write: Number(total?.cache_write ?? 0),
+		total: Number(total?.total ?? 0),
+		rata_input: balasan > 0 ? Math.round(input / balasan) : 0,
+		per_jid: perJid,
+	};
 }

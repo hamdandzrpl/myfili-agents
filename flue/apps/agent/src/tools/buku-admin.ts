@@ -1,4 +1,5 @@
 import { defineTool } from '@flue/runtime';
+import { potongDaftar } from './ringkas.ts';
 import * as v from 'valibot';
 import { BukuError } from '../buku/db.ts';
 import {
@@ -445,7 +446,11 @@ export function bukuBesarTool(jid: string) {
 				}
 				const r = rentangAtauBulanIni(data.dari, data.sampai);
 				const hasil = bukuBesar(pengguna.usaha_id, hasilAkun.akun, r.dari, r.sampai);
-				return { output: { ok: true, ...hasil } };
+				// `mutasi` bisa berisi sampai 500 baris, padahal field "teks" hanya
+				// memuat 30 baris pertama dan itu yang dibaca model. Batas 30 dibuat
+				// sama dengan MAKS_BARIS_TEKS di laporan.ts supaya tidak ada dua
+				// jumlah baris berbeda dalam satu balasan tool.
+				return { output: { ok: true, ...potongDaftar(hasil, 'mutasi', 30) } };
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -728,7 +733,7 @@ export function jadwalkanLaporanTool(jid: string) {
 	return defineTool({
 		name: 'jadwalkan_laporan',
 		description:
-			'Buat jadwal laporan atau pengingat pembukuan otomatis. Jenis yang tersedia hanya yang dikembalikan tool ini: rekap_harian (rekap uang tiap hari, bawaan 20:00), pengingat_absensi (ingatkan karyawan yang belum dicatat absensinya, bawaan 17:00), pengingat_gaji (ingatkan gaji bulanan pada tanggal jatuh tempo, bawaan tanggal 25 pukul 09:00), dan rekap_gaji_bulanan (kirim rekap gaji bulan lalu sebagai XLSX tiap tanggal 1 pukul 09:00, hanya kalau gaji bulan itu sudah final). Pakai saat user minta rekap otomatis tiap hari, misalnya "kirim rekap tiap jam 8 malam", atau minta diingatkan soal absensi/gaji, atau minta rekap gaji dikirim otomatis tiap awal bulan. Jam WIB 0-23 dan menit 0-59; kalau user tidak menyebut jam, pakai bawaan registry. Lampiran opsional (png, pdf, xlsx) hanya untuk rekap_harian dan hanya kalau user minta file. Pengingat dan rekap_gaji_bulanan hanya memberi tahu/mengirim berkas; tidak menulis absensi dan tidak memfinalkan gaji. Sebut ID jadwal yang dikembalikan supaya user bisa membatalkannya.',
+			'Buat jadwal laporan atau pengingat pembukuan otomatis. Jenis yang tersedia hanya yang dikembalikan tool ini: rekap_harian (rekap uang tiap hari, bawaan 20:00), pengingat_absensi (ingatkan karyawan yang belum dicatat absensinya, bawaan 17:00), pengingat_gaji (ingatkan gaji bulanan pada tanggal jatuh tempo, bawaan tanggal 25 pukul 09:00), dan rekap_gaji_bulanan (kirim rekap gaji bulan lalu sebagai XLSX tiap tanggal 1 pukul 09:00, hanya kalau gaji bulan itu sudah final). Pakai saat user minta rekap otomatis tiap hari, misalnya "kirim rekap tiap jam 8 malam", atau minta diingatkan soal absensi/gaji, atau minta rekap gaji dikirim otomatis tiap awal bulan. Jam WIB 0-23 dan menit 0-59; kalau user tidak menyebut jam, pakai bawaan registry. Lampiran opsional (png, pdf, xlsx) hanya untuk rekap_harian dan hanya kalau user minta file. Pengingat dan rekap_gaji_bulanan hanya memberi tahu/mengirim berkas; tidak menulis absensi dan tidak memfinalkan gaji.',
 		input: v.object({
 			jenis: v.picklist(['rekap_harian', 'pengingat_absensi', 'pengingat_gaji', 'rekap_gaji_bulanan']),
 			jam: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(23))),
