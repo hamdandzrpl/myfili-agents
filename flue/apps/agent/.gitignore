@@ -5,6 +5,9 @@ dist/
 !.env.example
 auth_state/
 backup/
+# Kecualikan kode sumber backup: pola "backup/" di atas juga menelan
+# src/backup/ sehingga seluruh modul backup tidak pernah masuk git.
+!src/backup/
 # Database SQLite: flue.db (percakapan) + agent.db (memori user) +
 # pembukuan.db (buku usaha). Berisi data pribadi; tidak boleh masuk git
 # maupun zip upload.

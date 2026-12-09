@@ -11,6 +11,7 @@ import {
 	type Pengirim,
 	type PengirimBerkas,
 } from './kirim/transport.ts';
+import { nomorIzin } from './izin.ts';
 
 // Pembungkus tipis di atas antrean kirim (src/kirim/antrean.ts). API publiknya
 // sengaja tetap sama supaya pemanggil lama (jadwal, pembukuan, gaji, devtools)
@@ -72,8 +73,12 @@ export function logFitur(): void {
 			`DEVTOOLS=${hidup('DEVTOOLS_ENABLED')}`,
 			`VISION=${process.env.CUSTOM_VISION === 'false' ? 'mati' : 'nyala'}`,
 			`PASSPHRASE=${process.env.BACKUP_PASSPHRASE?.trim() ? 'terisi' : 'kosong'}`,
+			`IZIN=${nomorIzin().jid.length}`,
 		].join(' '),
 	);
+	if (nomorIzin().jid.length === 0) {
+		console.warn('[fitur] WA_IZIN_1, WA_IZIN_2, dan WA_DEV_NUMBER kosong: bot melayani SEMUA nomor.');
+	}
 	if (!/^(1|true|ya)$/i.test(process.env.BUKU_ENABLED?.trim() ?? '')) {
 		console.warn('[fitur] BUKU_ENABLED tidak nyala: tool pembukuan dan gaji tidak dipasang.');
 	}

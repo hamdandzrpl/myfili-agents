@@ -85,6 +85,18 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Pintu izin chat + autobackup hanya kalau berubah (2026-12-08)**: `src/izin.ts` membaca
+  `WA_IZIN_1`/`WA_IZIN_2`/`WA_DEV_NUMBER`, menormalkan nomor seperti `normalisasiNomor`, dan
+  memberi `bolehChat()`. Di `teruskan()` (`src/channels/whatsapp.ts`) cek ini berjalan tepat
+  setelah `identitasPesan()` dan SEBELUM unduh media/arsip/model: nomor di luar daftar tidak
+  memanggil model, tidak mengarsipkan, tidak `readMessages`, dan hanya dapat satu balasan
+  penolakan per nomor per 24 jam lewat antrean kirim. Daftar kosong = perilaku lama (semua
+  boleh). Autobackup: `src/backup/sidik.ts` menghitung hash COUNT+MAX(id) tabel data usaha saja
+  (tanpa flue.db, arsip/outbox/job, kunci_job/nomor_urut/verifikasi_kode), disimpan di
+  `data/backup/.sidik.json` (tulis atomik). Job `backup-harian` ringkas melewati pembuatan paket
+  kalau sidik sama dan umur < `BACKUP_PAKSA_JAM`; sidik baru ditulis hanya setelah paket
+  terverifikasi. Bukti: `test/uji-izin-chat.mjs` (39 cek) + `test/uji-backup-sidik.mjs` (40 cek),
+  suite penuh **2151 cek / 0 gagal / 7 dilewati**. Belum diuji di panel.
 - **Saldo minus + gaya bicara (Tahap 1 & 2 `pembahasan1.md` 17.1, 2026-12-08)**: `catatanSaldoMinus()`
   di `src/buku/format.ts` dipasang ke `saldoKas`/`rekapHarian`/`rekapPeriode` + label pendek di
   dashboard; field `saran` sekali di `catat_transaksi`/`catat_penjualan` selama belum ada
@@ -276,8 +288,12 @@ sudah ada.
   `BACKUP_ENABLED` (default false; menyalakan autobackup + tool backup dev), `BACKUP_PASSPHRASE`
   (wajib untuk paket mode `lengkap` **dan** untuk mengirim paket ringkas ke WhatsApp),
   `BACKUP_TUJUAN` (default `lokal`; tujuan luar sudah dihapus),
-  `BACKUP_JAM_PAKET` (default 24 = sekali sehari 02:00; 1..23 = paket ringkas tiap N jam),
+  `BACKUP_JAM_PAKET` (default 24 = seberapa sering DIPERIKSA; 1..23 = diperiksa tiap N jam),
   `BACKUP_SIMPAN_RINGKAS` (default 7, batas 3..72; retensi paket ringkas),
+  `BACKUP_HANYA_JIKA_BERUBAH` (default true; paket ringkas harian hanya dibuat kalau data
+  berubah), `BACKUP_PAKSA_JAM` (default 24, batas 1..168; paket tetap dibuat walau tidak ada
+  perubahan), `WA_IZIN_1` + `WA_IZIN_2` (opsional; nomor yang boleh chat; ketiganya kosong
+  bersama `WA_DEV_NUMBER` = bot melayani semua),
   `DEVTOOLS_ENABLED` (default false; menyalakan 9 tool devtools untuk nomor dev), `KIRIM_JEDA_MS`
   (default 5000; jeda minimum per tujuan), `KIRIM_GABUNG_MS` (default 4000; jendela gabung pesan
   masuk WhatsApp).

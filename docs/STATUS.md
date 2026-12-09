@@ -11,6 +11,21 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Pintu izin chat + autobackup hanya kalau berubah (2026-12-08):** `src/izin.ts` (baru) membaca
+  `WA_IZIN_1`/`WA_IZIN_2`/`WA_DEV_NUMBER`, menormalkan nomor (08.. / 8.. / +62 / JID penuh), lalu
+  `bolehChat()`. Di `teruskan()` (`src/channels/whatsapp.ts`) cek izin berjalan setelah
+  `identitasPesan()` dan **sebelum** unduh media, arsip, dan model: nomor di luar daftar tidak
+  memanggil model, tidak mengarsipkan, tidak `readMessages`, dan hanya dapat satu balasan penolakan
+  per nomor per 24 jam lewat antrean kirim. Daftar kosong = perilaku lama (semua boleh).
+  `logFitur()` menambah `IZIN=<jumlah>` + peringatan kalau 0 nomor. `src/backup/sidik.ts` (baru)
+  menghitung hash `COUNT(*)`+`MAX(id)` tabel data usaha saja (tanpa `flue.db`, `arsip`/`outbox`/
+  `job`/`kirim`, `kunci_job`/`nomor_urut`/`verifikasi_kode`), disimpan di `data/backup/.sidik.json`
+  (tulis atomik, ikut `opsi.dirTujuan`). Job `backup-harian` ringkas melewati pembuatan paket,
+  retensi, dan kabar kalau sidik sama dan umur < `BACKUP_PAKSA_JAM`; sidik baru ditulis hanya
+  setelah paket terverifikasi. Env baru: `BACKUP_HANYA_JIKA_BERUBAH` (default true),
+  `BACKUP_PAKSA_JAM` (default 24, batas 1..168). Bukti: `test/uji-izin-chat.mjs` (39 cek),
+  `test/uji-backup-sidik.mjs` (40 cek), suite penuh **2151 LULUS / 0 GAGAL / 7 dilewati**.
+  **Belum diuji di panel Pterodactyl.**
 - **Saldo minus + gaya bicara (Tahap 1 & 2 dari `pembahasan1.md` 17.1, 2026-12-08):**
   (a) `catatanSaldoMinus()` di `src/buku/format.ts` dipasang ke `saldoKas`, `rekapHarian`,
   `rekapPeriode`, plus label pendek "Kas minus - cek saldo awal" di kartu dashboard;

@@ -18,8 +18,9 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 | Hal | Nilai |
 |---|---|
 | HEAD ter-push | `d917f46` "feat(agent): saldo minus dijelaskan, sesuaikan_saldo, gaya bicara, pesan suara" |
-| Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main`, working tree bersih |
-| Uji terakhir | **2114 cek / 0 gagal / 6 dilewati** (`artifacts/_suite-tahap3b.txt`) |
+| Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` |
+| Working tree | **kotor**: izin chat + sidik backup **belum di-commit** (lihat `git status`). Commit berikutnya harus memuat `src/izin.ts`, `src/backup/sidik.ts`, dua uji baru, dan `.gitignore` app yang diperbaiki. |
+| Uji terakhir | **2151 cek / 0 gagal / 7 dilewati** (2026-12-08, sesudah izin chat + sidik backup) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
 | Skema DB | **tidak berubah** di 2026-12-07/08 — `user_version` tetap, tidak perlu migrasi |
 | Status panel | **tidak ada yang terbukti di panel.** Semua bukti = lokal |
@@ -37,6 +38,12 @@ Yang selesai 2026-12-07/08 (kode, teruji lokal, **belum di panel**):
    Groq `whisper-large-v3` lewat `fetch`+`FormData` (tanpa dependency baru). Env baru:
    `STT_ENABLED`, `GROQ_API_KEY`, `STT_MODEL`, `STT_MAKS_MB`. Bukti:
    `artifacts/2026-12-08-pesan-suara.md`.
+4. **Pintu izin chat + autobackup hanya kalau berubah** — `src/izin.ts` (WA_IZIN_1/2/dev,
+   penolakan 1x/24 jam sebelum model/arsip/media) dan `src/backup/sidik.ts`
+   (`.sidik.json`, `backup-harian` ringkas diam kalau data tidak berubah; `BACKUP_PAKSA_JAM`
+   jadi jaring pengaman). Env baru: `WA_IZIN_1`, `WA_IZIN_2`, `BACKUP_HANYA_JIKA_BERUBAH`,
+   `BACKUP_PAKSA_JAM`. Bukti: `artifacts/2026-12-08-izin-chat-autobackup-data-baru.md`.
+   Catatan: `.gitignore` app diperbaiki — pola `backup/` selama ini ikut menelan `src/backup/`. 
 
 **Masih terbuka, jangan diklaim beres:**
 
@@ -60,7 +67,7 @@ Yang selesai 2026-12-07/08 (kode, teruji lokal, **belum di panel**):
 | Kode | `flue/apps/agent/` (satu-satunya tempat menulis) |
 | Build/uji | `sandbox/` (hasil `sync.cmd`, bukan master) |
 | Zip upload terakhir | **`artifacts/pterodactyl-upload-2026-12-08.zip`** (807 KB, 86 entry) — sudah memuat pesan suara |
-| Uji terakhir | **2114 LULUS / 0 GAGAL / 6 DILEWATI** (2026-12-08). Nilai lama 1929 di bawah = 2026-12-06. |
+| Uji terakhir | **2151 LULUS / 0 GAGAL / 7 DILEWATI** (2026-12-08, sesudah izin chat + sidik backup). Nilai lama 1929 di bawah = 2026-12-06. |
 | Status panel | **tidak ada yang terbukti di panel.** Semua bukti di bawah = lokal |
 
 Suite uji dijalankan: `cd sandbox; cmd /c "test\jalankan-semua-uji.cmd"`.

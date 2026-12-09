@@ -25,7 +25,9 @@ import {
 	pasangPengirimBerkas,
 	antreKirim,
 	devJid,
+	samarNomor,
 } from '../notifikasi.ts';
+import { bolehChat, bolehKirimPenolakan, pesanPenolakan } from '../izin.ts';
 
 // Channel = pipa. Tidak ada parsing perintah, tidak ada balasan template.
 // Semua isi pesan diteruskan ke agent; semua jawaban agent diteruskan ke chat.
@@ -662,10 +664,21 @@ export function identitasPesan(
 	return { jid: `${nomor}@s.whatsapp.net`, jidBalas };
 }
 
-async function teruskan(sock: WASocket, app: Fetcher, pesan: WAMessage): Promise<void> {
+export async function teruskan(sock: WASocket, app: Fetcher, pesan: WAMessage): Promise<void> {
 	const identitas = identitasPesan(pesan);
 	if (!identitas) return;
 	const { jid, jidBalas } = identitas;
+
+	// Pintu izin chat. Nomor yang belum terdaftar ditolak SEBELUM media diunduh,
+	// arsip ditulis, atau model dipanggil: tidak ada biaya kuota dan tidak ada
+	// data yang tersimpan. Balasan penolakan paling banyak satu per nomor per
+	// 24 jam, lewat antrean kirim yang sama dengan pesan lain.
+	if (!bolehChat(jid)) {
+		console.log(`[izin] pesan dari ${samarNomor(jid.split('@')[0] ?? '')} ditolak: nomor belum terdaftar`);
+		if (bolehKirimPenolakan(jid)) antreKirim(jidBalas, pesanPenolakan());
+		return;
+	}
+
 	if (sudahAda(pesan.key.id)) return;
 
 	const teks = teksPesan(pesan)?.trim();

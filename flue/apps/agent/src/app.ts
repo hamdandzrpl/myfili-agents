@@ -4,6 +4,7 @@ import { mulaiJadwal } from './jadwal.ts';
 import { logKonfigurasiBackup } from './backup/jadwal.ts';
 import { laporkanAksiDibatalkan } from './devtools/aksi.ts';
 import { logFitur, logNomorDev } from './notifikasi.ts';
+import { ringkasIzin } from './izin.ts';
 import { app } from './server.ts';
 
 // Penangkap galat dipasang paling awal supaya kegagalan saat start ikut
@@ -19,6 +20,8 @@ logNomorDev();
 // Satu baris ringkas supaya status fitur tidak perlu ditebak dari balasan model.
 // Hanya nyala/mati; nilai env rahasia tidak pernah dicetak.
 logFitur();
+// Satu baris pintu izin chat: jumlah dan slot saja, tanpa nomor utuh.
+console.log(ringkasIzin());
 // Satu baris konfigurasi backup: berapa sering paket dibuat, berapa yang
 // disimpan. Hanya angka; tanpa passphrase atau nomor.
 logKonfigurasiBackup();

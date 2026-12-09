@@ -29,6 +29,7 @@ call :jalankan uji-backup.mjs
 call :jalankan uji-backup-paket.mjs
 call :jalankan uji-backup-pulih.mjs
 call :jalankan uji-backup-jadwal.mjs
+call :jalankan uji-backup-sidik.mjs
 call :jalankan uji-backup-tool.mjs
 call :jalankan uji-backup-kirim-wa.mjs
 call :jalankan uji-backup-kirim-berkala.mjs
@@ -46,6 +47,7 @@ call :jalankan uji-antrean-kirim.mjs
 call :jalankan uji-antrean-blokir.mjs
 call :jalankan uji-gabung-masuk.mjs
 call :jalankan uji-jid-lid.mjs
+call :jalankan uji-izin-chat.mjs
 call :jalankan uji-versi-wa.mjs
 call :jalankan uji-suara.mjs
 call :jalankan e2e-buku.mjs

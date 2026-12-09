@@ -15,6 +15,10 @@ const DIR_TUJUAN = resolve(AKAR, 'tujuan');
 
 process.env.BACKUP_ENABLED = 'true';
 process.env.BACKUP_TUJUAN = 'lokal';
+// Uji ini menguji job backup itu sendiri, bukan cek sidik (uji-backup-sidik.mjs).
+// Tanpa baris ini, backup-harian yang kedua kali akan dilewati karena tidak ada
+// perubahan data, dan uji lama yang mengharapkan paket selalu dibuat jadi gagal.
+process.env.BACKUP_HANYA_JIKA_BERUBAH = 'false';
 process.env.MEMORI_DB = resolve(DIR_DATA, 'agent.db');
 process.env.BUKU_DB = resolve(DIR_DATA, 'pembukuan.db');
 // Uji ini menguji job backup, bukan pengiriman ke WhatsApp. Tanpa nomor dev,

@@ -252,13 +252,25 @@ PAKET UPLOAD PTERODACTYL
    Kosongkan = 0.9. Turunkan kalau jawaban terlalu melebar.
 
    JADWAL PAKET BACKUP (opsional, dua baris komentar di .env):
-     BACKUP_JAM_PAKET      kosong/24 = paket sekali sehari 02:00 (perilaku lama).
-                           Isi 1..23 = paket ringkas dibuat tiap N jam.
+     BACKUP_JAM_PAKET      kosong/24 = diperiksa sekali sehari 02:00 (perilaku lama).
+                           Isi 1..23 = diperiksa tiap N jam.
      BACKUP_SIMPAN_RINGKAS berapa paket ringkas disimpan (default 7, batas 3..72).
                            Kalau paket dibuat tiap jam, naikkan mis. jadi 24.
-   Mengubah ini hanya mengubah seberapa sering PAKET DIBUAT. Pengiriman ke
-   WhatsApp tetap diperiksa tiap 2 jam dan hanya mengirim paket yang belum
-   terkirim - tanpa paket baru, tidak ada pesan.
+     BACKUP_HANYA_JIKA_BERUBAH  true (default) = paket ringkas harian hanya dibuat
+                           kalau ada data berubah; false = selalu membuat paket.
+     BACKUP_PAKSA_JAM      walau tidak ada perubahan, paket tetap dibuat tiap N jam
+                           (1..168, default 24).
+   Sejak BACKUP_HANYA_JIKA_BERUBAH=true, pemeriksaan yang tidak menemukan
+   perubahan tidak membuat paket, tidak menghapus paket lama, dan tidak mengirim
+   kabar. Pengiriman ke WhatsApp tetap diperiksa tiap 2 jam dan hanya mengirim
+   paket yang belum terkirim.
+
+   NOMOR YANG BOLEH CHAT (opsional, dua baris di .env):
+     WA_IZIN_1=628xxx
+     WA_IZIN_2=628xxx
+   Nomor di luar daftar (WA_IZIN_1, WA_IZIN_2, WA_DEV_NUMBER) ditolak dengan
+   satu kalimat sopan, maksimal sekali per nomor per 24 jam. Kalau KETIGANYA
+   kosong, bot melayani semua nomor (perilaku lama).
 
 10. YANG TIDAK BOLEH DIUPLOAD
    .env, auth_state/, node_modules/, .git/  -> jangan pernah ikut.
