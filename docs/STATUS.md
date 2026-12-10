@@ -1,6 +1,6 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-09 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-10 (Asia/Jakarta)**.
 
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang
 relevan; jangan biarkan status basi.
@@ -10,6 +10,26 @@ relevan; jangan biarkan status basi.
 > notifikasi backup, 405 WhatsApp belum diuji panel).
 
 ## Ringkas
+
+- **Sidik backup buta terhadap UPDATE — diperbaiki (2026-12-09/10):** `src/backup/sidik.ts` dulu
+  menghitung sidik sebagai `COUNT(*)` + `MAX(id)` per tabel, jadi `UPDATE` (absensi ulang, faktur
+  lunas, `ubah_karyawan`, tutup periode, `ingat`, ubah setelan) **tidak pernah mengubah sidik** dan
+  hari itu dilewati sebagai `tidak_ada_perubahan` sampai `BACKUP_PAKSA_JAM` habis. Sekarang yang
+  di-hash **isi baris** (`SELECT * ORDER BY rowid`, `JSON` per baris, `sha256` per tabel lalu
+  gabungan), bertahap 50.000 baris, aman `BigInt`, tabel kosong tetap ikut. Format berkas naik ke
+  **`v: 2`**; sidik lama tanpa `v` dianggap tidak ada sehingga dibuat satu paket baru sesudah
+  upgrade. `TABEL_SIDIK` **tidak diubah**. Bukti: `test/uji-backup-sidik.mjs` **60 cek**, suite
+  penuh **2261 LULUS / 0 GAGAL / 7 DILEWATI**, dan perbaikan terbukti pada `pembukuan.db`+`agent.db`
+  asli yang diekstrak dari `backup-ringkas-20261209-172207.abk`. Laporan:
+  `artifacts/2026-12-09-backup-tidak-jalan.md`.
+  **Penyebab paket berhenti di panel 2026-12-09 15:00–20:39 BELUM dipastikan** — log panel
+  `logs/app-2026-12-09.log` belum diterima. Bukti dari dua paket asli: isinya identik (hanya 1 byte
+  *schema cookie* berbeda karena `VACUUM INTO`), kunci `job` `backup-harian` berhenti di slot
+  `T15`, `outbox`/`backup_terkirim`/`kirim` berhenti 08:00:43Z (= 15:00:43 WIB), padahal
+  `rawat-db`/`rawat-sampah`/`galat-harian` tetap tercatat 2026-12-09 (penjadwal hidup di awal
+  hari). Paket 16:00 dan 17:22 **tidak** meninggalkan kunci `job` maupun baris `outbox`, jadi tidak
+  lahir dari jalur `jalankanJobBackup` pada instance yang menulis `agent.db` itu. **Belum diuji di
+  panel.**
 
 - **Paket hemat token "B. Aman" (2026-12-09):** (a) **pengukuran** — tabel `pemakaian` di
   `data/agent.db` + `catatPemakaian()`/`ringkasPemakaian()` di `src/memori.ts`, dicatat dari
@@ -48,8 +68,9 @@ relevan; jangan biarkan status basi.
   memanggil model, tidak mengarsipkan, tidak `readMessages`, dan hanya dapat satu balasan penolakan
   per nomor per 24 jam lewat antrean kirim. Daftar kosong = perilaku lama (semua boleh).
   `logFitur()` menambah `IZIN=<jumlah>` + peringatan kalau 0 nomor. `src/backup/sidik.ts` (baru)
-  menghitung hash `COUNT(*)`+`MAX(id)` tabel data usaha saja (tanpa `flue.db`, `arsip`/`outbox`/
-  `job`/`kirim`, `kunci_job`/`nomor_urut`/`verifikasi_kode`), disimpan di `data/backup/.sidik.json`
+  menghitung hash isi tabel data usaha saja (versi pertama memakai `COUNT(*)`+`MAX(id)`; **diganti
+  hash isi baris pada 2026-12-09**, lihat butir teratas), tanpa `flue.db`, `arsip`/`outbox`/
+  `job`/`kirim`, `kunci_job`/`nomor_urut`/`verifikasi_kode`, disimpan di `data/backup/.sidik.json`
   (tulis atomik, ikut `opsi.dirTujuan`). Job `backup-harian` ringkas melewati pembuatan paket,
   retensi, dan kabar kalau sidik sama dan umur < `BACKUP_PAKSA_JAM`; sidik baru ditulis hanya
   setelah paket terverifikasi. Env baru: `BACKUP_HANYA_JIKA_BERUBAH` (default true),

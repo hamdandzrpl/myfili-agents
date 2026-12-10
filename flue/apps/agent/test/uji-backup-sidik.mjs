@@ -41,7 +41,7 @@ function buatDb(jalur, ddl) {
 	db.close();
 }
 
-// Skema minimal: hanya kolom yang dibaca sidik (COUNT + MAX(id) bila ada id).
+// Skema minimal: kolom yang dibaca sidik (isi baris, bukan COUNT/MAX(id)).
 buatDb(
 	resolve(DIR_DATA, 'pembukuan.db'),
 	`CREATE TABLE usaha (id INTEGER PRIMARY KEY, x TEXT);
@@ -51,13 +51,13 @@ buatDb(
 	 CREATE TABLE kategori (id INTEGER PRIMARY KEY);
 	 CREATE TABLE jurnal (id INTEGER PRIMARY KEY, x TEXT);
 	 CREATE TABLE jurnal_baris (id INTEGER PRIMARY KEY);
-	 CREATE TABLE audit (id INTEGER PRIMARY KEY);
+	 CREATE TABLE audit (id INTEGER PRIMARY KEY, x TEXT);
 	 CREATE TABLE periode (id INTEGER PRIMARY KEY);
-	 CREATE TABLE pengaturan (usaha_id INT, kunci TEXT, PRIMARY KEY (usaha_id, kunci));
+	 CREATE TABLE pengaturan (usaha_id INT, kunci TEXT, nilai TEXT, PRIMARY KEY (usaha_id, kunci));
 	 CREATE TABLE jadwal_buku (id INTEGER PRIMARY KEY);
 	 CREATE TABLE karyawan (id INTEGER PRIMARY KEY, nama TEXT);
 	 CREATE TABLE komponen_gaji (id INTEGER PRIMARY KEY);
-	 CREATE TABLE absensi (id INTEGER PRIMARY KEY);
+	 CREATE TABLE absensi (id INTEGER PRIMARY KEY, jam_masuk TEXT);
 	 CREATE TABLE pinjaman (id INTEGER PRIMARY KEY);
 	 CREATE TABLE payroll (id INTEGER PRIMARY KEY);
 	 CREATE TABLE payroll_baris (id INTEGER PRIMARY KEY);
@@ -171,13 +171,83 @@ bagian('tambah 1 karyawan -> paket dibuat');
 // ---------------------------------------------------------------------------
 bagian('tambah 1 absensi -> paket dibuat');
 {
-	await jalankanDanCek('absensi baru', () => eksekusi(BUKU, 'INSERT INTO absensi (id) VALUES (1)'));
+	await jalankanDanCek('absensi baru', () => eksekusi(BUKU, "INSERT INTO absensi (id, jam_masuk) VALUES (1, '08:00')"));
 }
 
 // ---------------------------------------------------------------------------
 bagian('hapus 1 jurnal -> paket dibuat');
 {
 	await jalankanDanCek('jurnal dihapus', () => eksekusi(BUKU, 'DELETE FROM jurnal WHERE id = 3'));
+}
+
+// ---------------------------------------------------------------------------
+bagian('UPDATE satu kolom (isi berubah, jumlah baris sama) -> paket dibuat');
+{
+	await jalankanDanCek('jurnal diubah', () => eksekusi(BUKU, "UPDATE jurnal SET x = 'b-diubah' WHERE id = 2"));
+}
+
+// ---------------------------------------------------------------------------
+bagian('UPDATE karyawan -> paket dibuat');
+{
+	await jalankanDanCek('karyawan diubah', () => eksekusi(BUKU, "UPDATE karyawan SET nama = 'Ani Baru' WHERE id = 1"));
+}
+
+// ---------------------------------------------------------------------------
+bagian('UPDATE absensi (absensi ulang ON CONFLICT DO UPDATE) -> paket dibuat');
+{
+	await jalankanDanCek('absensi diubah', () =>
+		eksekusi(BUKU, "UPDATE absensi SET jam_masuk = '09:30' WHERE id = 1"),
+	);
+}
+
+// ---------------------------------------------------------------------------
+bagian('UPDATE pengaturan (setelan usaha) -> paket dibuat');
+{
+	await jalankanDanCek('pengaturan baru', () =>
+		eksekusi(BUKU, "INSERT INTO pengaturan (usaha_id, kunci, nilai) VALUES (1, 'nama_bot', 'Fili')"),
+	);
+	await jalankanDanCek('pengaturan diubah', () =>
+		eksekusi(BUKU, "UPDATE pengaturan SET nilai = 'Toko Baru' WHERE usaha_id = 1 AND kunci = 'nama_bot'"),
+	);
+}
+
+// ---------------------------------------------------------------------------
+bagian('tanpa perubahan sesudah UPDATE -> tidak membuat paket');
+{
+	const sidikSebelum = bacaSidik(DIR_TUJUAN)?.sidik;
+	const hasil = await jalankanJobBackup('backup-harian', opsi);
+	cek('dijalankan=false', hasil.dijalankan === false, hasil.alasan);
+	cek('alasan tidak_ada_perubahan', hasil.alasan === 'tidak_ada_perubahan', hasil.alasan);
+	cek('sidik sama', bacaSidik(DIR_TUJUAN)?.sidik === sidikSebelum);
+}
+
+// ---------------------------------------------------------------------------
+bagian('sidik format lama (tanpa v) dianggap tidak ada -> satu paket dibuat');
+{
+	const isi = bacaSidik(DIR_TUJUAN);
+	writeFileSync(jalurSidik(DIR_TUJUAN), JSON.stringify({ sidik: isi.sidik, waktu: isi.waktu }));
+	cek('bacaSidik menolak berkas tanpa v', bacaSidik(DIR_TUJUAN) === undefined);
+	const hasil = await jalankanJobBackup('backup-harian', opsi);
+	cek('paket dibuat walau data sama', hasil.dijalankan === true && hasil.paket?.terverifikasi === true, hasil.alasan);
+	cek('berkas sidik baru memuat v=2', JSON.parse(readFileSync(jalurSidik(DIR_TUJUAN), 'utf8')).v === 2);
+}
+
+// ---------------------------------------------------------------------------
+bagian('tabel > 50.000 baris tetap ter-hash utuh (bertahap)');
+{
+	// 50.001 baris: satu lebih dari batas potong, jadi harus dibaca dua tahap.
+	eksekusi(
+		BUKU,
+		'WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50001) INSERT INTO audit (id) SELECT i FROM n',
+	);
+	const sidikA = hitungSidik({ dirData: DIR_DATA });
+	cek('hitung sidik selesai (tidak melempar)', typeof sidikA === 'string' && sidikA.length === 64);
+	cek('sidik stabil untuk data yang sama', hitungSidik({ dirData: DIR_DATA }) === sidikA);
+	// Baris ke-50.001 hanya terbaca di potongan kedua.
+	eksekusi(BUKU, "UPDATE audit SET x = 'baris-terakhir' WHERE id = 50001");
+	cek('ubah baris di potongan kedua mengubah sidik', hitungSidik({ dirData: DIR_DATA }) !== sidikA);
+	const hasil = await jalankanJobBackup('backup-harian', opsi);
+	cek('paket dibuat sesudah perubahan tabel besar', hasil.dijalankan === true, hasil.alasan);
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +311,7 @@ bagian('BACKUP_PAKSA_JAM: sidik tua -> paket tetap dibuat');
 	const isi = bacaSidik(DIR_TUJUAN);
 	writeFileSync(
 		jalurSidik(DIR_TUJUAN),
-		JSON.stringify({ sidik: isi.sidik, waktu: new Date(Date.now() - 30 * 60 * 60 * 1000).toISOString() }),
+		JSON.stringify({ sidik: isi.sidik, waktu: new Date(Date.now() - 30 * 60 * 60 * 1000).toISOString(), v: 2 }),
 	);
 	process.env.BACKUP_PAKSA_JAM = '24';
 	const sidikSebelum = bacaSidik(DIR_TUJUAN)?.sidik;

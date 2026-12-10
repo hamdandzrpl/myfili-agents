@@ -7,7 +7,40 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **Pembaruan terakhir: 2026-12-09.** Dua pekerjaan selesai di sesi ini.
+> **Pembaruan terakhir: 2026-12-10.** Sesi ini: **perbaikan sidik backup yang buta terhadap
+> UPDATE**.
+>
+> `src/backup/sidik.ts` dulu menghitung `COUNT(*)`+`MAX(id)` per tabel, jadi `UPDATE` (absensi
+> ulang, faktur lunas, `ubah_karyawan`, tutup periode, `ingat`, ubah setelan) tidak pernah
+> mengubah sidik → hari itu dilewati `tidak_ada_perubahan` sampai `BACKUP_PAKSA_JAM` habis.
+> Sekarang yang di-hash **isi baris** (`SELECT * ORDER BY rowid`, `JSON` per baris, `sha256` per
+> tabel lalu gabungan), bertahap 50.000 baris, aman `BigInt`, tabel kosong tetap ikut. Format
+> berkas naik ke **`v: 2`**; sidik lama tanpa `v` dianggap tidak ada → satu paket baru sesudah
+> upgrade. `TABEL_SIDIK` **tidak diubah**; skema DB tidak berubah; tanpa dependency baru.
+>
+> Bukti: `test/uji-backup-sidik.mjs` **60 cek lulus**, suite penuh **2261 LULUS / 0 GAGAL /
+> 7 DILEWATI**, `npx vite build` sukses, boot nyata mencetak `[backup]` dan `/healthz` = ok, dan
+> perbaikan terbukti pada `pembukuan.db`+`agent.db` **asli** yang diekstrak dari
+> `backup-ringkas-20261209-172207.abk` (UPDATE 1 baris karyawan mengubah sidik; dikembalikan →
+> sidik sama lagi). Laporan: `artifacts/2026-12-09-backup-tidak-jalan.md`.
+>
+> **Penyebab paket berhenti di panel 2026-12-09 15:00–20:39 BELUM dipastikan.** Yang terbukti dari
+> dua paket asli (16:00:43 dan 17:22:07 WIB): isinya **identik** (hanya 1 byte *schema cookie*
+> berbeda karena `VACUUM INTO`), kunci `job` `backup-harian` berhenti di slot `T15`, dan
+> `outbox`/`backup_terkirim`/`kirim` berhenti di `2026-12-09T08:00:43Z` (= 15:00:43 WIB) — padahal
+> `rawat-db` (03:00), `rawat-sampah` (04:30), `galat-harian` (08:00) tetap tercatat 2026-12-09,
+> jadi penjadwal **hidup** di awal hari. Paket 16:00 dan 17:22 **tidak** meninggalkan kunci `job`
+> maupun baris `outbox`; jalur normal selalu menulis keduanya. Kandidat yang belum bisa dipisahkan
+> tanpa log panel: (a) proses restart-loop 15:00–20:39, (b) `WA_DEV_NUMBER` kosong sehingga
+> `kabarBackup` hanya `console.warn` dan paket lahir dari jalur manual, (c) `data/` dipulihkan /
+> dipindah sehingga `agent.db` yang dipaketkan bukan yang aktif.
+> **Yang dibutuhkan:** `logs/app-2026-12-09.log` dari panel (File Manager), seluruh hari itu.
+>
+> **Belum diuji di panel.**
+>
+> ---
+>
+> **Pembaruan 2026-12-09.** Dua pekerjaan selesai di sesi itu.
 >
 > **1. Nametag** (nama panggilan bot): tabel `pengaturan` di `agent.db`, tool `beri_nama`,
 > `blokNama()` yang selalu ditempel, nama bawaan **Fili**, global untuk semua nomor. Bukti:
@@ -72,6 +105,11 @@ Yang selesai 2026-12-07/08 (kode, teruji lokal, **belum di panel**):
 
 **Masih terbuka, jangan diklaim beres:**
 
+- **Backup panel berhenti 2026-12-09 15:00–20:39**: penyebab **belum dipastikan**. Bug sidik yang
+  buta terhadap UPDATE sudah diperbaiki (2026-12-10), tetapi itu **bukan** penyebab hilangnya
+  paket di jendela itu (tidak ada kunci `job` untuk slot 16..20 sama sekali, padahal jalur
+  "dilewati" tetap menulis kunci). Butuh `logs/app-2026-12-09.log` dari panel. Detail:
+  `artifacts/2026-12-09-backup-tidak-jalan.md`.
 - `S1` (pesan suara) belum diuji lewat **voice note WhatsApp sungguhan**. Yang terbukti hanya
   HTTP 200 ke Groq.
 - Belum dicek apakah model benar-benar **mencatat transaksi** setelah menerima body
