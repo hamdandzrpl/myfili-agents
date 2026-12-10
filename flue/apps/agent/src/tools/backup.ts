@@ -4,9 +4,11 @@ import { basename, resolve } from 'node:path';
 import { devJid } from '../notifikasi.ts';
 import { buatPaket, daftarPaket, ukuranTeks, type ModePaket } from '../backup/paket.ts';
 import { PulihError, rencanaPulihkan, terapkanPulihkan } from '../backup/pulihkan.ts';
+import { jamPaketBackup, simpanRingkasBackup } from '../backup/jadwal.ts';
+import { bacaSidik, paksaJam } from '../backup/sidik.ts';
 import { backupAktif } from '../backup/tujuan.ts';
 import { antrePaketBackupWa } from '../backup/kirim-wa.ts';
-import { catatBackup, daftarGagalPermanen } from '../memori.ts';
+import { catatBackup, daftarBackupTercatat, daftarGagalPermanen } from '../memori.ts';
 import { catatLaju } from '../laju.ts';
 
 // Tool backup/pemulihan. Hanya dipasang untuk nomor dev (lihat agent.ts) dan
@@ -95,15 +97,25 @@ export function backupPaketTool(jid: string) {
 	});
 }
 
+// Stempel nama paket: `YYYYMMDD-HHMMSS` dalam WIB (lihat stempel() di
+// backup/paket.ts). Dikembalikan sebagai epoch ms supaya bisa dihitung umurnya.
+function waktuPaketMs(stempel: string): number | null {
+	const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(stempel);
+	if (!m) return null;
+	const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+07:00`);
+	return Number.isFinite(ms) ? ms : null;
+}
+
 export function daftarBackupTool(jid: string) {
 	return defineTool({
 		name: 'daftar_backup',
 		description:
-			'Lihat paket backup yang ada di server: nama, mode, ukuran, waktu. Pakai saat dev bertanya "backup terakhir kapan" atau ingin memilih paket untuk dipulihkan. Tidak membaca isi paket.',
+			'Lihat paket backup yang ada di server: nama, mode, ukuran, waktu, plus ringkasan "terakhir kapan dibuat" dan mana yang belum terkirim ke WhatsApp. Pakai saat dev bertanya "backup terakhir kapan" atau ingin memilih paket untuk dipulihkan. Tidak membaca isi paket.',
 		input: v.object({}),
 		async run() {
 			if (!devJid(jid)) return bukanDev(jid);
-			const daftar = daftarPaket().map((p) => ({
+			const semua = daftarPaket();
+			const daftar = semua.map((p) => ({
 				nama: p.nama,
 				mode: p.mode,
 				ukuran: p.ukuran,
@@ -125,7 +137,51 @@ export function daftarBackupTool(jid: string) {
 			} catch (error) {
 				console.warn('[backup] daftar berkas gagal terbaca:', error instanceof Error ? error.message : String(error));
 			}
-			return { output: { ok: true, jumlah: daftar.length, paket: daftar, gagal_kirim: gagal } };
+
+			// Ringkasan untuk menjawab "terakhir kapan" tanpa menebak. Status kirim
+			// dibaca dengan penjagaan yang sama: kalau tabel tidak terbaca, daftar
+			// paket tetap tampil.
+			const ringkas = semua.filter((p) => p.mode === 'ringkas' && !p.rusak);
+			const terbaru = ringkas[0];
+			const waktuTerbaru = terbaru ? waktuPaketMs(terbaru.waktu) : null;
+			const umurJam =
+				waktuTerbaru === null ? null : Math.round(((Date.now() - waktuTerbaru) / 3_600_000) * 10) / 10;
+
+			let belumTerkirim: string[] = [];
+			try {
+				belumTerkirim = daftarBackupTercatat()
+					.filter((b) => b.status === 'antre' || b.status === 'gagal')
+					.map((b) => b.nama)
+					.filter((nama) => ringkas.some((p) => p.nama === nama));
+			} catch (error) {
+				console.warn(
+					'[backup] status kirim tidak terbaca:',
+					error instanceof Error ? error.message : String(error),
+				);
+			}
+
+			const jam = jamPaketBackup();
+			const paksa = paksaJam();
+			const jadwal =
+				`tiap ${jam} jam (dicek), dibuat hanya kalau data berubah; ` +
+				`paket dibuat ulang tiap ${paksa} jam walau tidak berubah`;
+
+			return {
+				output: {
+					ok: true,
+					jumlah: daftar.length,
+					paket: daftar,
+					gagal_kirim: gagal,
+					ringkas: {
+						terakhir_dibuat: terbaru?.nama ?? null,
+						umur_jam: umurJam,
+						jumlah_ringkas: ringkas.length,
+						belum_terkirim: belumTerkirim,
+						jadwal,
+						retensi_ringkas: simpanRingkasBackup(),
+					},
+				},
+			};
 		},
 	});
 }

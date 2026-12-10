@@ -19,7 +19,10 @@ process.env.BACKUP_TUJUAN = 'lokal';
 // Tanpa baris ini, backup-harian yang kedua kali akan dilewati karena tidak ada
 // perubahan data, dan uji lama yang mengharapkan paket selalu dibuat jadi gagal.
 process.env.BACKUP_HANYA_JIKA_BERUBAH = 'false';
-process.env.MEMORI_DB = resolve(DIR_DATA, 'agent.db');
+// Memori memakai DB sendiri (skema lengkap dibuat otomatis oleh memori.ts).
+// Kalau diarahkan ke agent.db uji yang skemanya minimal, koneksi memori gagal
+// dan daftar paket belum-terkirim tidak terbaca.
+process.env.MEMORI_DB = resolve(AKAR, 'memori', 'agent.db');
 process.env.BUKU_DB = resolve(DIR_DATA, 'pembukuan.db');
 // Uji ini menguji job backup, bukan pengiriman ke WhatsApp. Tanpa nomor dev,
 // kabar dan kirim berkas dilewati — jadi tidak menyentuh tabel outbox palsu
@@ -65,45 +68,32 @@ const { daftarPaket, akarBackup } = await import('../src/backup/paket.ts');
 bagian('konfigurasi job');
 {
 	const nama = JOB_BACKUP.map((j) => j.nama);
-	cek('lima job terdaftar', nama.length === 5, nama);
-	cek('harian 02:00 ringkas', JOB_BACKUP[0].jam === 2 && JOB_BACKUP[0].menit === 0 && JOB_BACKUP[0].mode === 'ringkas');
-	cek('mingguan Minggu 02:30 lengkap', JOB_BACKUP[1].hariMinggu === 7 && JOB_BACKUP[1].mode === 'lengkap');
-	cek('bulanan tanggal 1 03:00 lengkap', JOB_BACKUP[2].tanggal === 1 && JOB_BACKUP[2].mode === 'lengkap');
-	cek('rawat 04:00', JOB_BACKUP[3].jam === 4 && JOB_BACKUP[3].nama === 'rawat-backup');
-	cek('backup-kirim tiap 2 jam', JOB_BACKUP[4].nama === 'backup-kirim' && JOB_BACKUP[4].setiapJam === 2);
-	cek('retensi harian 7', JOB_BACKUP[0].retensi.ringkas === 7);
-	cek('retensi lengkap 4', JOB_BACKUP[1].retensi.lengkap === 4);
+	cek('tiga job terdaftar', nama.length === 3, nama);
+	cek('urutan: harian, rawat, kirim', nama.join(',') === 'backup-harian,rawat-backup,backup-kirim', nama);
+	cek('harian tiap 1 jam ringkas', JOB_BACKUP[0].setiapJam === 1 && JOB_BACKUP[0].mode === 'ringkas', JOB_BACKUP[0]);
+	cek('mingguan/bulanan tidak dijadwalkan', !nama.includes('backup-mingguan') && !nama.includes('backup-bulanan'), nama);
+	cek('rawat 04:00', JOB_BACKUP[1].jam === 4 && JOB_BACKUP[1].nama === 'rawat-backup');
+	cek('backup-kirim tiap 1 jam', JOB_BACKUP[2].nama === 'backup-kirim' && JOB_BACKUP[2].setiapJam === 1);
+	cek('retensi harian 24', JOB_BACKUP[0].retensi.ringkas === 24);
+	cek('retensi lengkap 4', JOB_BACKUP[0].retensi.lengkap === 4);
 }
 
 // ---------------------------------------------------------------------------
 bagian('BACKUP_JAM_PAKET: frekuensi paket bisa diatur');
 {
-	// Tanpa env: perilaku lama HARUS sama persis (sekali sehari 02:00).
+	// Tanpa env: default 1 jam (dicek tiap jam), retensi ringkas 24.
 	delete process.env.BACKUP_JAM_PAKET;
 	delete process.env.BACKUP_SIMPAN_RINGKAS;
-	cek('tanpa env: default 24 jam', jamPaketBackup() === 24, jamPaketBackup());
+	cek('tanpa env: default 1 jam', jamPaketBackup() === 1, jamPaketBackup());
 	const harian = konfigurasiJobBackup()[0];
-	cek('tanpa env: harian jam 2 menit 0', harian.jam === 2 && harian.menit === 0, harian);
-	cek('tanpa env: harian tanpa setiapJam', harian.setiapJam === undefined, harian.setiapJam);
-	cek('tanpa env: retensi ringkas 7', harian.retensi.ringkas === 7, harian.retensi);
+	cek('tanpa env: harian memakai setiapJam=1', harian.setiapJam === 1 && harian.nama === 'backup-harian', harian);
+	cek('tanpa env: retensi ringkas 24', harian.retensi.ringkas === 24, harian.retensi);
 
-	// Target 02:00 seperti sebelumnya juga harus tetap cocok.
+	// Kunci per slot jam (setiap jam beda slot).
 	cek(
-		'tanpa env: kunci harian per tanggal',
-		kunciPeriode(konfigurasiJobBackup()[0], new Date('2026-12-05T05:00:00Z')) === 'backup-harian:2026-12-05',
+		'tanpa env: kunci harian per slot jam',
+		kunciPeriode(konfigurasiJobBackup()[0], new Date('2026-12-05T05:00:00Z')) === 'backup-harian:2026-12-05T12',
 		kunciPeriode(konfigurasiJobBackup()[0], new Date('2026-12-05T05:00:00Z')),
-	);
-
-	// =1: paket tiap jam (slot 00:00, 01:00, ...).
-	process.env.BACKUP_JAM_PAKET = '1';
-	cek('jam=1 terbaca', jamPaketBackup() === 1, jamPaketBackup());
-	const tiap1 = konfigurasiJobBackup()[0];
-	cek('jam=1 memakai setiapJam=1', tiap1.setiapJam === 1 && tiap1.nama === 'backup-harian', tiap1);
-	cek('jam=1 mode tetap ringkas', tiap1.mode === 'ringkas', tiap1.mode);
-	cek(
-		'jam=1 kunci per slot jam',
-		kunciPeriode(tiap1, new Date('2026-12-05T05:00:00Z')) === 'backup-harian:2026-12-05T12',
-		kunciPeriode(tiap1, new Date('2026-12-05T05:00:00Z')),
 	);
 
 	// =6: slot 00:00, 06:00, 12:00, 18:00.
@@ -117,11 +107,13 @@ bagian('BACKUP_JAM_PAKET: frekuensi paket bisa diatur');
 		kunciPeriode(tiap6, new Date('2026-12-05T05:00:00Z')),
 	);
 
-	// Nilai di luar 1..23 kembali ke perilaku lama.
+	// Nilai di luar 1..23 kembali ke default 1.
 	process.env.BACKUP_JAM_PAKET = '0';
-	cek('jam=0 kembali ke 24', jamPaketBackup() === 24, jamPaketBackup());
+	cek('jam=0 kembali ke 1', jamPaketBackup() === 1, jamPaketBackup());
 	process.env.BACKUP_JAM_PAKET = '99';
-	cek('jam=99 kembali ke 24', jamPaketBackup() === 24, jamPaketBackup());
+	cek('jam=99 kembali ke 1', jamPaketBackup() === 1, jamPaketBackup());
+	process.env.BACKUP_JAM_PAKET = '24';
+	cek('jam=24 bukan lagi default valid, jatuh ke 1', jamPaketBackup() === 1, jamPaketBackup());
 
 	// Retensi ringkas menyesuaikan, dengan batas 3..72.
 	process.env.BACKUP_SIMPAN_RINGKAS = '24';
@@ -131,9 +123,9 @@ bagian('BACKUP_JAM_PAKET: frekuensi paket bisa diatur');
 	process.env.BACKUP_SIMPAN_RINGKAS = '500';
 	cek('simpan ringkas maksimal 72', simpanRingkasBackup() === 72, simpanRingkasBackup());
 	process.env.BACKUP_SIMPAN_RINGKAS = '';
-	cek('simpan ringkas kosong kembali ke 7', simpanRingkasBackup() === 7, simpanRingkasBackup());
+	cek('simpan ringkas kosong kembali ke 24', simpanRingkasBackup() === 24, simpanRingkasBackup());
 	process.env.BACKUP_JAM_PAKET = '';
-	cek('jam paket kosong kembali ke 24', jamPaketBackup() === 24, jamPaketBackup());
+	cek('jam paket kosong kembali ke 1', jamPaketBackup() === 1, jamPaketBackup());
 
 	delete process.env.BACKUP_JAM_PAKET;
 	delete process.env.BACKUP_SIMPAN_RINGKAS;
@@ -143,9 +135,9 @@ bagian('BACKUP_JAM_PAKET: frekuensi paket bisa diatur');
 bagian('kunci periode');
 {
 	const d = new Date('2026-12-05T05:00:00Z'); // 12:00 WIB
-	cek('harian per tanggal', kunciPeriode(JOB_BACKUP[0], d) === 'backup-harian:2026-12-05', kunciPeriode(JOB_BACKUP[0], d));
-	cek('bulanan per bulan', kunciPeriode(JOB_BACKUP[2], d) === 'backup-bulanan:2026-12', kunciPeriode(JOB_BACKUP[2], d));
-	cek('mingguan memuat tanggal', kunciPeriode(JOB_BACKUP[1], d).startsWith('backup-mingguan:2026-12-05'));
+	cek('harian per slot jam', kunciPeriode(JOB_BACKUP[0], d) === 'backup-harian:2026-12-05T12', kunciPeriode(JOB_BACKUP[0], d));
+	cek('rawat per tanggal', kunciPeriode(JOB_BACKUP[1], d) === 'rawat-backup:2026-12-05', kunciPeriode(JOB_BACKUP[1], d));
+	cek('kirim per slot jam', kunciPeriode(JOB_BACKUP[2], d) === 'backup-kirim:2026-12-05T12', kunciPeriode(JOB_BACKUP[2], d));
 }
 
 // ---------------------------------------------------------------------------
@@ -386,6 +378,10 @@ bagian('pulihkan-boot.mjs gagal di tengah -> data lama utuh');
 }
 
 // ---------------------------------------------------------------------------
+// Koneksi memori harus ditutup dulu; kalau tidak, Windows mengunci folder dan
+// rmSync gagal dengan EPERM.
+const { closeMemori } = await import('../src/memori.ts');
+closeMemori();
 rmSync(AKAR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 console.log(gagal === 0 ? '\nSEMUA CEK LULUS' : `\n${gagal} CEK GAGAL`);
 process.exit(gagal === 0 ? 0 : 1);

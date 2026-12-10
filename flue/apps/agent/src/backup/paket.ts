@@ -440,19 +440,25 @@ export function daftarPaket(dir = akarBackup()): PaketLokal[] {
 
 // Buang paket lama sesuai retensi. Paket rusak tidak dihitung; `terbaru`
 // (hasil buatPaket) tidak pernah dihapus walau retensinya 0.
+// `janganHapus` berisi NAMA berkas yang tidak boleh dihapus (mis. paket yang
+// belum terkirim). Dikirim pemanggil supaya modul ini tetap murni dan tidak
+// mengimpor memori.ts.
 export function rawatPaket(opsi: {
 	dir?: string;
 	retensi?: Record<ModePaket, number>;
 	terbaru?: string;
+	janganHapus?: string[];
 }): { dihapus: string[] } {
 	const dir = opsi.dir ?? akarBackup();
-	const batas = opsi.retensi ?? { ringkas: 7, lengkap: 4, folder: 3 };
+	const batas = opsi.retensi ?? { ringkas: 24, lengkap: 4, folder: 3 };
+	const lindungi = new Set(opsi.janganHapus ?? []);
 	const dihapus: string[] = [];
 
 	for (const mode of ['ringkas', 'lengkap', 'folder'] as ModePaket[]) {
 		const daftar = daftarPaket(dir).filter((p) => p.mode === mode && !p.rusak);
 		for (const p of daftar.slice(batas[mode])) {
 			if (opsi.terbaru && resolve(opsi.terbaru) === p.jalur) continue;
+			if (lindungi.has(p.nama)) continue;
 			try {
 				rmSync(p.jalur, { recursive: true, force: true });
 				dihapus.push(p.nama);

@@ -1,5 +1,6 @@
 import { statfsSync } from 'node:fs';
 import { basename } from 'node:path';
+import { daftarBackupTercatat } from '../memori.ts';
 import { antreKeDev } from '../notifikasi.ts';
 import { hariMingguWib, jamMenitWib, tanggalWib } from '../waktu.ts';
 import { buatPaket, rawatPaket, ukuranTeks, type HasilPaket, type ModePaket } from './paket.ts';
@@ -8,17 +9,25 @@ import { kirimBerkala } from './kirim-berkala.ts';
 import { backupAktif, daftarTujuan } from './tujuan.ts';
 import { bacaSidik, hitungSidik, hanyaJikaBerubah, paksaJam, tulisSidik } from './sidik.ts';
 
-// Autobackup: tiga paket + satu job rawat + satu job kirim. Semua keputusan
-// deterministik, tanpa panggilan model.
+// Autobackup: TIGA job — backup-harian, rawat-backup, backup-kirim. Semua
+// keputusan deterministik, tanpa panggilan model.
+//
+// Job `backup-mingguan` dan `backup-bulanan` (mode lengkap) tidak lagi
+// dijadwalkan: paket mode lengkap memuat auth_state/ dan TIDAK pernah dikirim
+// ke mana pun, jadi hanya menumpuk disk. Kode buatPaket mode lengkap sengaja
+// tetap ada supaya `jalan_job` manual masih bisa memakainya.
 //
 // Urutan wajib: tulis -> verifikasi (sudah di dalam buatPaket) -> baru hapus
 // yang lama. Paket terbaru yang lolos verifikasi tidak pernah dihapus.
+// Paket yang belum terkirim (status antre/gagal) juga tidak dihapus retensi.
 // Penjaga disk: sisa < 500 MB -> batal dan dev diberi tahu.
 //
 // Keluar dari server:
 //   - Setiap paket terverifikasi -> kabar TEKS ke WhatsApp dev (tanpa berkas).
-//   - Job `backup-kirim` tiap 2 jam -> BERKAS .abk ringkas yang belum terkirim,
+//   - Job `backup-kirim` tiap 1 jam -> BERKAS .abk ringkas yang belum terkirim,
 //     maks 20 MB, hanya kalau BACKUP_PASSPHRASE diisi (lihat kirim-berkala.ts).
+//     Job ini ditaruh PALING AKHIR supaya dalam satu tick paket yang baru dibuat
+//     `backup-harian` langsung terpilih dan terkirim.
 //   - Mode lengkap dan folder tidak pernah dikirim ke chat.
 
 export const SISA_DISK_MINIMUM = 500 * 1024 * 1024;
@@ -45,52 +54,76 @@ export type KonfigurasiJob = {
 
 export const JOB_BACKUP: KonfigurasiJob[] = konfigurasiJobBackup();
 
-// Frekuensi paket ringkas. Tanpa env (atau nilai di luar 1..23) perilakunya
-// sama persis dengan sebelumnya: sekali sehari pukul 02:00. Nilai 1..23
-// memakai mekanisme `setiapJam` yang sudah ada, jadi slotnya 00:00, N:00, 2N:00.
-export function jamPaketBackup(): number {
-	const n = Number(process.env.BACKUP_JAM_PAKET?.trim());
-	return Number.isInteger(n) && n >= 1 && n <= 23 ? n : 24;
+// Job yang TIDAK lagi dijadwalkan tetapi masih bisa dipanggil manual lewat
+// `jalan_job` (mis. sebelum tindakan berisiko). Mode lengkap memuat auth_state/
+// dan tidak pernah dikirim ke mana pun, jadi tidak lagi berjalan otomatis.
+const JOB_MANUAL: Record<'backup-mingguan' | 'backup-bulanan', KonfigurasiJob> = {
+	'backup-mingguan': { nama: 'backup-mingguan', jam: 2, menit: 30, hariMinggu: 7, mode: 'lengkap' },
+	'backup-bulanan': { nama: 'backup-bulanan', jam: 3, menit: 0, tanggal: 1, mode: 'lengkap' },
+};
+
+function cariJob(nama: JenisJobBackup): KonfigurasiJob | undefined {
+	const terjadwal = konfigurasiJobBackup().find((j) => j.nama === nama);
+	if (terjadwal) return terjadwal;
+	if (nama === 'backup-mingguan' || nama === 'backup-bulanan') {
+		return { ...JOB_MANUAL[nama], retensi: { ringkas: simpanRingkasBackup(), lengkap: 4, folder: 3 } };
+	}
+	return undefined;
 }
 
-// Retensi paket ringkas. Default 7. Batas 3..72 supaya paket per jam tidak
-// langsung terhapus dan folder tidak membengkak.
+// Frekuensi paket ringkas. Tanpa env (atau nilai di luar 1..23) default-nya
+// SEKARANG 1 = dicek tiap jam (slot 00:00, 01:00, 02:00, ...). Paket tetap
+// hanya dibuat kalau data berubah (lihat sidik.ts), jadi tiap jam tidak berarti
+// satu paket tiap jam. Nilai 1..23 memakai mekanisme `setiapJam` yang sudah ada.
+export function jamPaketBackup(): number {
+	const n = Number(process.env.BACKUP_JAM_PAKET?.trim());
+	return Number.isInteger(n) && n >= 1 && n <= 23 ? n : 1;
+}
+
+// Retensi paket ringkas. Default 24 (satu hari riwayat kalau dicek tiap jam).
+// Batas 3..72 supaya paket per jam tidak langsung terhapus dan folder tidak
+// membengkak.
 export function simpanRingkasBackup(): number {
 	const teks = process.env.BACKUP_SIMPAN_RINGKAS?.trim();
 	// Kosong = tidak diisi = default. Tanpa cek ini, Number('') = 0 dan
-	// nilainya terjepit jadi 3, bukan 7.
-	if (!teks) return 7;
+	// nilainya terjepit jadi 3, bukan 24.
+	if (!teks) return 24;
 	const n = Number(teks);
-	if (!Number.isInteger(n)) return 7;
+	if (!Number.isInteger(n)) return 24;
 	return Math.max(3, Math.min(72, n));
 }
 
 // Daftar job dibangun dari env tiap kali dipanggil, supaya uji bisa mengubah
 // env tanpa memuat ulang modul.
+//
+// Tiga job, urutannya penting: paket dulu, kirim paling akhir, supaya dalam satu
+// tick `backup-harian` membuat paket lalu `backup-kirim` mengantrekannya.
 export function konfigurasiJobBackup(): KonfigurasiJob[] {
 	const jam = jamPaketBackup();
 	const retensi = { ringkas: simpanRingkasBackup(), lengkap: 4, folder: 3 };
-	const harian: KonfigurasiJob =
-		jam === 24
-			? { nama: 'backup-harian', jam: 2, menit: 0, mode: 'ringkas', retensi }
-			: { nama: 'backup-harian', jam: 0, menit: 0, setiapJam: jam, mode: 'ringkas', retensi };
+	const harian: KonfigurasiJob = {
+		nama: 'backup-harian',
+		jam: 0,
+		menit: 0,
+		setiapJam: jam,
+		mode: 'ringkas',
+		retensi,
+	};
 	return [
 		harian,
-		{ nama: 'backup-mingguan', jam: 2, menit: 30, hariMinggu: 7, mode: 'lengkap', retensi },
-		{ nama: 'backup-bulanan', jam: 3, menit: 0, tanggal: 1, mode: 'lengkap', retensi },
 		{ nama: 'rawat-backup', jam: 4, menit: 0 },
-		// Kirim paket ringkas baru ke WhatsApp dev tiap 2 jam. Tidak membuat paket;
+		// Kirim paket ringkas baru ke WhatsApp dev tiap 1 jam. Tidak membuat paket;
 		// hanya mengantrekan satu berkas yang belum terkirim (lihat kirim-berkala.ts).
-		{ nama: 'backup-kirim', jam: 0, menit: 0, setiapJam: 2 },
+		{ nama: 'backup-kirim', jam: 0, menit: 0, setiapJam: 1 },
 	];
 }
 
 // Satu baris log saat boot. Hanya angka konfigurasi, tanpa nilai rahasia.
 export function logKonfigurasiBackup(): void {
 	const jam = jamPaketBackup();
-	const waktu = jam === 24 ? '02:00' : `${String(jam).padStart(2, '0')}:00`;
+	const waktu = `${String(jam % 24).padStart(2, '0')}:00`;
 	console.log(
-		`[backup] paket tiap ${jam} jam (${waktu}), simpan ${simpanRingkasBackup()}, kirim tiap 2 jam, ` +
+		`[backup] paket tiap ${jam} jam (${waktu}), simpan ${simpanRingkasBackup()}, kirim tiap 1 jam, ` +
 			`hanya-jika-berubah=${hanyaJikaBerubah() ? 'ya' : 'tidak'}, paksa tiap ${paksaJam()} jam`,
 	);
 }
@@ -129,6 +162,24 @@ export function sisaDisk(): number {
 	}
 }
 
+// Nama paket yang status kirimnya `antre` atau `gagal` — artinya belum sampai
+// ke WhatsApp dev. Paket ini dilindungi dari retensi supaya tidak terhapus
+// sebelum terkirim. Kalau tabel `backup_terkirim` tidak terbaca, jangan
+// gagalkan job: kembalikan daftar kosong (perilaku lama) dan cuma peringatkan.
+function paketBelumTerkirim(): string[] {
+	try {
+		return daftarBackupTercatat()
+			.filter((b) => b.status === 'antre' || b.status === 'gagal')
+			.map((b) => b.nama);
+	} catch (error) {
+		console.warn(
+			'[backup] daftar kiriman tidak terbaca, retensi jalan tanpa perlindungan:',
+			error instanceof Error ? error.message : String(error),
+		);
+		return [];
+	}
+}
+
 export type HasilJobBackup = {
 	nama: JenisJobBackup;
 	dijalankan: boolean;
@@ -145,11 +196,11 @@ export async function jalankanJobBackup(
 ): Promise<HasilJobBackup> {
 	if (!backupAktif()) return { nama, dijalankan: false, alasan: 'backup_mati' };
 
-	const job = konfigurasiJobBackup().find((j) => j.nama === nama);
+	const job = cariJob(nama);
 	if (!job) return { nama, dijalankan: false, alasan: 'job_tidak_ada' };
 
 	if (nama === 'rawat-backup') {
-		const hasil = rawatPaket({ dir: opsi.dirTujuan });
+		const hasil = rawatPaket({ dir: opsi.dirTujuan, janganHapus: paketBelumTerkirim() });
 		return { nama, dijalankan: true, dihapus: hasil.dihapus };
 	}
 
@@ -162,7 +213,7 @@ export async function jalankanJobBackup(
 
 	// Cek sidik HANYA untuk paket ringkas harian. Ditaruh sebelum cek disk supaya
 	// "disk penuh" tidak terkirim tiap jam padahal tidak ada yang berubah.
-	// Job lain (mingguan/bulanan/rawat/kirim) tidak ikut cek ini.
+	// Job rawat/kirim tidak ikut cek ini.
 	if (nama === 'backup-harian' && (job.mode ?? 'ringkas') === 'ringkas' && hanyaJikaBerubah()) {
 		const lama = bacaSidik(opsi.dirTujuan);
 		if (lama) {
@@ -225,11 +276,13 @@ export async function jalankanJobBackup(
 		);
 	}
 
-	// Baru sesudah paket terverifikasi: retensi.
+	// Baru sesudah paket terverifikasi: retensi. Paket yang belum terkirim
+	// (antre/gagal) tidak boleh ikut terhapus.
 	const retensi = rawatPaket({
 		dir: opsi.dirTujuan,
 		retensi: job.retensi,
 		terbaru: paket.jalur,
+		janganHapus: paketBelumTerkirim(),
 	});
 
 	return { nama, dijalankan: true, paket, dihapus: retensi.dihapus };

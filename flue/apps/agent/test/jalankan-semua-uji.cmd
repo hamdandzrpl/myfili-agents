@@ -29,6 +29,7 @@ call :jalankan uji-backup.mjs
 call :jalankan uji-backup-paket.mjs
 call :jalankan uji-backup-pulih.mjs
 call :jalankan uji-backup-jadwal.mjs
+call :jalankan uji-backup-alur-jam.mjs
 call :jalankan uji-backup-sidik.mjs
 call :jalankan uji-backup-tool.mjs
 call :jalankan uji-backup-kirim-wa.mjs

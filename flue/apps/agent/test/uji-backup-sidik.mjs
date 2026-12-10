@@ -13,7 +13,7 @@ const DIR_TUJUAN = resolve(AKAR, 'tujuan');
 
 process.env.BACKUP_ENABLED = 'true';
 process.env.BACKUP_TUJUAN = 'lokal';
-process.env.MEMORI_DB = resolve(DIR_DATA, 'agent.db');
+process.env.MEMORI_DB = resolve(AKAR, 'memori', 'agent.db');
 process.env.BUKU_DB = resolve(DIR_DATA, 'pembukuan.db');
 delete process.env.WA_DEV_NUMBER;
 delete process.env.BACKUP_PASSPHRASE;
@@ -352,6 +352,9 @@ bagian('rawat-backup dan backup-kirim tidak terpengaruh');
 }
 
 // ---------------------------------------------------------------------------
+// Tutup koneksi memori dulu: Windows mengunci folder DB yang masih terbuka.
+const { closeMemori: tutupMemori } = await import('../src/memori.ts');
+tutupMemori();
 rmSync(AKAR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 console.log(gagal === 0 ? '\nSEMUA UJI BACKUP SIDIK LULUS' : `\n${gagal} UJI GAGAL`);
 process.exitCode = gagal === 0 ? 0 : 1;

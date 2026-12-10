@@ -14,7 +14,9 @@ import { backupAktif } from './tujuan.ts';
 
 // Pengiriman paket backup berkala lewat WhatsApp.
 //
-// Job `backup-kirim` memanggil `kirimBerkala()` tiap 2 jam. Aturannya:
+// Job `backup-kirim` memanggil `kirimBerkala()` tiap 1 jam (dijadwalkan
+// sesudah `backup-harian`, jadi paket yang baru dibuat tick ini langsung
+// terpilih). Aturannya:
 //   1. Hanya paket mode RINGKAS yang utuh (bukan `.rusak`). Mode lengkap/folder
 //      tidak pernah keluar dari server.
 //   2. Satu berkas per putaran. Kalau ada 4 paket baru, satu dikirim sekarang
