@@ -22,6 +22,8 @@ process.env.BACKUP_TUJUAN = 'lokal';
 process.env.WA_DEV_NUMBER = '628123000111';
 process.env.BACKUP_PASSPHRASE = 'frasa-uji-berkala';
 process.env.MEMORI_DB = resolve(AKAR, 'agent.db');
+// Uji lama mengasumsikan kirim tiap jam; jadwal kirim diuji terpisah di bawah.
+process.env.BACKUP_KIRIM_JAM = '1';
 
 rmSync(AKAR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 mkdirSync(AKAR, { recursive: true });

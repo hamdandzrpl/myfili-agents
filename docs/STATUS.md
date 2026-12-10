@@ -11,6 +11,22 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Sidik di manifest + `cocokkan_paket` + kirim dijarangkan (2026-12-10 ketiga):** `buatPaket`
+  menyimpan `manifest.sidik_data` (hash isi tabel data usaha, dihitung dari **folder salinan DB**
+  di dalam paket — bukan dari DB live, bukan dari isi ZIP). Paket lama tanpa field ini tetap sah
+  ("tanpa sidik"); `verifikasiPaket` tidak menghitung ulang. Modul baru `src/backup/cocokkan.ts` +
+  tool admin **`cocokkan_paket`** (baca saja, ekstrak DB ke temp, bandingkan COUNT + `max(id)`/
+  `max(tanggal)` per `TABEL_SIDIK` vs `jalurDb()` live, temp dihapus di `finally`). `kirimBerkala()`
+  dapat gerbang **`BACKUP_KIRIM_JAM`** (default 24 = sekali sehari; paket tetap dibuat tiap
+  `BACKUP_JAM_PAKET`) dan melewati paket yang `sidik_data`-nya sama dengan kiriman sukses terakhir
+  (`data/backup/.terkirim-sidik.json`, ditulis atomik, HANYA setelah `sendMessage` sukses). Caption
+  kiriman dapat satu baris label ("isi paket sama dengan data usaha di server saat ini" / "paket
+  lebih lama dari server" / "paket lama tanpa sidik; umur N jam"). Bukti: suite **2326 LULUS /
+  0 GAGAL / 7 DILEWATI** (cek baru +44; total turun dari 2330 karena `uji-backup-jadwal` versi lama
+  66 cek sudah jadi 62), `npx vite build` sukses, boot nyata `/healthz` 200 + `kirim tiap 24 jam` +
+  `backup-kirim dilewati: bukan_jadwal_kirim`, zip `pterodactyl-upload-2026-12-10.zip` (847 KB,
+  90 entry). Skema DB, `TABEL_SIDIK`, format `.abk` tidak berubah. Laporan:
+  `artifacts/2026-12-10-cocokkan-paket.md`. **Belum diuji di panel.**
 - **Backup dua jalur: otomatis tiap jam + manual (2026-12-10):** `konfigurasiJobBackup()` kini
   **3 job** berurutan — `backup-harian` (`setiapJam = jamPaketBackup()`, cek tiap jam),
   `rawat-backup` (04:00), `backup-kirim` (tiap 1 jam, **paling akhir** supaya paket yang lahir

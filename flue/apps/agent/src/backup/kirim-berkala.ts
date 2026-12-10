@@ -1,4 +1,5 @@
-import { basename } from 'node:path';
+import { basename, resolve } from 'node:path';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { BATAS_DOKUMEN } from '../buku/berkas.ts';
 import {
 	catatBackup,
@@ -8,8 +9,10 @@ import {
 	type BarisBackupTerkirim,
 } from '../memori.ts';
 import { antreKeDev } from '../notifikasi.ts';
-import { daftarPaket, ukuranTeks, type PaketLokal } from './paket.ts';
+import { jamMenitWib } from '../waktu.ts';
+import { akarBackup, bacaManifest, daftarPaket, ukuranTeks, type PaketLokal } from './paket.ts';
 import { antrePaketBackupWa, passphraseAda, siapKirimBackupWa } from './kirim-wa.ts';
+import { hitungSidik } from './sidik.ts';
 import { backupAktif } from './tujuan.ts';
 
 // Pengiriman paket backup berkala lewat WhatsApp.
@@ -35,6 +38,90 @@ import { backupAktif } from './tujuan.ts';
 
 const BATAS_BASI_MS = 6 * 60 * 60 * 1000;
 const MAKS_PERCOBAAN = 3;
+
+// Berapa jam sekali berkas paket dikirim ke WhatsApp. Paket tetap dibuat tiap
+// BACKUP_JAM_PAKET; yang dijarangkan hanya pengirimannya. Default 24 = sekali
+// sehari. Nilai di luar 1..24 tidak sah -> 24.
+export function jamKirimBackup(): number {
+	const teks = process.env.BACKUP_KIRIM_JAM?.trim();
+	if (!teks) return 24;
+	const n = Number(teks);
+	if (!Number.isInteger(n) || n < 1 || n > 24) {
+		console.warn(`[backup] BACKUP_KIRIM_JAM tidak sah (${teks}); memakai 24.`);
+		return 24;
+	}
+	return n;
+}
+
+// Catatan sidik paket yang terakhir BENAR-BENAR terkirim (bukan antre). Tanpa
+// perubahan skema: berkas kecil di data/backup/. Nama tidak cocok POLA_PAKET
+// jadi tidak pernah dianggap paket. Isi: { berkas, sidik, waktu }.
+type CatatanKirim = { berkas: string; sidik: string; waktu: string };
+
+function jalurCatatanKirim(dirTujuan?: string): string {
+	return resolve(dirTujuan ?? akarBackup(), '.terkirim-sidik.json');
+}
+
+function bacaCatatanKirim(dirTujuan?: string): CatatanKirim | undefined {
+	try {
+		const isi = JSON.parse(readFileSync(jalurCatatanKirim(dirTujuan), 'utf8')) as Partial<CatatanKirim>;
+		if (typeof isi.sidik === 'string' && typeof isi.berkas === 'string') {
+			return { berkas: isi.berkas, sidik: isi.sidik, waktu: String(isi.waktu ?? '') };
+		}
+	} catch {
+		// Tidak ada atau rusak: kemampuan membandingkan hilang, kirim seperti biasa.
+	}
+	return undefined;
+}
+
+// Tulis atomik (.tmp lalu rename). Dipanggil channel WhatsApp SETELAH
+// sendMessage sukses, di tempat `terkirim` sudah dicatat.
+export function catatKirimSukses(jalurBerkas: string, dirTujuan?: string): void {
+	const manifest = bacaManifest(jalurBerkas);
+	if (!manifest?.sidik_data) return; // paket lama tanpa sidik: tidak bisa dicatat
+	const jalur = jalurCatatanKirim(dirTujuan);
+	const sementara = `${jalur}.tmp`;
+	try {
+		const isi: CatatanKirim = {
+			berkas: basename(jalurBerkas),
+			sidik: manifest.sidik_data,
+			waktu: new Date().toISOString(),
+		};
+		writeFileSync(sementara, JSON.stringify(isi, null, 2), 'utf8');
+		renameSync(sementara, jalur);
+	} catch (error) {
+		console.warn('[backup] gagal menulis catatan sidik terkirim:', error instanceof Error ? error.message : String(error));
+	}
+}
+
+// Satu baris label perbandingan untuk caption kiriman. Gagal baca manifest ->
+// kirim tanpa label (jangan gagalkan pengiriman karena tidak bisa membandingkan).
+function labelPerbandingan(jalurBerkas: string, umurJam: number | null): string | undefined {
+	const manifest = bacaManifest(jalurBerkas);
+	if (!manifest) {
+		console.warn(`[backup] manifest ${basename(jalurBerkas)} tidak terbaca; kirim tanpa label.`);
+		return undefined;
+	}
+	if (!manifest.sidik_data) {
+		const umur = umurJam === null || umurJam === undefined ? '?' : String(Math.max(0, Math.round(umurJam)));
+		return `Paket lama tanpa sidik; umur paket ${umur} jam.`;
+	}
+	try {
+		if (manifest.sidik_data === hitungSidik()) {
+			return 'Isi paket sama dengan data usaha di server saat ini.';
+		}
+	} catch {
+		// Sidik live tidak terbaca: jangan menebak "sama".
+	}
+	return 'Paket lebih lama dari server: ada perubahan data usaha setelah paket ini dibuat.';
+}
+
+function umurJamPaket(p: PaketLokal, sekarangMs: number): number | null {
+	const m = /^backup-(?:ringkas|lengkap|folder)-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(p.nama);
+	if (!m) return null;
+	const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+07:00`);
+	return Number.isFinite(ms) ? (sekarangMs - ms) / 3_600_000 : null;
+}
 
 export type HasilKirimBerkala =
 	| { dikirim: false; alasan: string; nama?: string }
@@ -81,6 +168,14 @@ export function kirimBerkala(opsi: { sekarang?: Date; dirTujuan?: string } = {})
 	if (!siapKirimBackupWa()) return { dikirim: false, alasan: 'tanpa_tujuan' };
 
 	const sekarangMs = (opsi.sekarang ?? new Date()).getTime();
+
+	// Jendela kirim: paket tetap dibuat tiap BACKUP_JAM_PAKET; hanya pengiriman
+	// yang dijarangkan. Keluar diam-diam di tick yang bukan jadwalnya.
+	const jamKirim = jamKirimBackup();
+	if (jamKirim > 1 && jamMenitWib(opsi.sekarang ?? new Date()).jam % jamKirim !== 0) {
+		return { dikirim: false, alasan: 'bukan_jadwal_kirim' };
+	}
+
 	const semua = daftarPaket(opsi.dirTujuan);
 
 	// Hanya ringkas yang utuh. Mode lengkap memuat auth_state/ dan tidak pernah
@@ -121,13 +216,28 @@ export function kirimBerkala(opsi: { sekarang?: Date; dirTujuan?: string } = {})
 		return { dikirim: false, alasan: 'terlalu_besar', nama: paket.nama };
 	}
 
+	// Jangan kirim paket yang isinya identik dengan kiriman SUKSES terakhir.
+	// Hanya alasan ini yang boleh menahan pengiriman; paket lama tanpa sidik
+	// atau catatan yang tak terbaca tetap dikirim.
+	const catatanKirim = bacaCatatanKirim(opsi.dirTujuan);
+	if (catatanKirim) {
+		const manifest = bacaManifest(paket.jalur);
+		if (manifest?.sidik_data && manifest.sidik_data === catatanKirim.sidik) {
+			catatBackup(paket.nama, 'dasar');
+			console.log(`[backup] ${paket.nama} dilewati: isi sama dengan kiriman sukses terakhir (${catatanKirim.berkas}).`);
+			return { dikirim: false, alasan: 'sidik_sama_terkirim', nama: paket.nama };
+		}
+	}
+
 	// Baris 'antre' ditulis SEBELUM masuk outbox, supaya dua putaran tidak
 	// mengantre berkas yang sama.
 	catatBackup(paket.nama, 'antre');
+	const label = labelPerbandingan(paket.jalur, umurJamPaket(paket, sekarangMs));
 	const hasil = antrePaketBackupWa(
 		paket.jalur,
 		`Backup otomatis (${ukuranTeks(paket.ukuran)}). Simpan berkas ini di luar server. ` +
-			'Dibuka dengan BACKUP_PASSPHRASE yang Anda isi di .env.',
+			'Dibuka dengan BACKUP_PASSPHRASE yang Anda isi di .env.' +
+			(label ? `\n${label}` : ''),
 	);
 	if (!hasil.ok) {
 		// Gagal mengantre bukan alasan menandai terkirim. Naikkan percobaan

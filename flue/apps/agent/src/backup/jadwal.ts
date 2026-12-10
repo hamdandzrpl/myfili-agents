@@ -5,7 +5,7 @@ import { antreKeDev } from '../notifikasi.ts';
 import { hariMingguWib, jamMenitWib, tanggalWib } from '../waktu.ts';
 import { buatPaket, rawatPaket, ukuranTeks, type HasilPaket, type ModePaket } from './paket.ts';
 import { kabarBackup } from './kirim-wa.ts';
-import { kirimBerkala } from './kirim-berkala.ts';
+import { jamKirimBackup, kirimBerkala } from './kirim-berkala.ts';
 import { backupAktif, daftarTujuan } from './tujuan.ts';
 import { bacaSidik, hitungSidik, hanyaJikaBerubah, paksaJam, tulisSidik } from './sidik.ts';
 
@@ -122,8 +122,9 @@ export function konfigurasiJobBackup(): KonfigurasiJob[] {
 export function logKonfigurasiBackup(): void {
 	const jam = jamPaketBackup();
 	const waktu = `${String(jam % 24).padStart(2, '0')}:00`;
+	const kirim = jamKirimBackup();
 	console.log(
-		`[backup] paket tiap ${jam} jam (${waktu}), simpan ${simpanRingkasBackup()}, kirim tiap 1 jam, ` +
+		`[backup] paket tiap ${jam} jam (${waktu}), simpan ${simpanRingkasBackup()}, kirim tiap ${kirim} jam, ` +
 			`hanya-jika-berubah=${hanyaJikaBerubah() ? 'ya' : 'tidak'}, paksa tiap ${paksaJam()} jam`,
 	);
 }

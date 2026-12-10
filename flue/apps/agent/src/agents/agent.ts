@@ -49,6 +49,7 @@ import {
 import { batalJadwalTool, daftarJadwalTool, jadwalkanTool } from '../tools/jadwal.ts';
 import {
 	backupPaketTool,
+	cocokkanPaketTool,
 	daftarBackupTool,
 	rencanaPulihkanTool,
 	terapkanPulihkanTool,
@@ -293,6 +294,7 @@ export function Agent({ id }: AgentProps) {
 		// (pembukuan) yang hanya menyalin satu database.
 		useTool(backupPaketTool(jid));
 		useTool(daftarBackupTool(jid));
+		useTool(cocokkanPaketTool(jid));
 		useTool(rencanaPulihkanTool(jid));
 		useTool(terapkanPulihkanTool(jid));
 

@@ -22,6 +22,8 @@ delete process.env.BACKUP_JAM_PAKET;
 delete process.env.BACKUP_SIMPAN_RINGKAS;
 delete process.env.BACKUP_PAKSA_JAM;
 delete process.env.BACKUP_HANYA_JIKA_BERUBAH;
+// Uji ini menguji kirim di tick yang sama, jadi jadwal kirim dipaksa tiap jam.
+process.env.BACKUP_KIRIM_JAM = '1';
 
 let gagal = 0;
 function cek(nama, syarat, rincian) {

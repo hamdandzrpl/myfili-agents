@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { inflateRawSync } from 'node:zlib';
 import { buatZip, namaEntriZip, type EntriZip } from '../buku/ekspor/zip.ts';
 import { apakahTerenkripsi, dekripsi, enkripsi } from './enkripsi.ts';
+import { hitungSidik } from './sidik.ts';
 import { daftarDb, jalurDb, salinDb, type NamaDb } from './salinan.ts';
 
 // Paket backup: manifest + kumpulan berkas -> ZIP -> verifikasi ulang.
@@ -46,6 +47,9 @@ export type Manifest = {
 	skema: Record<string, number>;
 	berkas: BerkasManifest[];
 	ringkas_db: Record<string, Record<string, number>>;
+	// Sidik isi tabel data usaha saat paket dibuat (lihat sidik.ts). Opsional
+	// supaya paket lama tanpa field ini tetap sah ("tanpa sidik").
+	sidik_data?: string;
 	catatan: string;
 };
 
@@ -222,6 +226,16 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 		}
 		if (entri.length === 0) throw new PaketError('tidak_ada_data', 'Tidak ada database untuk dibackup.');
 
+		// Sidik isi data usaha dihitung dari SALINAN yang barusan dibentuk
+		// (bukan dari DB live), supaya sidik benar-benar mewakili isi paket.
+		// Gagal menghitung tidak boleh menggagalkan paket: pakai undefined.
+		let sidikData: string | undefined;
+		try {
+			sidikData = hitungSidik({ dirData: resolve(kerja, 'data') });
+		} catch {
+			sidikData = undefined;
+		}
+
 		if (mode === 'lengkap') {
 			for (const b of daftarBerkas(dirAuth, 'auth_state/')) {
 				entri.push({ nama: b.nama, data: readFileSync(b.sumber) });
@@ -247,6 +261,7 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 			skema: { agent: 0, pembukuan: VERSI_SKEMA_APLIKASI, flue: 0 },
 			berkas: entri.map((e) => ({ nama: e.nama, ukuran: e.data.length, sha256: sha256(e.data) })),
 			ringkas_db: ringkasDb,
+			...(sidikData ? { sidik_data: sidikData } : {}),
 			catatan: [
 				'tanpa .env',
 				...(media ? [] : ['tanpa data/masuk', 'tanpa data/ekspor']),
@@ -314,6 +329,20 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 // ---------------------------------------------------------------------------
 
 export type HasilVerifikasi = { ok: boolean; alasan?: string; manifest?: Manifest; entri?: EntriBaca };
+
+// Ambil manifest saja tanpa memeriksa sha256 seluruh isi (lebih murah dari
+// verifikasiPaket). Dipakai jalur kirim untuk membaca `sidik_data`. Gagal
+// membuka/dekripsi -> undefined; pemanggil tetap mengirim tanpa label.
+export function bacaManifest(jalur: string, frasa?: string): Manifest | undefined {
+	try {
+		const mentah = readFileSync(jalur);
+		const isi = apakahTerenkripsi(mentah) ? dekripsi(mentah, frasa) : mentah;
+		const m = bacaZip(isi).find((e) => e.nama === 'manifest.json');
+		return m ? (JSON.parse(m.data.toString('utf8')) as Manifest) : undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 export function verifikasiPaket(jalur: string, frasa?: string): HasilVerifikasi {
 	try {

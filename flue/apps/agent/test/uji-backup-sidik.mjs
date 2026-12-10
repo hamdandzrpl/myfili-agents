@@ -98,7 +98,7 @@ eksekusi(BUKU, 'INSERT INTO jurnal (id, x) VALUES (1, ?)', 'a');
 eksekusi(BUKU, 'INSERT INTO jurnal (id, x) VALUES (2, ?)', 'b');
 
 const { jalankanJobBackup } = await import('../src/backup/jadwal.ts');
-const { daftarPaket } = await import('../src/backup/paket.ts');
+const { daftarPaket, bacaManifest } = await import('../src/backup/paket.ts');
 const { hitungSidik, bacaSidik, jalurSidik, paksaJam, hanyaJikaBerubah } = await import(
 	'../src/backup/sidik.ts'
 );
@@ -142,6 +142,17 @@ bagian('putaran pertama membuat paket');
 	const sidik = bacaSidik(DIR_TUJUAN);
 	cek('sidik berisi hash', typeof sidik?.sidik === 'string' && sidik.sidik.length === 64, sidik?.sidik?.length);
 	cek('.sidik.json tidak muncul di daftarPaket()', daftarPaket(DIR_TUJUAN).every((p) => !p.nama.includes('sidik')));
+}
+
+// ---------------------------------------------------------------------------
+bagian('sidik_data di manifest = sidik live saat data tidak berubah');
+{
+	// Paket baru dibuat di bagian sebelumnya dengan data yang sama.
+	const terbaru = daftarPaket(DIR_TUJUAN).find((p) => p.mode === 'ringkas' && !p.rusak);
+	const { bacaManifest } = await import('../src/backup/paket.ts');
+	const m = bacaManifest(terbaru.jalur);
+	cek('manifest punya sidik_data', /^[0-9a-f]{64}$/.test(String(m?.sidik_data)), m?.sidik_data?.length);
+	cek('sidik_data == hitungSidik live', m?.sidik_data === hitungSidik({ dirData: DIR_DATA }));
 }
 
 // ---------------------------------------------------------------------------

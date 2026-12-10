@@ -34,6 +34,8 @@ call :jalankan uji-backup-sidik.mjs
 call :jalankan uji-backup-tool.mjs
 call :jalankan uji-backup-kirim-wa.mjs
 call :jalankan uji-backup-kirim-berkala.mjs
+call :jalankan uji-backup-saring-kirim.mjs
+call :jalankan uji-cocokkan-paket.mjs
 call :jalankan uji-impor-abk.mjs
 call :jalankan uji-impor-folder.mjs
 call :jalankan uji-reset.mjs

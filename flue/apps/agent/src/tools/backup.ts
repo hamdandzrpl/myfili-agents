@@ -6,6 +6,7 @@ import { buatPaket, daftarPaket, ukuranTeks, type ModePaket } from '../backup/pa
 import { PulihError, rencanaPulihkan, terapkanPulihkan } from '../backup/pulihkan.ts';
 import { jamPaketBackup, simpanRingkasBackup } from '../backup/jadwal.ts';
 import { bacaSidik, paksaJam } from '../backup/sidik.ts';
+import { cocokkanPaket } from '../backup/cocokkan.ts';
 import { backupAktif } from '../backup/tujuan.ts';
 import { antrePaketBackupWa } from '../backup/kirim-wa.ts';
 import { catatBackup, daftarBackupTercatat, daftarGagalPermanen } from '../memori.ts';
@@ -93,6 +94,22 @@ export function backupPaketTool(jid: string) {
 					},
 				};
 			}
+		},
+	});
+}
+
+export function cocokkanPaketTool(jid: string) {
+	return defineTool({
+		name: 'cocokkan_paket',
+		description:
+			'Bandingkan isi satu paket backup (nama berkas dari daftar_backup) dengan data usaha di server SEKARANG: jumlah baris per tabel dan selisihnya, plus apakah isi paket identik dengan data saat ini. Hanya membaca, tidak mengubah apa pun. Pakai kalau dev bertanya "paket ini masih sama dengan data sekarang atau sudah basi".',
+		input: v.object({
+			berkas: v.pipe(v.string(), v.minLength(1), v.maxLength(200)),
+		}),
+		async run({ data }) {
+			if (!devJid(jid)) return bukanDev(jid);
+			const hasil = cocokkanPaket(basename(data.berkas));
+			return { output: hasil };
 		},
 	});
 }

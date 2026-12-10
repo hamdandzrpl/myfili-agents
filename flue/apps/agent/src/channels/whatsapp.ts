@@ -7,13 +7,13 @@ import makeWASocket, {
 	type WASocket,
 } from 'baileys';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import qrcode from 'qrcode-terminal';
 import { laporGalat } from '../log.ts';
 import { simpanArsip, tandaiBackupTerkirim } from '../memori.ts';
 import { bacaBerkasKeluar } from '../buku/berkas.ts';
 import { periksaPaketBackup } from '../backup/kirim-wa.ts';
-import { namaPaketDariJalur } from '../backup/kirim-berkala.ts';
+import { catatKirimSukses, namaPaketDariJalur } from '../backup/kirim-berkala.ts';
 import { gajiAktif } from '../buku/db.ts';
 import { BATAS_BERKAS_MASUK, simpanBerkasMasuk } from '../buku/impor.ts';
 import { simpanPaketMasuk, keteranganPaketMasuk } from '../backup/impor-abk.ts';
@@ -138,6 +138,11 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 					// Catat di database, bukan memori: setelah restart job
 					// `backup-kirim` tidak boleh mengirim paket yang sama lagi.
 					tandaiBackupTerkirim(namaPaketDariJalur(item.berkas) ?? cek.nama);
+					// Catatan sidik terkirim: dasar "jangan kirim paket yang isinya
+					// identik dengan kiriman sukses terakhir". Hanya ditulis di sini,
+					// sesudah sendMessage benar-benar sukses.
+					const jalurAbs = resolve(process.cwd(), item.berkas);
+					catatKirimSukses(jalurAbs, dirname(jalurAbs));
 					return;
 				}
 				const { data, info } = bacaBerkasKeluar(

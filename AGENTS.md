@@ -85,6 +85,22 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Sidik di manifest + `cocokkan_paket` + kirim dijarangkan (2026-12-10 ketiga)**: `buatPaket`
+  menghitung `manifest.sidik_data` dari **folder salinan DB** (bukan dari DB live, bukan dari ZIP);
+  `verifikasiPaket` TIDAK menghitung ulang, paket lama tanpa field = sah ("tanpa sidik"). Fungsi
+  `bacaManifest()` (manifest saja, lebih murah) dipakai jalur kirim. Modul baru
+  `src/backup/cocokkan.ts` + tool admin **`cocokkan_paket`** (baca saja): ekstrak DB paket ke temp,
+  hitung COUNT + `max(id)`/`max(tanggal)` per `TABEL_SIDIK`, bandingkan dengan `jalurDb()` live,
+  hapus temp di `finally`. `kirimBerkala()` dapat gerbang **`BACKUP_KIRIM_JAM`** (default 24 = sekali
+  sehari; paket tetap dibuat tiap `BACKUP_JAM_PAKET`) dan melewati paket yang `sidik_data`-nya sama
+  dengan kiriman sukses terakhir (`data/backup/.terkirim-sidik.json`, ditulis atomik, HANYA setelah
+  `sendMessage` sukses). Satu baris label perbandingan di caption. Bukti: suite **2326 LULUS /
+  0 GAGAL / 7 DILEWATI** (cek baru +44: `uji-cocokkan-paket` 20, `uji-backup-saring-kirim` 22,
+  `uji-backup-sidik` +2; total turun dari 2330 karena `uji-backup-jadwal` versi lama 66 cek sudah
+  jadi 62), `npx vite build` sukses, boot nyata `/healthz` 200 + `[backup] ... kirim tiap 24 jam`
+  + `backup-kirim dilewati: bukan_jadwal_kirim`, zip `pterodactyl-upload-2026-12-10.zip`
+  (847 KB, 90 entry). Skema DB tidak berubah; `TABEL_SIDIK`/format `.abk` tidak berubah.
+  Laporan: `artifacts/2026-12-10-cocokkan-paket.md`. **Belum diuji di panel.**
 - **Nametag + paket hemat token (2026-12-09)**: (1) Nama panggilan bot disimpan di tabel
   `pengaturan` (`data/agent.db`), tool `beri_nama`, `bacaNamaAgent`/`simpanNamaAgent`/`blokNama`
   di `src/memori.ts`; `blokNama()` ditempel selalu (juga di percakapan internal), bawaan
@@ -321,6 +337,8 @@ sudah ada.
   (wajib untuk paket mode `lengkap` **dan** untuk mengirim paket ringkas ke WhatsApp),
   `BACKUP_TUJUAN` (default `lokal`; tujuan luar sudah dihapus),
   `BACKUP_JAM_PAKET` (default **1** = dicek tiap jam; 1..23 = diperiksa tiap N jam),
+  `BACKUP_KIRIM_JAM` (default **24** = kirim berkas sekali sehari; 1..24; nilai tidak sah -> 24 +
+  peringatan; paket tetap dibuat tiap `BACKUP_JAM_PAKET`, yang dijarangkan hanya pengiriman),
   `BACKUP_SIMPAN_RINGKAS` (default **24**, batas 3..72; retensi paket ringkas),
   `BACKUP_HANYA_JIKA_BERUBAH` (default true; paket ringkas harian hanya dibuat kalau data
   berubah), `BACKUP_PAKSA_JAM` (default 24, batas 1..168; paket tetap dibuat walau tidak ada
