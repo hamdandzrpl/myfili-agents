@@ -104,12 +104,13 @@ sudah ada.
   setelah `identitasPesan()` dan SEBELUM unduh media/arsip/model: nomor di luar daftar tidak
   memanggil model, tidak mengarsipkan, tidak `readMessages`, dan hanya dapat satu balasan
   penolakan per nomor per 24 jam lewat antrean kirim. Daftar kosong = perilaku lama (semua
-  boleh). Autobackup: `src/backup/sidik.ts` menghitung hash COUNT+MAX(id) tabel data usaha saja
+  boleh). Autobackup: `src/backup/sidik.ts` menghitung hash **isi baris** tabel data usaha saja
   (tanpa flue.db, arsip/outbox/job, kunci_job/nomor_urut/verifikasi_kode), disimpan di
-  `data/backup/.sidik.json` (tulis atomik). Job `backup-harian` ringkas melewati pembuatan paket
+  `data/backup/.sidik.json` (tulis atomik, format `v: 2`). Dulu hanya `COUNT(*)`+`MAX(id)`, jadi
+  UPDATE tidak terdeteksi; diganti 2026-12-10. Job `backup-harian` ringkas melewati pembuatan paket
   kalau sidik sama dan umur < `BACKUP_PAKSA_JAM`; sidik baru ditulis hanya setelah paket
-  terverifikasi. Bukti: `test/uji-izin-chat.mjs` (39 cek) + `test/uji-backup-sidik.mjs` (40 cek),
-  suite penuh **2151 cek / 0 gagal / 7 dilewati**. Belum diuji di panel.
+  terverifikasi. Bukti: `test/uji-izin-chat.mjs` (39 cek) + `test/uji-backup-sidik.mjs` (60 cek),
+  suite penuh **2261 cek / 0 gagal / 7 dilewati**. Belum diuji di panel.
 - **Saldo minus + gaya bicara (Tahap 1 & 2 `pembahasan1.md` 17.1, 2026-12-08)**: `catatanSaldoMinus()`
   di `src/buku/format.ts` dipasang ke `saldoKas`/`rekapHarian`/`rekapPeriode` + label pendek di
   dashboard; field `saran` sekali di `catat_transaksi`/`catat_penjualan` selama belum ada
