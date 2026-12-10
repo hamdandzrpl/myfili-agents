@@ -153,14 +153,15 @@ PAKET UPLOAD PTERODACTYL
      WA_DEV_NUMBER=628xxxxxxxxxx      (nomor ANDA, bukan nomor bot)
      BACKUP_PASSPHRASE=...            (ganti "ubah-passphrase-ini")
 
-   OPSIONAL tapi penting untuk backup (dua baris masih dikomentari #):
-     # BACKUP_JAM_PAKET=24       24/kosong = paket sekali sehari 02:00.
-     #                            1..23 = paket ringkas tiap N jam.
-     # BACKUP_SIMPAN_RINGKAS=7   berapa paket ringkas disimpan (3..72).
-     #                            Kalau paket tiap jam, naikkan mis. 24.
-   Hapus tanda # di depan barisnya kalau ingin mengubah.
-   Ini hanya mengatur seberapa sering PAKET DIBUAT. Pengiriman ke WhatsApp
-   tetap memeriksa tiap 2 jam dan hanya mengirim paket yang belum terkirim.
+   OPSIONAL tapi penting untuk backup (baris sudah terisi di contoh):
+     BACKUP_JAM_PAKET=1        1..23 = paket ringkas dibuat tiap N jam.
+                               Kosong/tidak sah = 1.
+     BACKUP_KIRIM_JAM=24       berapa jam sekali berkas DIKIRIM ke WhatsApp.
+                               1..24, default 24 = sekali sehari. Isi 1 untuk uji.
+     BACKUP_SIMPAN_RINGKAS=24  berapa paket ringkas disimpan (3..72).
+     BACKUP_PAKSA_JAM=24       walau data tidak berubah, paket tetap dibuat tiap N jam.
+   Ini hanya mengatur seberapa sering PAKET DIBUAT dan DIKIRIM. Paket yang isinya
+   sama dengan kiriman sukses terakhir dilewati otomatis (tidak dikirim dua kali).
 
    Yang sudah benar dan biasanya tidak perlu diubah:
      CUSTOM_BASE_URL=https://api.vikey.ai/v1
@@ -251,19 +252,24 @@ PAKET UPLOAD PTERODACTYL
    SUHU JAWABAN MODEL: CUSTOM_TEMPERATURE=0.9 (0 = kaku, 1 = lebih bebas).
    Kosongkan = 0.9. Turunkan kalau jawaban terlalu melebar.
 
-   JADWAL PAKET BACKUP (opsional, dua baris komentar di .env):
-     BACKUP_JAM_PAKET      kosong/24 = diperiksa sekali sehari 02:00 (perilaku lama).
-                           Isi 1..23 = diperiksa tiap N jam.
-     BACKUP_SIMPAN_RINGKAS berapa paket ringkas disimpan (default 7, batas 3..72).
-                           Kalau paket dibuat tiap jam, naikkan mis. jadi 24.
-     BACKUP_HANYA_JIKA_BERUBAH  true (default) = paket ringkas harian hanya dibuat
+   JADWAL PAKET BACKUP DAN PENGIRIMAN (baris di .env):
+     BACKUP_JAM_PAKET      berapa jam sekali paket ringkas dibuat (1..23, default 1).
+     BACKUP_KIRIM_JAM      berapa jam sekali berkas dikirim ke WhatsApp (1..24,
+                           default 24 = sekali sehari, hanya di jam kelipatan N).
+     BACKUP_SIMPAN_RINGKAS berapa paket ringkas disimpan (default 24, batas 3..72).
+                           Paket yang belum terkirim tidak dihapus retensi.
+     BACKUP_HANYA_JIKA_BERUBAH  true (default) = paket ringkas hanya dibuat
                            kalau ada data berubah; false = selalu membuat paket.
      BACKUP_PAKSA_JAM      walau tidak ada perubahan, paket tetap dibuat tiap N jam
                            (1..168, default 24).
-   Sejak BACKUP_HANYA_JIKA_BERUBAH=true, pemeriksaan yang tidak menemukan
+   Karena BACKUP_HANYA_JIKA_BERUBAH=true, pemeriksaan yang tidak menemukan
    perubahan tidak membuat paket, tidak menghapus paket lama, dan tidak mengirim
-   kabar. Pengiriman ke WhatsApp tetap diperiksa tiap 2 jam dan hanya mengirim
-   paket yang belum terkirim.
+   kabar. Paket yang isinya identik dengan kiriman SUKSES terakhir juga dilewati,
+   jadi kotak masuk Anda tidak penuh salinan yang sama.
+   PERINGATAN jujur: dengan default ini, kiriman otomatis hanya lolos sekali
+   sehari (jam 00:00 WIB). Untuk menguji hari ini juga, set BACKUP_KIRIM_JAM=1
+   sementara, lalu kembalikan ke 24. Uji manual (`backup paket ringkas` di chat)
+   tidak terpengaruh jadwal ini.
 
    NOMOR YANG BOLEH CHAT (opsional, dua baris di .env):
      WA_IZIN_1=628xxx
