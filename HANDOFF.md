@@ -7,6 +7,17 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **Pembaruan terakhir: 2026-12-10 (kedua).** Sesi ini: **backup dua jalur — otomatis tiap jam
+> + manual**. `konfigurasiJobBackup()` sekarang 3 job berurutan (`backup-harian` tiap jam →
+> `rawat-backup` 04:00 → `backup-kirim` tiap 1 jam **paling akhir**), `backup-mingguan`/
+> `backup-bulanan` keluar dari jadwal tapi masih bisa `jalan_job`. Default `BACKUP_JAM_PAKET`
+> jadi **1** dan `BACKUP_SIMPAN_RINGKAS` jadi **24**; `rawatPaket({ janganHapus })` melindungi
+> paket `antre`/`gagal` dari retensi; `daftar_backup` dapat blok `ringkas`. Uji baru
+> `test/uji-backup-alur-jam.mjs`. Bukti: suite **2330 LULUS / 0 GAGAL / 7 DILEWATI**, build
+> sukses, boot nyata mencetak `[backup] paket tiap 1 jam (01:00), simpan 24, kirim tiap 1 jam`,
+> zip upload 89 entry bersih. Laporan: `artifacts/2026-12-10-backup-dua-jalur.md`.
+> **Belum diuji di panel.** `git push` masih gagal **403** (kredensial beda akun).
+>
 > **Pembaruan terakhir: 2026-12-10.** Sesi ini: **perbaikan sidik backup yang buta terhadap
 > UPDATE**.
 >

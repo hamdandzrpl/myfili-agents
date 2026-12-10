@@ -110,7 +110,25 @@ sudah ada.
   UPDATE tidak terdeteksi; diganti 2026-12-10. Job `backup-harian` ringkas melewati pembuatan paket
   kalau sidik sama dan umur < `BACKUP_PAKSA_JAM`; sidik baru ditulis hanya setelah paket
   terverifikasi. Bukti: `test/uji-izin-chat.mjs` (39 cek) + `test/uji-backup-sidik.mjs` (60 cek),
-  suite penuh **2261 cek / 0 gagal / 7 dilewati**. Belum diuji di panel.
+  suite penuh **2330 cek / 0 gagal / 7 dilewati**. Belum diuji di panel.
+- **Backup dua jalur: otomatis tiap jam + manual (2026-12-10)**: `konfigurasiJobBackup()` di
+  `src/backup/jadwal.ts` sekarang **3 job** — `backup-harian` (setiap jam, `setiapJam = jamPaketBackup()`),
+  `rawat-backup` (04:00), `backup-kirim` (setiap jam, **paling akhir** supaya paket yang baru dibuat
+  tick itu langsung terpilih). `backup-mingguan`/`backup-bulanan` tidak lagi dijadwalkan (mode
+  `lengkap` tidak pernah dikirim, hanya menumpuk disk); keduanya masih bisa dipanggil lewat
+  `jalan_job` karena `cariJob()` menyediakan versi manualnya. Default baru: `jamPaketBackup()` **1**
+  (bukan 24; nilai 24 tidak lagi sah dan jatuh ke 1), `simpanRingkasBackup()` **24** (bukan 7),
+  `rawatPaket()` ikut default 24. `rawatPaket({ janganHapus })` + `paketBelumTerkirim()` di
+  jadwal.ts: paket berstatus `antre`/`gagal` tidak dihapus retensi; kalau tabel `backup_terkirim`
+  tidak terbaca, job tetap jalan dengan daftar kosong + satu `console.warn`. `daftar_backup` dapat
+  field baru `ringkas` (`terakhir_dibuat`, `umur_jam`, `jumlah_ringkas`, `belum_terkirim`, `jadwal`,
+  `retensi_ringkas`) — bentuk `paket`/`gagal_kirim` tidak berubah. `src/devtools/status.ts`
+  memantau 4 env backup (`BACKUP_JAM_PAKET`, `BACKUP_SIMPAN_RINGKAS`, `BACKUP_PAKSA_JAM`,
+  `BACKUP_HANYA_JIKA_BERUBAH`) hanya sebagai nama. Uji baru `test/uji-backup-alur-jam.mjs`
+  (3 jam berurutan + kirim di tick yang sama + retensi + ringkas `daftar_backup`). Bukti: suite
+  **2330 cek / 0 gagal / 7 dilewati** (baseline 2261), `npx vite build` sukses, boot nyata mencetak
+  `[backup] paket tiap 1 jam (01:00), simpan 24, kirim tiap 1 jam`. Skema DB tidak berubah.
+  Laporan: `artifacts/2026-12-10-backup-dua-jalur.md`. Belum diuji di panel.
 - **Saldo minus + gaya bicara (Tahap 1 & 2 `pembahasan1.md` 17.1, 2026-12-08)**: `catatanSaldoMinus()`
   di `src/buku/format.ts` dipasang ke `saldoKas`/`rekapHarian`/`rekapPeriode` + label pendek di
   dashboard; field `saran` sekali di `catat_transaksi`/`catat_penjualan` selama belum ada
@@ -302,8 +320,8 @@ sudah ada.
   `BACKUP_ENABLED` (default false; menyalakan autobackup + tool backup dev), `BACKUP_PASSPHRASE`
   (wajib untuk paket mode `lengkap` **dan** untuk mengirim paket ringkas ke WhatsApp),
   `BACKUP_TUJUAN` (default `lokal`; tujuan luar sudah dihapus),
-  `BACKUP_JAM_PAKET` (default 24 = seberapa sering DIPERIKSA; 1..23 = diperiksa tiap N jam),
-  `BACKUP_SIMPAN_RINGKAS` (default 7, batas 3..72; retensi paket ringkas),
+  `BACKUP_JAM_PAKET` (default **1** = dicek tiap jam; 1..23 = diperiksa tiap N jam),
+  `BACKUP_SIMPAN_RINGKAS` (default **24**, batas 3..72; retensi paket ringkas),
   `BACKUP_HANYA_JIKA_BERUBAH` (default true; paket ringkas harian hanya dibuat kalau data
   berubah), `BACKUP_PAKSA_JAM` (default 24, batas 1..168; paket tetap dibuat walau tidak ada
   perubahan), `WA_IZIN_1` + `WA_IZIN_2` (opsional; nomor yang boleh chat; ketiganya kosong

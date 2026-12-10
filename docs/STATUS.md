@@ -11,6 +11,21 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Backup dua jalur: otomatis tiap jam + manual (2026-12-10):** `konfigurasiJobBackup()` kini
+  **3 job** berurutan — `backup-harian` (`setiapJam = jamPaketBackup()`, cek tiap jam),
+  `rawat-backup` (04:00), `backup-kirim` (tiap 1 jam, **paling akhir** supaya paket yang lahir
+  tick itu langsung terpilih). `backup-mingguan`/`backup-bulanan` tidak lagi dijadwalkan (mode
+  `lengkap` tak pernah dikirim, hanya menumpuk disk) tapi masih bisa lewat `jalan_job` karena
+  `JOB_MANUAL` + `cariJob()`. Default baru `jamPaketBackup()` **1** (24 tidak lagi sah, jatuh ke
+  1), `simpanRingkasBackup()` **24**, `rawatPaket()` ikut 24. `rawatPaket({ janganHapus })` +
+  `paketBelumTerkirim()`: paket `antre`/`gagal` tidak dihapus retensi; kalau tabel tak terbaca,
+  job tetap jalan + satu `console.warn`. `daftar_backup` dapat `ringkas`
+  (`terakhir_dibuat`, `umur_jam`, `jumlah_ringkas`, `belum_terkirim`, `jadwal`,
+  `retensi_ringkas`); bentuk lama tidak berubah. Uji baru `test/uji-backup-alur-jam.mjs`
+  (3 jam berurutan + kirim di tick yang sama + retensi + `ringkas`). Bukti: suite
+  **2330 LULUS / 0 GAGAL / 7 DILEWATI** (baseline 2261), `npx vite build` sukses, boot nyata
+  mencetak `[backup] paket tiap 1 jam (01:00), simpan 24, kirim tiap 1 jam`. Skema DB tidak
+  berubah. Laporan: `artifacts/2026-12-10-backup-dua-jalur.md`. **Belum diuji di panel.**
 - **Sidik backup buta terhadap UPDATE — diperbaiki (2026-12-09/10):** `src/backup/sidik.ts` dulu
   menghitung sidik sebagai `COUNT(*)` + `MAX(id)` per tabel, jadi `UPDATE` (absensi ulang, faktur
   lunas, `ubah_karyawan`, tutup periode, `ingat`, ubah setelan) **tidak pernah mengubah sidik** dan
