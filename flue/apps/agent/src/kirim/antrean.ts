@@ -15,14 +15,17 @@ import { pengirimBerkas, pengirimTeks, polaTujuanSiap } from './transport.ts';
 // rekap, dan berkas ekspor semuanya lewat sini, supaya tidak ada dua jalur
 // yang saling bertabrakan.
 //
-// Aturan (lihat artifacts/2026-12-05-rencana-backup-devtools.md §9):
-//   - jeda minimum antar pesan ke tujuan yang sama (KIRIM_JEDA_MS, default 5 dtk);
+// Aturan (lihat artifacts/2026-12-05-rencana-backup-devtools.md bagian 9):
+//   - TIDAK ada jeda tambahan per tujuan (KIRIM_JEDA_MS bawaan 0). Baileys
+//     sudah punya jeda alaminya sendiri saat mengirim; menambah jeda di sini
+//     hanya membuat balasan kedua terasa lambat tanpa manfaat anti-ban;
 //   - teks yang menunggu untuk tujuan yang sama digabung "\n\n" (maks 4000 char);
-//   - berkas tidak digabung: dikirim sendiri, tetap kena jeda;
+//   - berkas tidak digabung: dikirim sendiri, urutan tetap dijaga;
 //   - batas 20 item per putaran, batas tunggu 5 menit lalu kirim apa adanya;
-//   - batas global 1 pesan/dtk dan 30 pesan/menit;
+//   - batas global 1 pesan/dtk dan 30 pesan/menit (pagar anti-burst yang
+//     sebenarnya; ini yang menahan kiriman menumpuk, bukan jeda per nomor);
 //   - waktu kirim terakhir disimpan di memori + tabel `kirim`, jadi restart
-//     tidak memicu burst.
+//     tidak memicu burst kalau KIRIM_JEDA_MS diisi.
 //
 // Modul ini transport saja: tidak menyusun kalimat, tidak membaca isi berkas.
 
@@ -39,20 +42,15 @@ const GLOBAL_MAKS_MENIT = 30;
 const ULANG_MIN_MS = 15_000;
 const ULANG_MAKS_MS = 5 * 60 * 1000;
 
-// Jeda per tujuan dibuat ADAPTIF, bukan 5 detik tetap.
+// Jeda per tujuan DIHAPUS dari bawaan.
 //
-// Dulu 5 detik tetap untuk semua pesan, sehingga balasan kedua ke orang yang
-// sama terasa lambat walau obrolannya wajar. Sekarang:
-//   - dasar singkat (1,2 dtk) supaya balasan terasa langsung;
-//   - kalau dalam 1 menit sudah ada >3 kiriman ke nomor yang SAMA, jeda
-//     berlipat otomatis (1,2 -> 2,4 -> 4,8 -> 5 dtk) lalu berhenti di 5 dtk.
-// Jadi percakapan normal cepat, sementara nomor yang dibanjiri tetap dijaga
-// seperti dulu. Batas global 1 pesan/detik dan 30/menit tetap berlaku dan itu
-// pagar anti-ban yang sebenarnya.
-const JEDA_BAWAAN_MS = 1200;
-const JEDA_MAKS_MS = 5000;
-const CEPAT_AMBANG = 3;
-const CEPAT_JENDELA_MS = 60_000;
+// Dulu 5 detik tetap untuk semua pesan, lalu 1,2 detik yang berlipat adaptif.
+// Dua-duanya menambah lambat pada percakapan normal, sementara pagar anti-ban
+// yang sebenarnya adalah batas global di bawah (1 pesan/detik, 30/menit) plus
+// jeda alami Baileys sendiri. Bawaan sekarang 0: kirim secepat antrean
+// mengizinkan. `KIRIM_JEDA_MS` tetap dibaca sebagai jalan darurat kalau suatu
+// saat perlu jarak buatan lagi, tetapi TIDAK perlu diisi.
+const JEDA_BAWAAN_MS = 0;
 
 function envMs(nama: string, bawaan: number): number {
 	const n = Number(process.env[nama]?.trim());
@@ -64,25 +62,10 @@ function jedaKirimMs(): number {
 	return envMs('KIRIM_JEDA_MS', JEDA_BAWAAN_MS);
 }
 
-// Jeda berlaku untuk tujuan ini, memperhitungkan berapa kali kita sudah
-// mengirim ke nomor yang sama dalam 1 menit terakhir.
-// `KIRIM_JEDA_ADAPTIF=0` mematikan pelipatan ini (dipakai uji yang ingin
-// mengukur jeda dasar apa adanya).
-function jedaAdaptifAktif(): boolean {
-	return process.env.KIRIM_JEDA_ADAPTIF?.trim() !== '0';
-}
-
-function jedaUntuk(tujuan: string, sekarang: number): number {
-	const dasar = jedaKirimMs();
-	if (!jedaAdaptifAktif()) return dasar;
-	const riwayat = riwayatPerTujuan.get(tujuan);
-	if (!riwayat) return dasar;
-	const batas = sekarang - CEPAT_JENDELA_MS;
-	const baru = riwayat.filter((w) => w > batas);
-	riwayatPerTujuan.set(tujuan, baru);
-	if (baru.length < CEPAT_AMBANG) return dasar;
-	const lipat = Math.min(3, baru.length - CEPAT_AMBANG + 1);
-	return Math.min(JEDA_MAKS_MS, dasar * 2 ** lipat);
+// Jeda berlaku untuk tujuan ini. Bawaannya 0 (tanpa jeda tambahan); env hanya
+// dipakai kalau pemilik memang mengisi KIRIM_JEDA_MS dengan angka > 0.
+function jedaUntuk(_tujuan: string, _sekarang: number): number {
+	return jedaKirimMs();
 }
 
 // Jeda antar percobaan ulang, tumbuh dua kali lipat: 15s, 30s, 60s, ... 5m.
@@ -95,8 +78,6 @@ function jedaUlangMs(percobaan: number): number {
 }
 
 const terakhirPerTujuan = new Map<string, number>();
-// Waktu kiriman sukses terakhir per tujuan, untuk menghitung jeda adaptif.
-const riwayatPerTujuan = new Map<string, number[]>();
 // Kapan sebuah baris (id) boleh dicoba lagi setelah gagal. Disimpan di memori:
 // batas percobaan memang sudah tercatat di DB, jadi restart tidak menghapusnya.
 const tungguUlang = new Map<number, number>();
@@ -116,11 +97,6 @@ function terakhirKirim(tujuan: string): number {
 
 function catatKirim(tujuan: string, waktu: number): void {
 	terakhirPerTujuan.set(tujuan, waktu);
-	const riwayat = riwayatPerTujuan.get(tujuan) ?? [];
-	riwayat.push(waktu);
-	const batas = waktu - CEPAT_JENDELA_MS;
-	while (riwayat.length > 0 && riwayat[0] <= batas) riwayat.shift();
-	riwayatPerTujuan.set(tujuan, riwayat);
 	tulisTerakhirKirim(tujuan, waktu);
 	globalTerakhir = waktu;
 	kirimTerakhirGlobal.push(waktu);
@@ -225,6 +201,10 @@ async function prosesSatu(kelompok: Kelompok, sekarang: number): Promise<boolean
 			tandaiTerkirim(item.id);
 			tungguUlang.delete(item.id);
 			catatKirim(item.tujuan, Date.now());
+			// Jejak keberhasilan. Tanpa ini, "berkas tidak masuk chat" tidak bisa
+			// dibedakan antara "tidak pernah dikirim" dan "terkirim tapi tidak
+			// terlihat"; log hanya ada saat gagal.
+			console.log(`[kirim] berkas terkirim: ${item.nama ?? item.berkas ?? `baris ${item.id}`}`);
 			return true;
 		} catch (error) {
 			gagalKirim(item.id, pesan(error));
@@ -342,7 +322,8 @@ function laporKeDev(isi: string): void {
 // Berkas yang berhenti dicoba setelah BATAS_PERCOBAAN. Sebelumnya barisnya
 // hanya ditandai terkirim dan dilewati: user sudah diberi tahu "sedang
 // dikirim", lalu berkasnya hilang tanpa kabar. Sekarang kegagalannya dicatat
-// ke tabel `galat` (terlihat di status_sistem) DAN dicoba dikabarkan ke dev.
+// ke tabel `galat` (terlihat di status_sistem), user diberi satu kalimat
+// jujur bahwa berkasnya batal, DAN dev tetap dapat rinciannya.
 // Kabar lewat WhatsApp bisa ikut macet kalau penyebabnya sesi WhatsApp; karena
 // itu catatan lokal adalah jalur utama, bukan pesan WhatsApp.
 function laporGagalPermanen(item: ItemOutbox, percobaan: number): void {
@@ -355,6 +336,17 @@ function laporGagalPermanen(item: ItemOutbox, percobaan: number): void {
 		pesan: `${nama} gagal terkirim ${percobaan}x: ${alasan}`,
 		jid: item.tujuan,
 	});
+
+	// User tidak boleh menunggu berkas yang sudah pasti tidak datang. Satu
+	// kalimat, tanpa istilah teknis; kalau pesan ini pun gagal, jejaknya tetap
+	// ada di tabel `galat` di atas. Paket backup tujuan dev dilewati: pemilik
+	// bukan penerima paket itu, dan dev sudah dapat rincian di bawah.
+	if (item.jenis !== 'backup') {
+		masukkanOutbox(
+			item.tujuan,
+			`Maaf, berkas ${nama} gagal terkirim. Silakan minta ulang berkasnya sebentar lagi.`,
+		);
+	}
 
 	laporKeDev(
 		`${PENANDA_LAPOR}Berkas gagal terkirim dan dihentikan.\n` +
@@ -415,7 +407,6 @@ export function hentikanAntrean(): void {
 // Dipakai uji: lupakan waktu kirim di memori (bukan di DB).
 export function resetJedaMemori(): void {
 	terakhirPerTujuan.clear();
-	riwayatPerTujuan.clear();
 	kirimTerakhirGlobal.length = 0;
 	globalTerakhir = 0;
 	tungguUlang.clear();

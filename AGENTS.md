@@ -124,20 +124,23 @@ sudah ada.
   dengan Google sungguhan**.
   Panduan pemilik: `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
   **Belum diuji dengan Google sungguhan; belum diuji di panel.**
-- **Kirim berkas & backup diperbaiki + jeda adaptif (2026-12-12)**: `src/kirim/antrean.ts` kini
+- **Kirim berkas & backup diperbaiki + jeda kirim dihapus (2026-12-12)**: `src/kirim/antrean.ts` kini
   menahan baris yang gagal (`tungguUlang` + `jedaUlangMs` tumbuh 15s→5m; batas percobaan tetap 5),
   mencatat kegagalan permanen ke tabel `galat` untuk teks **dan** berkas, dan tidak membuat
   pemberitahuan baru kalau pemberitahuan itu sendiri gagal (dulu berputar tanpa henti).
   `pesan(error)` ikut mencatat `data`/`kode`/`status` dari Boom. `src/backup/kirim-berkala.ts`:
   `jatuhTempoKirim()` = "sudah lewat N jam sejak kiriman sukses terakhir" (bukan `jam % 24 === 0`
-  yang hanya jalan pukul 00:00). Log boot jadi `paket dicek tiap jam`. **Jeda per tujuan adaptif**:
-  dasar `KIRIM_JEDA_MS` 1200 ms, berlipat sampai 5 dtk hanya kalau >3 kiriman/menit ke nomor yang
-  sama; `KIRIM_JEDA_ADAPTIF=0` mematikan pelipatan. Pagar global 1/dt & 30/menit tidak berubah.
-  Uji baru `test/uji-antrean-ulang.mjs` (11) + `test/uji-antrean-adaptif.mjs` (11);
-  `test/uji-memori.mjs` diperbaiki (sudah gagal pada kode lama) dan didaftarkan. Suite
-  **2442 LULUS / 0 GAGAL / 7 DILEWATI**. Laporan: `artifacts/2026-12-12-perbaikan-kirim-backup.md`.
-  **Belum diuji di panel.** Catatan: `bad-request` di panel adalah galat server WhatsApp (sesi
-  `auth_state/` tidak sehat), bukan kode kita — perlu pairing ulang, jangan zip/pulihkan `auth_state/`.
+  yang hanya jalan pukul 00:00). Log boot jadi `paket dicek tiap jam`. **Jeda per tujuan dihapus
+  (2026-12-12 lanjutan)**: `KIRIM_JEDA_MS` bawaan 0 (tanpa jeda tambahan; Baileys sudah punya jeda
+  alaminya, dan pagar global 1/dt & 30/menit tetap berlaku). Env itu masih dibaca sebagai jalan
+  darurat. Berkas gagal permanen kini memberi tahu **user** juga (satu kalimat "silakan minta ulang"),
+  bukan hanya dev; kiriman berkas sukses menulis satu baris `[kirim] berkas terkirim: <nama>`.
+  Uji baru `test/uji-antrean-ulang.mjs` (11) + `test/uji-antrean-jeda.mjs` (11, menggantikan
+  `uji-antrean-adaptif.mjs`); `test/uji-memori.mjs` diperbaiki (sudah gagal pada kode lama) dan
+  didaftarkan. Suite **2561 LULUS / 0 GAGAL / 7 DILEWATI**. Laporan:
+  `artifacts/2026-12-12-hapus-jeda-kirim.md`. **Belum diuji di panel.** Catatan: `bad-request` di
+  panel adalah galat server WhatsApp (sesi `auth_state/` tidak sehat), bukan kode kita — perlu
+  pairing ulang, jangan zip/pulihkan `auth_state/`.
 - **Kategori usaha fleksibel (2026-12-11)**: `src/buku/akun.ts` mendapat alias pertanian/peternakan
   pada kategori **bawaan** (Penjualan: `panen`/`gabah`/`hasil kebun`; Pembelian: `pupuk`/`bibit`/
   `benih`/`pakan`/`pestisida`/`obat hama`/`saprodi`/`ayam`/`sapi`/`kambing`/`ikan`/`lele` dll),
@@ -361,8 +364,8 @@ sudah ada.
   `jalankan-semua-uji.cmd` **1239 cek lolos / 0 gagal / 6 dilewati**, migrasi diuji pada salinan
   database v3 asli tanpa kehilangan baris: `artifacts/2026-12-05-sesi-e-multibuku.md`.
 - Antrean kirim + gabung pesan masuk (Sesi 3 devtools, 2026-12-05): satu jalur kirim keluar di
-  `src/kirim/` (`antrean.ts` jeda adaptif per tujuan `KIRIM_JEDA_MS` dasar 1,2 dtk yang berlipat
-  sampai 5 dtk bila nomor dibanjiri + gabung teks `\n\n`
+  `src/kirim/` (`antrean.ts` **tanpa** jeda tambahan per tujuan — `KIRIM_JEDA_MS` bawaan 0, hanya
+  jalan darurat; Baileys punya jeda alaminya sendiri + gabung teks `\n\n`
   maks 4000 char + berkas tidak digabung + batas global 1/dt & 30/menit + tabel `kirim` di
   `agent.db` supaya restart tidak burst; `transport.ts` registry per awalan JID). `notifikasi.ts`
   jadi pembungkus tipis dengan API sama + `devJid()`. `whatsapp.ts` menggabung
@@ -423,8 +426,9 @@ sudah ada.
   perubahan), `WA_IZIN_1` + `WA_IZIN_2` (opsional; nomor yang boleh chat; ketiganya kosong
   bersama `WA_DEV_NUMBER` = bot melayani semua),
   `DEVTOOLS_ENABLED` (default false; menyalakan 9 tool devtools untuk nomor dev), `KIRIM_JEDA_MS`
-  (default **1200**; jeda dasar per tujuan — berlipat otomatis sampai 5 dtk kalau satu nomor
-  dibanjiri), `KIRIM_JEDA_ADAPTIF` (`0` mematikan pelipatan; kosong = aktif), `KIRIM_ULANG_JEDA_MS`
+  (default **0** = tanpa jeda tambahan per tujuan; Baileys sudah punya jeda alaminya dan pagar
+  global 1/dt & 30/menit tetap berlaku; isi angka >0 hanya sebagai jalan darurat),
+  `KIRIM_ULANG_JEDA_MS`
   (khusus uji; jeda dasar percobaan ulang setelah gagal), `KIRIM_GABUNG_MS` (default 4000; jendela
   gabung pesan masuk WhatsApp), `CUSTOM_KOMPAKSI_RESERVE` + `CUSTOM_KOMPAKSI_SIMPAN` (opsional; token
   sisa sebelum meringkas / token riwayat terbaru yang utuh; kosong = perilaku lama persis),

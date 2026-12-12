@@ -51,7 +51,7 @@ call :jalankan uji-batch-karyawan.mjs
 call :jalankan uji-multibuku.mjs
 call :jalankan uji-antrean-kirim.mjs
 call :jalankan uji-antrean-ulang.mjs
-call :jalankan uji-antrean-adaptif.mjs
+call :jalankan uji-antrean-jeda.mjs
 call :jalankan uji-antrean-blokir.mjs
 call :jalankan uji-memori.mjs
 call :jalankan uji-gabung-masuk.mjs

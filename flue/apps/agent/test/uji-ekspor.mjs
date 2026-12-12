@@ -820,17 +820,43 @@ bagian('berkas gagal 5x: satu kabar ke dev, tidak dikirim ulang');
 	const gagal = daftarGagalPermanen(20).filter((g) => g.nama === 'Selalu-Gagal.csv');
 	cek('tercatat gagal_permanen', gagal.length === 1, gagal);
 
-	// Tepat satu pesan ke dev untuk berkas ini.
-	const kabar = teksDev.filter((t) => t.teks.includes('Selalu-Gagal.csv') && t.teks.includes('gagal terkirim'));
-	cek('tepat satu kabar ke dev', kabar.length === 1, kabar.map((k) => k.teks.slice(0, 60)));
-	cek('kabar ke nomor dev', kabar[0]?.tujuan === '628000111222@s.whatsapp.net', kabar[0]?.tujuan);
-	cek('kabar menyebut jumlah percobaan', /5x/.test(kabar[0]?.teks ?? ''), kabar[0]?.teks);
-	cek('kabar menyebut alasan terakhir', (kabar[0]?.teks ?? '').includes('paket selalu ditolak'), kabar[0]?.teks);
+	// Kabar ke dev masuk antrean yang sama dengan kabar ke user, dan antrean
+	// tetap kena batas global 1 pesan/detik: pompa sampai keduanya terkirim.
+	const pompaKabar = async (syarat, batasMs = 20_000) => {
+		const akhir = Date.now() + batasMs;
+		while (Date.now() < akhir) {
+			await prosesAntrean();
+			if (syarat()) return true;
+			await new Promise((lanjut) => setTimeout(lanjut, 120));
+		}
+		return syarat();
+	};
+	const kabarDev = () =>
+		teksDev.filter((t) => t.teks.startsWith('[KIRIM]') && t.teks.includes('Selalu-Gagal.csv'));
+	const kabarUser = () =>
+		teksDev.filter((t) => !t.teks.startsWith('[KIRIM]') && t.teks.includes('Selalu-Gagal.csv'));
+
+	await pompaKabar(() => kabarDev().length > 0, 30_000);
+
+	cek('tepat satu kabar ke dev', kabarDev().length === 1, kabarDev().map((k) => k.teks.slice(0, 60)));
+	cek('kabar ke nomor dev', kabarDev()[0]?.tujuan === '628000111222@s.whatsapp.net', kabarDev()[0]?.tujuan);
+	cek('kabar menyebut jumlah percobaan', /5x/.test(kabarDev()[0]?.teks ?? ''), kabarDev()[0]?.teks);
+	cek('kabar menyebut alasan terakhir', (kabarDev()[0]?.teks ?? '').includes('paket selalu ditolak'), kabarDev()[0]?.teks);
+
+	// User (pemilik berkas) juga diberi tahu, supaya tidak menunggu selamanya.
+	await pompaKabar(() => kabarUser().length > 0, 20_000);
+	cek('user diberi tahu berkasnya batal', kabarUser().length === 1, kabarUser().map((k) => k.teks.slice(0, 60)));
+	cek('kabar user ke nomor pemilik', kabarUser()[0]?.tujuan === OWNER, kabarUser()[0]?.tujuan);
+	cek(
+		'kabar user tanpa istilah teknis',
+		!/gagal_permanen|outbox|percobaan/i.test(kabarUser()[0]?.teks ?? ''),
+		kabarUser()[0]?.teks,
+	);
+	cek('kabar user menyuruh minta ulang', /minta ulang/i.test(kabarUser()[0]?.teks ?? ''), kabarUser()[0]?.teks);
 
 	// Putaran berikutnya tidak menambah kabar kedua.
 	await prosesAntrean();
-	const kabarLagi = teksDev.filter((t) => t.teks.includes('Selalu-Gagal.csv') && t.teks.includes('gagal terkirim'));
-	cek('tidak ada kabar kedua', kabarLagi.length === 1, kabarLagi.length);
+	cek('tidak ada kabar kedua', kabarDev().length === 1, kabarDev().length);
 
 	pasangPengirimBerkas(undefined);
 	if (simpanDev === undefined) delete process.env.WA_DEV_NUMBER;

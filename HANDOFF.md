@@ -7,6 +7,30 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **Pembaruan terakhir: 2026-12-12 (keempat).** **Jeda kirim dihapus + kabar gagal ke user.**
+> Keluhan panel: "file ekspor tidak masuk chat" dan "respons terasa lambat karena jeda 5 detik".
+> Yang dikerjakan sesi ini:
+> - `src/kirim/antrean.ts`: **jeda per tujuan dihapus** — `KIRIM_JEDA_MS` bawaan **0**. Pelipatan
+>   adaptif (`JEDA_MAKS_MS`, `CEPAT_AMBANG`, `riwayatPerTujuan`, `KIRIM_JEDA_ADAPTIF`) dibuang
+>   seluruhnya. Pagar yang tetap: batas global **1 pesan/detik & 30/menit**, jeda tumbuh untuk
+>   percobaan ulang setelah gagal (15s→5m, batas 5 percobaan), dan jeda alami Baileys. `KIRIM_JEDA_MS`
+>   masih dibaca sebagai jalan darurat kalau pemilik mengisi angka >0.
+> - Kiriman berkas yang **berhasil** kini menulis satu baris log `[kirim] berkas terkirim: <nama>`.
+>   Sebelumnya hanya kegagalan yang tercetak, jadi "tidak masuk chat" tidak bisa dibedakan antara
+>   "tidak pernah dikirim" dan "terkirim tapi tidak terlihat".
+> - Berkas yang habis 5 percobaan kini memberi tahu **user** (satu kalimat "Maaf, berkas X gagal
+>   terkirim. Silakan minta ulang berkasnya sebentar lagi."), bukan hanya nomor dev.
+> - Uji: `test/uji-antrean-adaptif.mjs` **dihapus**, diganti `test/uji-antrean-jeda.mjs` (11 cek:
+>   tanpa jeda tambahan, tidak ada pelipatan, nomor lain tidak menunggu, `KIRIM_JEDA_MS` tetap
+>   dihormati). `uji-ekspor.mjs` menambah 4 cek kabar ke user dan memompa antrean sebelum memeriksa
+>   kabar (kabar dev & user kena batas global 1/dt). `uji-antrean-kirim.mjs` tidak lagi menyetel
+>   `KIRIM_JEDA_ADAPTIF`.
+> - Bukti: suite **2561 LULUS / 0 GAGAL / 7 DILEWATI** (log `artifacts/suite-2026-12-12-jeda.log`),
+>   `npx vite build` sukses. Laporan: `artifacts/2026-12-12-hapus-jeda-kirim.md`.
+>   **Belum diuji di panel / chat nyata.**
+> - Kalau `.env` panel masih memuat `KIRIM_JEDA_MS=5000`, **hapus baris itu** (atau jadikan komentar);
+>   env mengalahkan bawaan kode, jadi angka 5000 akan tetap memperlambat semua kiriman.
+>
 > **Pembaruan terakhir: 2026-12-12 (ketiga).** **Kuota Drive service account.** Pemilik
 > melaporkan `sinkron sheets sekarang` gagal 403 setelah kredensial terbaca. Sebabnya
 > bukan izin: **akun service account tidak punya kuota Google Drive**, jadi
@@ -77,7 +101,8 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > = "sudah lewat N jam sejak kiriman sukses terakhir". Juga: log boot `paket dicek tiap jam` (bukan
 > `(01:00)`), `pesan(error)` menyertakan `data`/`kode`/`status` Boom, dan **jeda 5 dtk diganti
 > adaptif** (dasar 1,2 dtk; berlipat sampai 5 dtk hanya kalau >3 kiriman/menit ke nomor yang sama;
-> `KIRIM_JEDA_ADAPTIF=0` mematikan). Bukti: suite **2442 LULUS / 0 GAGAL / 7 DILEWATI** (exit 0),
+> `KIRIM_JEDA_ADAPTIF=0` mematikan — **sudah diganti lagi di pembaruan keempat: jeda per tujuan
+> dihapus total**). Bukti: suite **2442 LULUS / 0 GAGAL / 7 DILEWATI** (exit 0),
 > uji baru `uji-antrean-ulang.mjs` (11) + `uji-antrean-adaptif.mjs` (11), `uji-memori.mjs`
 > diperbaiki (terbukti sudah gagal pada kode lama) dan didaftarkan ke `jalankan-semua-uji.cmd`,
 > `npx vite build` sukses, boot nyata `/healthz` 200. Paket upload siap:

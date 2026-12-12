@@ -40,13 +40,15 @@ relevan; jangan biarkan status basi.
   `jamKirimBackup()` dulu `jam % 24 === 0` sehingga paket hanya terkirim pukul 00:00; sekarang
   `jatuhTempoKirim()` menghitung "sudah lewat N jam sejak kiriman sukses terakhir". Bonus: log boot
   `paket tiap 1 jam (01:00)` diganti `paket dicek tiap jam`; `pesan(error)` kini menyertakan
-  `data`/`kode`/`status` dari Boom sehingga `bad-request` punya sebab. **Jeda 5 detik diganti
-  adaptif**: dasar 1,2 dtk, berlipat sampai 5 dtk hanya kalau satu nomor dibanjiri (>3 kiriman/menit);
-  pagar global 1/dt & 30/menit tetap. `KIRIM_JEDA_ADAPTIF=0` untuk perilaku lama. Bukti: suite
-  **2442 LULUS / 0 GAGAL / 7 DILEWATI**, uji baru `uji-antrean-ulang.mjs` (11) +
-  `uji-antrean-adaptif.mjs` (11), `uji-memori.mjs` diperbaiki (sudah gagal pada kode lama) dan
-  didaftarkan, `npx vite build` sukses, boot nyata `/healthz` 200. Laporan:
-  `artifacts/2026-12-12-perbaikan-kirim-backup.md`. Paket upload:
+  `data`/`kode`/`status` dari Boom sehingga `bad-request` punya sebab. **Jeda per tujuan dihapus
+  total (2026-12-12, lanjutan)**: bawaan `KIRIM_JEDA_MS` = 0; Baileys sudah punya jeda alaminya
+  sendiri, dan pagar global 1/dt & 30/menit tetap berlaku. `KIRIM_JEDA_MS` masih dibaca sebagai
+  jalan darurat (mis. 2000). Berkas yang gagal permanen kini juga memberi tahu **user** (satu
+  kalimat "silakan minta ulang"), bukan hanya dev; kiriman berkas yang berhasil menulis satu baris
+  log `[kirim] berkas terkirim: <nama>`. Bukti: suite **2561 LULUS / 0 GAGAL / 7 DILEWATI**,
+  `uji-antrean-jeda.mjs` (11) menggantikan `uji-antrean-adaptif.mjs`, `uji-ekspor.mjs` menambah
+  4 cek kabar ke user, `npx vite build` sukses. Laporan:
+  `artifacts/2026-12-12-hapus-jeda-kirim.md`. Paket upload:
   `artifacts/pterodactyl-upload-2026-12-12.zip` (868,5 KB, 92 entry). **Belum diuji di panel.**
   Catatan penting: `bad-request` adalah galat mentah server WhatsApp, bukan kode kita — penyebabnya
   `auth_state/` tidak sehat; perbaikannya pairing ulang di panel (hapus `auth_state/`, jangan
@@ -651,7 +653,8 @@ relevan; jangan biarkan status basi.
 
 - **Satu jalur kirim keluar** (`src/kirim/antrean.ts` + `src/kirim/transport.ts`): balasan
   agent, notifikasi dev, pengingat, rekap, dan berkas ekspor semuanya lewat antrean yang sama.
-  Jeda per tujuan `KIRIM_JEDA_MS` (default 5 dtk), teks menunggu digabung `\n\n` (maks 4000
+  Jeda per tujuan **tidak ada** (`KIRIM_JEDA_MS` bawaan 0; hanya jalan darurat kalau diisi),
+  teks menunggu digabung `\n\n` (maks 4000
   char), berkas tidak digabung, batas global 1 pesan/dtk + 30/menit, batas tunggu 5 menit.
   Waktu kirim terakhir disimpan di tabel `kirim` di `agent.db`, jadi restart tidak memicu burst.
 - **`src/notifikasi.ts` jadi pembungkus tipis**; API publiknya tidak berubah. `devJid(jid)`
