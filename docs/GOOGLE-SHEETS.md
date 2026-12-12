@@ -29,6 +29,11 @@ Kegunaan Sheets:
 Kalau Sheets mati atau kredensialnya salah, **pembukuan tetap jalan normal**. Yang
 hilang hanya salinan dan kemampuan memulihkan dari sheet.
 
+**Satu hal yang perlu Anda tahu dari awal:** spreadsheet-nya **Anda** yang membuat
+(sekali saja), bukan bot. Bukan karena bot malas — akun robot Google memang tidak
+punya ruang penyimpanan sendiri, jadi Google menolak kalau bot yang membuat berkas.
+Caranya ada di langkah 7, dan hanya butuh 2 menit.
+
 ---
 
 ## 1. Buat project di Google Cloud
@@ -45,7 +50,7 @@ Yang harus terlihat: nama project Anda di bar atas, bukan "My First Project".
 ## 2. Aktifkan dua API
 
 Bot butuh dua layanan Google: **Sheets** (untuk menulis tab) dan **Drive** (untuk
-membuat file spreadsheet dan membagikannya ke email Anda).
+memeriksa dan membagikan berkas spreadsheet).
 
 1. Buka <https://console.cloud.google.com/apis/library>.
 2. Cari **Google Sheets API** → klik → **Enable**.
@@ -141,6 +146,8 @@ Caranya, semuanya lewat **File Manager** panel:
 | `GOOGLE_SA_JSON` | hasil base64 dari langkah 5 | Ya |
 | `BUKU_SHEETS_MENIT` | `15` (sinkron tiap 15 menit). `0` = hanya lewat perintah chat | Tidak |
 | `BUKU_SHEETS_BAGIKAN` | email Google Anda, mis. `nama@gmail.com` (pisah koma kalau lebih dari satu) | Disarankan |
+| `BUKU_SHEETS_ID` | ID spreadsheet yang Anda buat sendiri (langkah 7) | Ya, untuk service account biasa |
+| `BUKU_SHEETS_FOLDER_ID` | ID folder Drive tujuan (alternatif `BUKU_SHEETS_ID`) | Tidak |
 
 4. **Save**, lalu **Restart** server.
 
@@ -149,8 +156,12 @@ Contoh tiga baris yang benar di dalam `.env` (satu baris per variabel):
 ```
 BUKU_SHEETS=true
 GOOGLE_SA_JSON=eyJ0eXBlIjoic2VydmljZV9hY2NvdW50Iiwi...
+BUKU_SHEETS_ID=
 BUKU_SHEETS_BAGIKAN=nama@gmail.com
 ```
+
+`BUKU_SHEETS_ID` dibiarkan kosong dulu — diisi di langkah 7 setelah Anda membuat
+spreadsheet-nya.
 
 **Penting:** di dalam `.env` setiap variabel harus **satu baris**. Jangan tempel
 JSON utuh yang berbaris-baris — di `.env` baris keduanya akan dianggap variabel
@@ -165,30 +176,57 @@ Mengunggah zip baru **tidak** menghapus `.env`, karena zip hanya berisi
 
 ---
 
-## 7. Cek dari chat WhatsApp
+## 7. Buat spreadsheet-nya (langkah yang wajib, sekali saja)
+
+Setelah kredensial terbaca, langkah berikutnya **tidak bisa otomatis** — dan ini
+bukan kesalahan pengaturan Anda.
+
+**Kenapa:** akun robot (service account) tidak punya ruang penyimpanan di Google
+Drive. Kalau bot mencoba membuat spreadsheet baru, Google menolak dengan pesan
+"akun robot tidak punya tempat penyimpanan". Ini berlaku untuk semua orang yang
+memakai service account, bukan cuma Anda.
+
+Jadi berkasnya harus **Anda** yang buat, lalu bot diberi izin mengisinya.
+
+### 7a. Buat spreadsheet kosong
+
+1. Buka [sheets.new](https://sheets.new) di browser (harus login akun Google Anda).
+2. Beri nama, misalnya `Pembukuan Fili`.
+3. Klik **Bagikan** (kanan atas).
+4. Tempel email robot dari hasil `cek status sheets`, contohnya:
+   `pembukuan-bot@pembukuan-fili.iam.gserviceaccount.com`
+5. Pilih peran **Editor**, hilangkan centang "kirim email", klik **Bagikan**.
+6. Lihat URL di address bar:
+   `https://docs.google.com/spreadsheets/d/1AbCdEf.../edit`
+   Bagian `1AbCdEf...` itulah **ID spreadsheet**-nya.
+
+### 7b. Beri tahu bot
+
+Buka `.env` di File Manager, isi satu baris (boleh tempel URL utuh, bot mengambil
+ID-nya sendiri):
+
+```
+BUKU_SHEETS_ID=1AbCdEfGhIjKlMnOpQrStUvWxYz
+```
+
+Save, lalu **restart** server.
+
+### 7c. Jalankan sinkron
 
 Kirim ke bot:
 
-> cek status sheets
-
-Bot memanggil `status_sheets` dan menjawab sesuatu seperti:
-
-```
-Sinkron Sheets: menyala
-Jeda sinkron otomatis: tiap 15 menit
-Kredensial Google: terbaca (pembukuan-bot@pembukuan-fili.iam.gserviceaccount.com)
-Spreadsheet: belum dibuat (jalankan sinkron_sheets)
-Sinkron terakhir: belum pernah
-```
-
-Lalu:
-
 > sinkron sheets sekarang
 
-Bot membuat spreadsheet baru, menulis semua data, membagikannya ke email Anda, dan
-mengirim tautannya. Buka tautan itu di HP atau komputer.
+Bot mengisi empat tab ke spreadsheet yang Anda buat, lalu mengirim tautannya.
+Tidak ada spreadsheet baru yang dibuat — yang dipakai adalah berkas Anda.
 
-Yang harus terlihat di spreadsheet:
+**Alternatif (kalau ingin bot yang membuat berkasnya):** buat **folder** di Drive,
+bagikan folder itu ke email robot sebagai Editor, lalu isi `BUKU_SHEETS_FOLDER_ID`
+dengan ID folder (bagian setelah `/folders/` di URL). Bot membuat spreadsheet di
+dalam folder itu. Ini lebih rapi kalau Anda punya banyak buku, tetapi jalur
+`BUKU_SHEETS_ID` lebih pasti.
+
+Yang harus terlihat di spreadsheet setelah sinkron:
 
 | Tab | Isi |
 |---|---|
@@ -210,10 +248,12 @@ Bot selalu menyebut kode dan penjelasan. Artinya:
 |---|---|---|
 | `mati` | `BUKU_SHEETS` belum `true` | Isi `BUKU_SHEETS=true`, restart |
 | `kredensial_kosong` | `GOOGLE_SA_JSON` kosong | Isi dari langkah 5 |
-| `kredensial_rusak` | JSON/base64 tidak terbaca | Ulangi langkah 5, tempel ulang |
+| `kredensial_rusak` | JSON/base64 tidak terbaca | Ulangi langkah 5, tempel ulang base64 satu baris |
 | `api_belum_aktif` | Sheets/Drive API belum diaktifkan | Ulangi langkah 2 |
-| `tidak_ada_akses` | Sheet ada tapi tidak bisa dibuka | Hapus spreadsheet lama, sinkron ulang (bot membuat baru) |
-| `tidak_ditemukan` | Spreadsheet sudah dihapus di Drive | Sinkron ulang; bot membuat yang baru |
+| `kuota_penuh` | Akun robot tidak punya ruang Drive | Lakukan langkah 7 (buat spreadsheet sendiri, isi `BUKU_SHEETS_ID`) |
+| `folder_tidak_siap` | Folder tujuan tidak bisa dipakai | Pastikan folder dibagikan ke email robot sebagai Editor |
+| `tidak_ada_akses` | Spreadsheet ada tapi belum dibagikan | Bagikan spreadsheet ke email robot sebagai Editor (langkah 7a) |
+| `tidak_ditemukan` | ID spreadsheet salah atau berkasnya dihapus | Periksa `BUKU_SHEETS_ID`, atau buat spreadsheet baru |
 | `batas_laju` | Google menolak karena terlalu sering | Tunggu beberapa menit, coba lagi |
 | `kredensial_salah` | Kunci ditolak Google | Kunci sudah dicabut/dihapus; buat kunci baru (langkah 4) |
 | `jaringan` | Server tidak bisa menghubungi Google | Cek koneksi server, coba lagi |

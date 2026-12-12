@@ -9,6 +9,9 @@ import {
 	SheetsError,
 	bagikanDrive,
 	buatSpreadsheet,
+	cekSpreadsheetMilikPemilik,
+	folderIdSheets,
+	idSheetsDipaksa,
 	infoSpreadsheet,
 	kosongkanTab,
 	pastikanTab,
@@ -190,14 +193,34 @@ function judulSpreadsheet(namaUsaha: string): string {
 	return `Pembukuan - ${namaUsaha}`;
 }
 
-// Buat spreadsheet kalau belum ada, atau pastikan tabnya lengkap. ID disimpan di
-// tabel pengaturan per usaha, jadi satu buku = satu spreadsheet dan tidak pernah
-// dibuat dua kali.
+// Tentukan spreadsheet mana yang dipakai untuk satu buku.
+//
+// Tiga jalur, berurutan:
+//   1. BUKU_SHEETS_ID di .env  -> pemilik sudah menyiapkan spreadsheet sendiri.
+//      Ini jalur yang benar untuk service account biasa (tanpa kuota Drive).
+//   2. Penanda tersimpan       -> spreadsheet yang pernah dibuat/dipakai.
+//   3. Buat baru               -> hanya berhasil kalau service account punya
+//      kuota Drive; kalau tidak, Google menolak dengan kode `kuota_penuh`.
 export async function pastikanSpreadsheet(usahaId: number): Promise<InfoSpreadsheet> {
 	const k = koneksiBuku();
 	const baris = k.prepare('SELECT nama FROM usaha WHERE id = ?').get(usahaId) as { nama?: string } | undefined;
 	if (!baris?.nama) throw new SheetsError('tidak_ditemukan', `Buku usaha ${usahaId} tidak ada.`);
 
+	// 1. Spreadsheet milik pemilik.
+	const dipaksa = idSheetsDipaksa();
+	if (dipaksa) {
+		const tersimpan = bacaPenanda(usahaId).id?.trim();
+		if (tersimpan !== dipaksa) {
+			// Pastikan dulu berkasnya benar-benar bisa dibuka, baru dicatat.
+			// Tanpa ini, ID salah baru ketahuan saat menulis data.
+			await cekSpreadsheetMilikPemilik(dipaksa);
+			simpanPenanda(usahaId, { id: dipaksa, url: `https://docs.google.com/spreadsheets/d/${dipaksa}/edit` });
+		}
+		await pastikanTab(dipaksa, [...TAB_CERMIN]);
+		return await infoSpreadsheet(dipaksa);
+	}
+
+	// 2. Spreadsheet yang sudah pernah dipakai buku ini.
 	const tersimpan = bacaPenanda(usahaId).id?.trim();
 	if (tersimpan) {
 		try {
@@ -214,7 +237,10 @@ export async function pastikanSpreadsheet(usahaId: number): Promise<InfoSpreadsh
 		}
 	}
 
-	const info = await buatSpreadsheet(judulSpreadsheet(baris.nama), [...TAB_CERMIN]);
+	// 3. Buat baru, taruh di folder kalau BUKU_SHEETS_FOLDER_ID diisi. Untuk
+	// service account tanpa kuota ini tetap gagal dengan kode `kuota_penuh`;
+	// pesannya menyuruh memakai BUKU_SHEETS_ID.
+	const info = await buatSpreadsheet(judulSpreadsheet(baris.nama), [...TAB_CERMIN], folderIdSheets());
 	simpanPenanda(usahaId, { id: info.id, url: info.url });
 
 	// Bagikan ke email pemilik lewat BUKU_SHEETS_BAGIKAN (boleh lebih dari satu,

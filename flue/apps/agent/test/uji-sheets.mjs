@@ -61,7 +61,8 @@ const folder = new Map(); // nama -> id
 let panggilanToken = 0;
 let panggilanTulis = 0;
 let panggilanAppend = 0;
-let modeGagal = null; // '403_api' | '429' | '404'
+let modeGagal = null; // '403_api' | '429' | '404' | '403_kuota'
+let panggilanPindah = 0;
 let idBerikut = 1;
 
 function json(data, status = 200) {
@@ -74,6 +75,17 @@ function gagalMode() {
 	}
 	if (modeGagal === '429') return json({ error: { message: 'Quota exceeded' } }, 429);
 	if (modeGagal === '404') return json({ error: { message: 'Requested entity was not found.' } }, 404);
+	if (modeGagal === '403_kuota') {
+		return json(
+			{
+				error: {
+					message:
+						'The user\'s Drive storage quota has been exceeded. Service Accounts do not have storage quota.',
+				},
+			},
+			403,
+		);
+	}
 	return null;
 }
 
@@ -96,9 +108,17 @@ globalThis.fetch = async (url, init = {}) => {
 	const paksa = gagalMode();
 	if (paksa && !u.includes('upload/drive')) return paksa;
 
-	// Drive: cari/buat folder
+	// Drive: cari/buat folder + pindah berkas
 	if (u.includes('googleapis.com/drive/v3/files') && !u.includes('upload')) {
 		if (u.includes('/permissions')) return json({});
+		if (metode === 'PATCH') {
+			// addParents: catat supaya uji bisa membuktikan berkas dipindah.
+			const add = new URL(u).searchParams.get('addParents');
+			const id = /\/([^/?]+)\?/.exec(u)?.[1];
+			if (add && id) folder.set(`berkas:${id}`, add);
+			panggilanPindah += 1;
+			return json({ id, parents: add ? [add] : [] });
+		}
 		if (metode === 'GET') {
 			const q = decodeURIComponent(new URL(u).searchParams.get('q') ?? '');
 			const m = /name = '([^']+)'/.exec(q);
@@ -508,9 +528,109 @@ bagian('9. Kolom baru di sheet tidak menggagalkan pemulihan');
 }
 
 // ---------------------------------------------------------------------------
-// 10. Fitur mati = nol panggilan
+// 10. Service account tanpa kuota Drive: galat jujur, bukan crash
 // ---------------------------------------------------------------------------
-bagian('10. BUKU_SHEETS=false tidak menyentuh Google');
+bagian('10. Kuota Drive service account (403 storage quota) dipetakan jelas');
+{
+	modeGagal = '403_kuota';
+	const r = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('403 kuota -> kode kuota_penuh', r.ok === false && r.kode === 'kuota_penuh', r.kode);
+	cek('pesan menyebut BUKU_SHEETS_ID', /BUKU_SHEETS_ID/.test(r.alasan ?? ''), r.alasan);
+	cek('pesan tidak menyuruh "bagikan folder" saja', !/^Bagikan spreadsheet\/folder/.test(r.alasan ?? ''), r.alasan);
+	modeGagal = null;
+}
+
+// ---------------------------------------------------------------------------
+// 11. BUKU_SHEETS_ID: pakai spreadsheet milik pemilik, tidak pernah buat baru
+// ---------------------------------------------------------------------------
+bagian('11. BUKU_SHEETS_ID memakai spreadsheet pemilik');
+{
+	// Pemilik "membuat" spreadsheet sendiri (di luar bot).
+	const idPemilik = 'sheet-pemilik-1';
+	sheet.set(idPemilik, {
+		judul: 'Pembukuan dari pemilik',
+		url: `https://docs.google.com/spreadsheets/d/${idPemilik}/edit`,
+		tab: new Map(),
+	});
+
+	process.env.BUKU_SHEETS_ID = `https://docs.google.com/spreadsheets/d/${idPemilik}/edit`;
+	const info = await sinkron.pastikanSpreadsheet(usahaId);
+	cek('spreadsheet pemilik dipakai', info.id === idPemilik, info.id);
+	cek('tab cermin dilengkapi di spreadsheet pemilik', ['_data', 'Buku', 'Rekap', 'Status'].every((t) => info.tab.includes(t)), info.tab);
+
+	const jumlahSheet = sheet.size;
+	const info2 = await sinkron.pastikanSpreadsheet(usahaId);
+	cek('tidak membuat spreadsheet kedua', sheet.size === jumlahSheet, { sebelum: jumlahSheet, sesudah: sheet.size });
+	cek('id tetap sama saat dipanggil ulang', info2.id === idPemilik, info2.id);
+
+	// Sinkron penuh harus menulis ke spreadsheet pemilik.
+	const r = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('sinkron ke spreadsheet pemilik berhasil', r.ok === true, r.kode ?? r.alasan);
+	cek('tab _data terisi di spreadsheet pemilik', (sheet.get(idPemilik).tab.get('_data') ?? []).length > 1);
+
+	// ID salah -> galat jelas, bukan diam-diam membuat baru.
+	process.env.BUKU_SHEETS_ID = 'sheet-tidak-ada-999';
+	const { simpanPenanda } = await import('../src/buku/sheets/penanda.ts');
+	simpanPenanda(usahaId, { id: '', url: '' });
+	let kode = null;
+	try {
+		await sinkron.pastikanSpreadsheet(usahaId);
+	} catch (error) {
+		kode = error.kode;
+	}
+	cek('BUKU_SHEETS_ID salah -> tidak_ditemukan', kode === 'tidak_ditemukan', kode);
+
+	delete process.env.BUKU_SHEETS_ID;
+	simpanPenanda(usahaId, { id: idPemilik, url: `https://docs.google.com/spreadsheets/d/${idPemilik}/edit` });
+}
+
+// ---------------------------------------------------------------------------
+// 12. BUKU_SHEETS_FOLDER_ID: spreadsheet baru dipindah ke folder pemilik
+// ---------------------------------------------------------------------------
+bagian('12. BUKU_SHEETS_FOLDER_ID memindahkan spreadsheet baru ke folder');
+{
+	// Penanda dikosongkan supaya bot benar-benar harus membuat spreadsheet baru.
+	// (atur_usaha untuk pemilik yang sama mengembalikan buku yang sudah ada, jadi
+	// tidak bisa dipakai untuk membuat buku kedua di uji ini.)
+	const { simpanPenanda } = await import('../src/buku/sheets/penanda.ts');
+	simpanPenanda(usahaId, { id: '', url: '' });
+
+	process.env.BUKU_SHEETS_FOLDER_ID = 'https://drive.google.com/drive/folders/folder-pemilik-7';
+	const sebelumPindah = panggilanPindah;
+	const info = await sinkron.pastikanSpreadsheet(usahaId);
+	cek('spreadsheet baru dibuat', Boolean(info.id) && info.id !== 'sheet-pemilik-1', info.id);
+	cek('berkas dipindah ke folder (PATCH addParents)', panggilanPindah === sebelumPindah + 1, panggilanPindah);
+	cek('folder yang dipakai = ID dari URL', folder.get(`berkas:${info.id}`) === 'folder-pemilik-7', folder.get(`berkas:${info.id}`));
+
+	// Folder salah -> galat jelas dan menyebut foldernya.
+	simpanPenanda(usahaId, { id: '', url: '' });
+	const asli = globalThis.fetch;
+	globalThis.fetch = async (url, init = {}) => {
+		if (String(url).includes('drive/v3/files') && (init.method ?? 'GET') === 'PATCH') {
+			return json({ error: { message: 'File not found: folder-xyz.' } }, 404);
+		}
+		return asli(url, init);
+	};
+	let kode = null;
+	let pesan = '';
+	try {
+		await sinkron.pastikanSpreadsheet(usahaId);
+	} catch (error) {
+		kode = error.kode;
+		pesan = error.message;
+	}
+	globalThis.fetch = asli;
+	cek('folder tidak bisa dipakai -> folder_tidak_siap', kode === 'folder_tidak_siap', kode);
+	cek('pesan menyebut BUKU_SHEETS_FOLDER_ID', /BUKU_SHEETS_FOLDER_ID/.test(pesan), pesan);
+
+	delete process.env.BUKU_SHEETS_FOLDER_ID;
+	simpanPenanda(usahaId, { id: '', url: '' });
+}
+
+// ---------------------------------------------------------------------------
+// 13. Fitur mati = nol panggilan
+// ---------------------------------------------------------------------------
+bagian('13. BUKU_SHEETS=false tidak menyentuh Google');
 {
 	process.env.BUKU_SHEETS = 'false';
 	const r = await sinkron.sinkronUsaha(usahaId);

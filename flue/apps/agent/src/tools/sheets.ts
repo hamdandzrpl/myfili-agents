@@ -6,6 +6,8 @@ import {
 	SheetsError,
 	bacaKredensial,
 	emailServiceAccount,
+	folderIdSheets,
+	idSheetsDipaksa,
 	jedaMenitSheets,
 	sheetsAktif,
 } from '../buku/sheets/google.ts';
@@ -77,11 +79,24 @@ export function statusSheetsTool(jid: string) {
 
 				const url = tautanSpreadsheet(usahaId);
 				const terakhir = terakhirSinkron(usahaId);
+				// Tujuan spreadsheet: pemilik menyiapkan sendiri (BUKU_SHEETS_ID)
+				// atau bot membuat baru di folder pemilik (BUKU_SHEETS_FOLDER_ID).
+				// Keduanya kosong = bot mencoba membuat di Drive robot, yang untuk
+				// service account biasa pasti ditolak (tidak punya kuota).
+				const idPemilik = idSheetsDipaksa();
+				const folder = folderIdSheets();
+				const tujuan = idPemilik
+					? `spreadsheet milik Anda (BUKU_SHEETS_ID)`
+					: folder
+						? `folder Drive Anda (BUKU_SHEETS_FOLDER_ID)`
+						: 'Drive akun robot — biasanya DITOLAK Google; isi BUKU_SHEETS_ID';
+
 				const baris = [
 					`Sinkron Sheets: ${aktif ? 'menyala' : 'mati (BUKU_SHEETS=false)'}`,
 					`Jeda sinkron otomatis: ${jedaMenitSheets() === 0 ? 'tidak otomatis' : `tiap ${jedaMenitSheets()} menit`}`,
 					`Kredensial Google: ${kredensial.ok ? `terbaca (${kredensial.email})` : `belum siap — ${kredensial.alasan ?? '-'}`}`,
-					`Spreadsheet: ${url ?? 'belum dibuat (jalankan sinkron_sheets)'}`,
+					`Tujuan spreadsheet: ${tujuan}`,
+					`Spreadsheet: ${url ?? 'belum ada (jalankan sinkron_sheets)'}`,
 					`Sinkron terakhir: ${terakhir ?? 'belum pernah'}`,
 				];
 
@@ -93,6 +108,11 @@ export function statusSheetsTool(jid: string) {
 						terakhir_sinkron: terakhir ?? null,
 						jeda_menit: jedaMenitSheets(),
 						kredensial,
+						tujuan_spreadsheet: {
+							id_pemilik: idPemilik ?? null,
+							folder_id: folder ?? null,
+							catatan: tujuan,
+						},
 						teks: baris.join('\n'),
 					},
 				};
@@ -236,9 +256,18 @@ export function ringkasSheetsUntukInstruksi(jid: string): string | undefined {
 		const pengguna = konteksKeuangan(jid);
 		const url = tautanSpreadsheet(pengguna.usaha_id);
 		const terakhir = terakhirSinkron(pengguna.usaha_id);
+		const idPemilik = idSheetsDipaksa();
+		const folder = folderIdSheets();
+		const tujuan = idPemilik
+			? `spreadsheet milik pemilik (BUKU_SHEETS_ID=${idPemilik})`
+			: folder
+				? `folder Drive pemilik (BUKU_SHEETS_FOLDER_ID=${folder})`
+				: 'Drive akun robot — biasanya DITOLAK Google karena akun robot tidak punya kuota; ' +
+					'isi BUKU_SHEETS_ID atau BUKU_SHEETS_FOLDER_ID di .env';
 		return [
 			'GOOGLE SHEETS',
-			`Data pembukuan buku ini dicerminkan ke Google Sheets${url ? `: ${url}` : ' (belum dibuat; panggil sinkron_sheets sekali)'}.`,
+			`Data pembukuan buku ini dicerminkan ke Google Sheets${url ? `: ${url}` : ' (belum ada; panggil sinkron_sheets sekali)'}.`,
+			`Tujuan spreadsheet: ${tujuan}.`,
 			`Sinkron terakhir: ${terakhir ?? 'belum pernah'}. Sinkron berjalan otomatis ${
 				jedaMenitSheets() === 0 ? 'hanya lewat tool' : `tiap ${jedaMenitSheets()} menit`
 			}.`,

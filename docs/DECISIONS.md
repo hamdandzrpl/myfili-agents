@@ -684,6 +684,32 @@ kalau mau membalik keputusan, baca konsekuensinya dulu.
 - **Kalau dibalik:** memindahkan sumber kebenaran ke Sheets berarti membangun ulang jaminan
   balance, audit, dan nomor urut di luar SQLite — jauh lebih besar daripada manfaatnya.
 
+## 2026-12-12 - Service account tidak punya kuota Drive: pemilik yang membuat spreadsheet
+
+- **Keputusan:** jalur utama di produksi adalah `BUKU_SHEETS_ID` — pemilik membuat
+  spreadsheet kosong sendiri, membagikannya ke email service account sebagai Editor, dan
+  bot hanya **mengisi**. Bot tidak pernah membuat spreadsheet baru kalau env itu diisi.
+  `BUKU_SHEETS_FOLDER_ID` tetap ada sebagai alternatif (bot membuat lalu memindahkan),
+  tetapi bukan jaminan.
+- **Alasan:** service account tidak punya kuota Google Drive. `POST /v4/spreadsheets`
+  ditolak `403 storageQuotaExceeded` karena berkas baru akan dimiliki akun robot. Ini
+  bukan soal izin, jadi membagikan folder ke robot **tidak** memperbaikinya — folder milik
+  pemilik tidak menambah kuota robot. Pesan galat lama ("bagikan folder ke service account")
+  menyesatkan; pemilik mengikuti saran itu dan tetap gagal.
+- **Konsekuensi:**
+  - `cekSpreadsheetMilikPemilik()` memeriksa ID sebelum dipakai, supaya ID salah atau berkas
+    yang belum dibagikan ketahuan sebagai `tidak_ditemukan` / `tidak_ada_akses`, bukan
+    sebagai kegagalan saat menulis data.
+  - `pastikanSpreadsheet()` berurutan: `BUKU_SHEETS_ID` -> penanda tersimpan -> buat baru
+    (di folder kalau `BUKU_SHEETS_FOLDER_ID` diisi). Dengan `BUKU_SHEETS_ID`, membuat berkas
+    baru **mustahil** — itu pagar terhadap Drive berisi banyak salinan.
+  - `status_sheets` menampilkan `Tujuan spreadsheet` supaya pertanyaan "kenapa 403" bisa
+    dijawab tanpa membuka log panel.
+  - Kode galat baru: `kuota_penuh`, `folder_tidak_siap`. Keduanya menyebut env yang harus
+    diisi, bukan sekadar "tidak ada akses".
+- **Kalau dibalik:** memaksa bot membuat berkas sendiri berarti memakai akun berkuota
+  (domain Workspace dengan Shared Drive) — perubahan besar di sisi Google, bukan di kode.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.

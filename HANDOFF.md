@@ -7,6 +7,24 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **Pembaruan terakhir: 2026-12-12 (ketiga).** **Kuota Drive service account.** Pemilik
+> melaporkan `sinkron sheets sekarang` gagal 403 setelah kredensial terbaca. Sebabnya
+> bukan izin: **akun service account tidak punya kuota Google Drive**, jadi
+> `POST /v4/spreadsheets` selalu ditolak `storageQuotaExceeded` — membagikan folder ke
+> robot tidak menambah kuota robot. Perbaikan:
+> - kode galat baru `kuota_penuh` (pesan menyuruh `BUKU_SHEETS_ID`) + `folder_tidak_siap`;
+> - `BUKU_SHEETS_ID`: pemilik membuat spreadsheet sendiri, membagikannya ke email robot
+>   sebagai Editor; `cekSpreadsheetMilikPemilik()` memeriksa dulu, lalu
+>   `pastikanSpreadsheet()` memakai ID itu dan **tidak pernah** membuat berkas baru;
+> - `BUKU_SHEETS_FOLDER_ID`: jalur alternatif, bot membuat spreadsheet lalu
+>   `pindahkanDrive()` (PATCH `addParents`) ke folder pemilik;
+> - `status_sheets` menambah baris `Tujuan spreadsheet` + field `tujuan_spreadsheet`.
+> Bukti: `test/uji-sheets.mjs` **90 cek** (bagian 10-12 baru: kuota 403, `BUKU_SHEETS_ID`
+> tidak membuat sheet kedua, folder dipindah via PATCH, folder salah -> `folder_tidak_siap`),
+> suite **2558 LULUS / 0 GAGAL / 7 DILEWATI**, `npx vite build` sukses. Panduan pemilik
+> `docs/GOOGLE-SHEETS.md` bagian 7 ditulis ulang (buat spreadsheet sendiri + isi
+> `BUKU_SHEETS_ID`). **Belum diuji dengan Google sungguhan.**
+>
 > **Pembaruan terakhir: 2026-12-12 (kedua).** Sesi ini: **cermin Google Sheets**. Keluhan
 > "lupa data taruh di mana, salah dikit mundur ke data lama, drive tidak menyelesaikan masalah"
 > dijawab dengan cermin otomatis: **SQLite tetap buku asli**, Google Sheets hanya salinan yang
@@ -28,7 +46,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `src/backup/paket.ts` (akhiran `-2`, `-3`, …); `POLA_PAKET_RINGKAS` (`kirim-wa.ts`) dan
 > `POLA_NAMA` (`impor-abk.ts`) diperluas menerima akhiran itu.
 >
-> Bukti: suite **2543 LULUS / 0 GAGAL / 7 DILEWATI**, `test/uji-sheets.mjs` 73 cek (Google
+> Bukti: suite **2558 LULUS / 0 GAGAL / 7 DILEWATI**, `test/uji-sheets.mjs` 90 cek (Google
 > tiruan, fetch ditambal, kunci RSA dibuat saat uji) didaftarkan ke `jalankan-semua-uji.cmd`,
 > `uji-backup-saring-kirim.mjs` lulus 3× berturut, `npx vite build` sukses, boot nyata
 > `node boot.mjs` (`WA_ENABLED=false`) `/healthz` 200. Panduan pemilik:

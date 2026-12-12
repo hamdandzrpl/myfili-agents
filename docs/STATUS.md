@@ -19,12 +19,17 @@ relevan; jangan biarkan status basi.
   `pulihkan_dari_sheets`) + cabang pemulihan di `pulihkan-boot.mjs`. Tab: `_data` (mentah,
   untuk pulih), `Buku` (jurnal terbaca), `Rekap` (bulanan + saldo), `Status` (ditulis paling
   akhir). Env baru `BUKU_SHEETS` (default false), `GOOGLE_SA_JSON`, `BUKU_SHEETS_MENIT` (15),
-  `BUKU_SHEETS_BAGIKAN`. Tanpa dependency baru: JWT RS256 lewat `node:crypto` + `fetch`.
-  Dua bug nyata ditemukan uji: (1) penanda sinkron tidak boleh di tabel `pengaturan` karena
-  ikut sidik — dipindah ke berkas `data/sheets.json`; (2) `buatPaket` bisa menimpa paket
-  dalam detik yang sama — diperbaiki `jalurUnik()` + pola nama menerima akhiran `-2`. Panduan
-  pemilik: `docs/GOOGLE-SHEETS.md`. Bukti: suite **2543 LULUS / 0 GAGAL / 7 DILEWATI**,
-  `uji-sheets.mjs` 73 cek, build sukses, boot nyata `/healthz` 200. Laporan:
+  `BUKU_SHEETS_BAGIKAN`, `BUKU_SHEETS_ID`, `BUKU_SHEETS_FOLDER_ID`. Tanpa dependency baru:
+  JWT RS256 lewat `node:crypto` + `fetch`. Dua bug nyata ditemukan uji: (1) penanda sinkron
+  tidak boleh di tabel `pengaturan` karena ikut sidik — dipindah ke berkas `data/sheets.json`;
+  (2) `buatPaket` bisa menimpa paket dalam detik yang sama — diperbaiki `jalurUnik()` + pola
+  nama menerima akhiran `-2`. **Temuan lapangan:** `sinkron sheets` gagal 403 karena service
+  account tidak punya kuota Drive (bukan soal izin; membagikan folder tidak menambah kuota).
+  Perbaikan: `BUKU_SHEETS_ID` (pemilik membuat spreadsheet, bot mengisi, tidak pernah membuat
+  baru), `BUKU_SHEETS_FOLDER_ID` sebagai alternatif, kode galat `kuota_penuh` /
+  `folder_tidak_siap`, dan `status_sheets` menampilkan tujuan spreadsheet. Panduan
+  pemilik: `docs/GOOGLE-SHEETS.md`. Bukti: suite **2558 LULUS / 0 GAGAL / 7 DILEWATI**,
+  `uji-sheets.mjs` 90 cek, build sukses, boot nyata `/healthz` 200. Laporan:
   `artifacts/2026-12-12-sheets.md`. **Belum diuji dengan Google sungguhan, belum di panel.**
 - **Kirim berkas & backup diperbaiki (2026-12-12):** keluhan "data berubah, autobackup jalan, tapi
   tidak ada berkas yang sampai" ternyata **tiga masalah terpisah**. (1) `src/kirim/antrean.ts` dulu

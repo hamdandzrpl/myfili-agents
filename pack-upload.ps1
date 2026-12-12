@@ -262,11 +262,17 @@ PAKET UPLOAD PTERODACTYL
    CERMIN GOOGLE SHEETS (opsional, mati secara bawaan):
      BUKU_SHEETS=true
      GOOGLE_SA_JSON=...            (base64 berkas kunci service account, SATU baris)
+     BUKU_SHEETS_ID=...            (WAJIB untuk service account biasa: buat spreadsheet
+                                   kosong sendiri di Drive, bagikan ke email robot sebagai
+                                   Editor, lalu tempel ID/URL-nya di sini)
      BUKU_SHEETS_BAGIKAN=email@gmail.com   (supaya Anda bisa membuka sheet-nya)
      BUKU_SHEETS_MENIT=15          (0 = hanya lewat perintah chat)
    Panduan lengkap dari nol (Google Cloud sampai panel): docs/GOOGLE-SHEETS.md
    di workspace. Ringkasnya: isi .env lewat File Manager, jangan lewat tab
-   Startup (tab itu terkunci di panel ini). Spreadsheet-nya dibuat bot sendiri.
+   Startup (tab itu terkunci di panel ini).
+   PENTING: akun robot Google TIDAK punya ruang Drive, jadi bot tidak bisa
+   membuat spreadsheet baru (403). Berkasnya Anda yang buat, bot hanya mengisi.
+   BUKU_SHEETS_FOLDER_ID boleh dipakai sebagai alternatif BUKU_SHEETS_ID.
 
    JADWAL PAKET BACKUP DAN PENGIRIMAN (baris di .env):
      BACKUP_JAM_PAKET      berapa jam sekali paket ringkas dibuat (1..23, default 1).

@@ -30,6 +30,8 @@ export type KodeSheets =
 	| 'tidak_ditemukan'
 	| 'batas_laju'
 	| 'kredensial_salah'
+	| 'kuota_penuh'
+	| 'folder_tidak_siap'
 	| 'jaringan'
 	| 'galat_google';
 
@@ -73,6 +75,29 @@ export function jedaMenitSheets(): number {
 		return 15;
 	}
 	return n;
+}
+
+// ID folder Drive tempat spreadsheet baru ditaruh (opsional). Service account
+// biasa tidak punya kuota Drive, jadi membuat berkas baru bisa ditolak Google.
+// Kalau folder dibagikan ke robot sebagai Editor, membuat lalu memindahkan
+// berkas ke folder itu biasanya berhasil.
+export function folderIdSheets(): string | undefined {
+	const nilai = process.env.BUKU_SHEETS_FOLDER_ID?.trim();
+	if (!nilai) return undefined;
+	// Orang sering menempel URL folder utuh; ambil bagian setelah /folders/.
+	const dariUrl = /\/folders\/([A-Za-z0-9_-]+)/.exec(nilai);
+	return (dariUrl?.[1] ?? nilai).trim() || undefined;
+}
+
+// ID spreadsheet yang sudah ada (opsional). Kalau diisi, bot memakai spreadsheet
+// itu dan tidak pernah membuat baru. Ini jalan keluar yang paling pasti untuk
+// service account: pemilik membuat spreadsheet kosong sendiri, membagikannya ke
+// email robot sebagai Editor, lalu menempel ID-nya di sini.
+export function idSheetsDipaksa(): string | undefined {
+	const nilai = process.env.BUKU_SHEETS_ID?.trim();
+	if (!nilai) return undefined;
+	const dariUrl = /\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(nilai);
+	return (dariUrl?.[1] ?? nilai).trim() || undefined;
 }
 
 function rapikanKunci(kunci: string): string {
@@ -262,9 +287,22 @@ function pesanGalat(status: number, badan: string): { kode: KodeSheets; pesan: s
 				pesan: `API Google belum diaktifkan di project: ${rinci}. Aktifkan "Google Sheets API" dan "Google Drive API" di Google Cloud Console.`,
 			};
 		}
+		// Akun robot (service account) tidak punya kuota Drive sendiri, jadi
+		// membuat spreadsheet baru SELALU ditolak, bahkan kalau ada folder yang
+		// sudah dibagikan: Sheets API membuat berkas atas nama robot, dan folder
+		// milik pemilik tidak menambah kuota robot.
+		if (/storage quota|storageQuotaExceeded|does not have storage quota/i.test(rinci)) {
+			return {
+				kode: 'kuota_penuh',
+				pesan:
+					'Akun robot tidak punya tempat penyimpanan di Google Drive, jadi tidak bisa membuat spreadsheet baru. ' +
+					'Yang perlu dilakukan: buat spreadsheet kosong sendiri di Drive, bagikan ke email service account sebagai Editor, ' +
+					'lalu isi BUKU_SHEETS_ID di .env dengan ID spreadsheet itu. Bot akan mengisi spreadsheet tersebut.',
+			};
+		}
 		return {
 			kode: 'tidak_ada_akses',
-			pesan: `Service account tidak punya izin (403): ${rinci}. Bagikan spreadsheet/folder ke email service account sebagai Editor.`,
+			pesan: `Service account tidak punya izin (403): ${rinci}. Bagikan spreadsheet atau folder tujuannya ke email service account sebagai Editor.`,
 		};
 	}
 	return { kode: 'galat_google', pesan: `Google menolak permintaan (HTTP ${status}): ${rinci}` };
@@ -332,8 +370,16 @@ function keInfo(j: {
 }
 
 // Buat spreadsheet baru berisi tab yang diminta. Dipakai sekali per buku; ID
-// hasilnya disimpan di tabel pengaturan supaya tidak pernah dibuat dua kali.
-export async function buatSpreadsheet(judul: string, tab: string[]): Promise<InfoSpreadsheet> {
+// hasilnya disimpan di penanda supaya tidak pernah dibuat dua kali.
+//
+// Kalau `folderId` diisi, spreadsheet dipindah ke folder itu setelah dibuat.
+// Tanpa folder, service account yang tidak punya kuota Drive akan ditolak
+// Google (kode `kuota_penuh`), dan pemilik harus memakai BUKU_SHEETS_ID.
+export async function buatSpreadsheet(
+	judul: string,
+	tab: string[],
+	folderId?: string,
+): Promise<InfoSpreadsheet> {
 	const body = {
 		properties: { title: judul, locale: 'id_ID', timeZone: 'Asia/Jakarta' },
 		sheets: tab.map((t) => ({ properties: { title: t } })),
@@ -344,6 +390,52 @@ export async function buatSpreadsheet(judul: string, tab: string[]): Promise<Inf
 	});
 	const info = keInfo(hasil);
 	if (!info.id) throw new SheetsError('galat_google', 'Google tidak mengembalikan ID spreadsheet.');
+
+	if (folderId) {
+		try {
+			await pindahkanDrive(info.id, folderId);
+		} catch (error) {
+			// Berkasnya sudah ada di Drive robot dan tidak akan terlihat pemilik.
+			// Lebih jujur menyebut folder sebagai penyebab daripada membiarkan
+			// pemilik mencari berkas yang tidak bisa ia temukan.
+			const sebab = error instanceof Error ? error.message : String(error);
+			throw new SheetsError(
+				'folder_tidak_siap',
+				`Spreadsheet dibuat tetapi gagal dipindah ke folder BUKU_SHEETS_FOLDER_ID (${folderId}): ${sebab}. ` +
+					'Pastikan folder itu ada dan sudah dibagikan ke email service account sebagai Editor.',
+				{ spreadsheet_id: info.id },
+			);
+		}
+	}
+
+	return info;
+}
+
+// Pastikan spreadsheet yang diberikan pemilik bisa dibuka dan bisa ditulis.
+// Dipanggil saat BUKU_SHEETS_ID diisi, supaya galatnya jelas di awal (sebelum
+// sinkron mencoba menulis data).
+export async function cekSpreadsheetMilikPemilik(id: string): Promise<InfoSpreadsheet> {
+	let info: InfoSpreadsheet;
+	try {
+		info = await infoSpreadsheet(id);
+	} catch (error) {
+		if (error instanceof SheetsError && error.kode === 'tidak_ditemukan') {
+			throw new SheetsError(
+				'tidak_ditemukan',
+				`Spreadsheet dengan ID "${id}" tidak ditemukan. Pastikan ID benar dan berkasnya tidak dihapus.`,
+			);
+		}
+		if (error instanceof SheetsError && error.kode === 'tidak_ada_akses') {
+			throw new SheetsError(
+				'tidak_ada_akses',
+				`Spreadsheet "${id}" tidak bisa dibuka oleh service account. Bagikan berkas itu ke email service account sebagai Editor, lalu jalankan sinkron lagi.`,
+			);
+		}
+		throw error;
+	}
+	if (!info.id) {
+		throw new SheetsError('tidak_ditemukan', `Spreadsheet dengan ID "${id}" tidak bisa dibaca.`);
+	}
 	return info;
 }
 
@@ -422,6 +514,17 @@ export async function bagikanDrive(berkasId: string, email: string, peran: 'read
 		method: 'POST',
 		body: JSON.stringify({ type: 'user', role: peran, emailAddress: email }),
 	});
+}
+
+// Pindahkan berkas ke folder Drive tertentu. Sheets API tidak punya parameter
+// induk saat membuat spreadsheet, jadi langkahnya: buat dulu, lalu PATCH
+// addParents. Folder harus sudah dibagikan ke service account sebagai Editor.
+export async function pindahkanDrive(berkasId: string, folderId: string): Promise<void> {
+	await minta(
+		`${URL_DRIVE}/${encodeURIComponent(berkasId)}?addParents=${encodeURIComponent(folderId)}` +
+			'&supportsAllDrives=true&fields=id,parents',
+		{ method: 'PATCH', body: JSON.stringify({}) },
+	);
 }
 
 // Satu folder Drive untuk menaruh semua paket .abk. Dicari dulu, baru dibuat,

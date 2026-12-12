@@ -98,6 +98,17 @@ export function logFitur(): void {
 			'[fitur] BUKU_SHEETS nyala tapi BUKU_SHEETS_BAGIKAN kosong: spreadsheet dibuat atas nama robot, Anda tidak bisa membukanya. Isi email Google Anda.',
 		);
 	}
+	// Service account tidak punya kuota Drive: tanpa BUKU_SHEETS_ID atau folder
+	// tujuan, sinkron pertama akan gagal 403. Lebih baik ketahuan dari log boot.
+	if (
+		/^(1|true|ya)$/i.test(process.env.BUKU_SHEETS?.trim() ?? '') &&
+		!process.env.BUKU_SHEETS_ID?.trim() &&
+		!process.env.BUKU_SHEETS_FOLDER_ID?.trim()
+	) {
+		console.warn(
+			'[fitur] BUKU_SHEETS nyala tapi BUKU_SHEETS_ID dan BUKU_SHEETS_FOLDER_ID kosong: akun robot tidak punya ruang Drive, jadi membuat spreadsheet baru akan ditolak Google (403). Buat spreadsheet sendiri, bagikan ke email robot sebagai Editor, lalu isi BUKU_SHEETS_ID.',
+		);
+	}
 }
 
 // Gerbang tool admin (backup, devtools, permintaan hapus memori). Satu tempat,

@@ -111,8 +111,17 @@ sudah ada.
   `rencana.json` paling akhir, tukar saat boot dengan cadangan `pembukuan.sebelum-pulih-<stamp>.db`.
   Dua bug nyata ditemukan uji: penanda-di-`pengaturan` di atas, dan `buatPaket` menimpa paket
   bernama sama dalam detik yang sama (diperbaiki `jalurUnik()`; `POLA_PAKET_RINGKAS` dan
-  `POLA_NAMA` menerima akhiran `-2`). Uji baru `test/uji-sheets.mjs` (73 cek, Google tiruan),
-  suite **2543 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, boot nyata `/healthz` 200.
+  `POLA_NAMA` menerima akhiran `-2`). Uji baru `test/uji-sheets.mjs` (90 cek, Google tiruan),
+  suite **2558 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, boot nyata `/healthz` 200.
+  **Kuota Drive service account (2026-12-12)**: akun robot tidak punya ruang Drive, jadi
+  `POST /v4/spreadsheets` ditolak 403 `storageQuotaExceeded`. Kode galat baru `kuota_penuh`
+  (pesannya menyuruh `BUKU_SHEETS_ID`) dan `folder_tidak_siap`. Jalur yang terbukti:
+  `BUKU_SHEETS_ID` (pemilik membuat spreadsheet sendiri, bagikan ke robot sebagai Editor,
+  bot mengisi; `cekSpreadsheetMilikPemilik()` memeriksa lebih dulu, `pastikanSpreadsheet()`
+  memakai ID itu dan **tidak pernah** membuat baru) atau `BUKU_SHEETS_FOLDER_ID` (bot membuat
+  lalu `pindahkanDrive()` PATCH `addParents`). `status_sheets` menampilkan `Tujuan spreadsheet`
+  supaya "kenapa 403" bisa dijawab tanpa log. Semua teruji dengan Google tiruan; **belum
+  dengan Google sungguhan**.
   Panduan pemilik: `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
   **Belum diuji dengan Google sungguhan; belum diuji di panel.**
 - **Kirim berkas & backup diperbaiki + jeda adaptif (2026-12-12)**: `src/kirim/antrean.ts` kini
@@ -422,6 +431,11 @@ sudah ada.
   `CUSTOM_KOMPAKSI_MODEL` (opsional; model peringkas `provider/model`),
   `BUKU_SHEETS` (default false; cermin Google Sheets + 4 tool pemilik),
   `GOOGLE_SA_JSON` (isi JSON service account, boleh utuh boleh base64),
+  `BUKU_SHEETS_ID` (opsional; ID spreadsheet milik pemilik — **wajib untuk service
+  account biasa** karena akun robot tidak punya kuota Drive sehingga tidak bisa
+  membuat berkas baru; boleh tempel URL utuh),
+  `BUKU_SHEETS_FOLDER_ID` (opsional; ID folder Drive yang dibagikan ke robot, bot
+  membuat spreadsheet lalu memindahkannya ke sana),
   `BUKU_SHEETS_MENIT` (default 15; `0` = hanya lewat perintah chat),
   `BUKU_SHEETS_BAGIKAN` (email pemilik yang diberi akses, pisah koma).
 - Kontrak API Flue yang dipakai: `docs/FLUE-CONTRACT.md`.
