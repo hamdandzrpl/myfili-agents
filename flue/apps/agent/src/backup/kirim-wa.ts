@@ -21,7 +21,9 @@ import { antreKirim, jidDev } from '../notifikasi.ts';
 // Pemanggil tidak perlu menebak: fungsi ini mengembalikan alasan penolakan
 // supaya dev bisa diberi tahu, bukan gagal diam-diam.
 
-const POLA_PAKET_RINGKAS = /^backup-ringkas-\d{8}-\d{6}\.abk$/;
+// Akhiran `-2`, `-3`, dst. muncul kalau dua paket dibuat dalam detik yang sama
+// (lihat jalurUnik di paket.ts). Tetap paket ringkas yang sah.
+const POLA_PAKET_RINGKAS = /^backup-ringkas-\d{8}-\d{6}(-\d+)?\.abk$/;
 
 export type HasilAntreBackup =
 	| { ok: true; nama: string; ukuran: number }

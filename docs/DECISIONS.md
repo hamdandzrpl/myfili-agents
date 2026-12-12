@@ -657,6 +657,33 @@ kalau mau membalik keputusan, baca konsekuensinya dulu.
 - **Kalau dibalik:** menambah `tarif_satuan` adalah jalur bersih jangka panjang; pindahkan tarif
   harian ke situ dan kembalikan arti `gaji_pokok` ke satu arti.
 
+## 2026-12-12 - Google Sheets jadi cermin, bukan tempat menulis
+
+- **Keputusan:** pembukuan tetap ditulis ke SQLite (`data/pembukuan.db`) dan hanya ke sana.
+  Google Sheets adalah **salinan** yang ditimpa penuh tiap sinkron; pemulihan hanya lewat
+  permintaan eksplisit pemilik, dan selalu lewat database staging + tukar saat boot.
+- **Alasan:** dua penulis pada satu buku bisa menghasilkan jurnal tidak seimbang tanpa ada yang
+  sadar. Database asli punya trigger append-only dan pemeriksaan debit = kredit; Sheets tidak
+  punya keduanya. Yang dibutuhkan pemilik bukan "mengedit di sheet", melainkan **tahu di mana
+  datanya dan mana yang terbaru** — itu dijawab tab `Status` + tautan spreadsheet.
+- **Konsekuensi:**
+  - Sinkron menulis semua tab lalu `Status` **paling akhir**; sheet setengah jadi tidak pernah
+    terlihat "bisa dipulihkan".
+  - Penanda sinkron (spreadsheet_id, sidik terakhir) disimpan di **berkas** `data/sheets.json`,
+    bukan tabel `pengaturan`, karena `pengaturan` ikut dihitung dalam sidik isi data.
+  - Pemulihan menolak kalau sheet memuat lebih sedikit jurnal daripada database sekarang,
+    kecuali `paksa=true` — pagar terhadap "salah dikit, mundur ke data lama".
+  - Verifikasi sidik dihitung dari **database hasil**, bukan teks sheet, supaya sheet dari versi
+    aplikasi lebih baru (kolom tambahan) tetap bisa dipulihkan.
+  - Cermin memuat **semua** tabel buku termasuk gaji dan nomor rekening karyawan; itu disengaja
+    supaya pemulihan tidak menghapus data gaji. Konsekuensinya sheet hanya dibagikan ke email
+    pemilik, tidak pernah publik.
+- **Ditolak dengan sadar:** sinkron dua arah, dan membiarkan pemilik mengetik transaksi di tab
+  `Buku`. Kalau nanti dibutuhkan, bentuk yang aman adalah tab `Catatan` terpisah yang dibaca bot
+  lalu ditulis lewat jalur normal.
+- **Kalau dibalik:** memindahkan sumber kebenaran ke Sheets berarti membangun ulang jaminan
+  balance, audit, dan nomor urut di luar SQLite — jauh lebih besar daripada manfaatnya.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.

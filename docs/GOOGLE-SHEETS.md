@@ -1,0 +1,240 @@
+# Google Sheets — panduan dari nol sampai jalan
+
+Dokumen ini untuk pemilik. Tidak perlu paham kode. Ikuti urutannya; setiap langkah
+menyebut apa yang harus terlihat di layar supaya Anda tahu langkahnya berhasil.
+
+---
+
+## 0. Apa yang sebenarnya terjadi (baca 1 menit)
+
+Bayangkan buku kas Anda punya **dua tempat**:
+
+| Tempat | Perannya |
+|---|---|
+| Database di server (`data/pembukuan.db`) | **Buku asli.** Semua pencatatan masuk ke sini. Ini yang dipakai bot untuk menjawab. |
+| Google Sheets | **Fotokopi rapi.** Bot menyalin isi buku asli ke sini tiap beberapa menit. |
+
+Kenapa bukan Sheets yang jadi buku asli? Karena kalau dua orang (atau bot dan Anda)
+menulis di tempat yang sama, angkanya bisa tidak seimbang tanpa ada yang sadar.
+Dengan cara ini, Sheets selalu **salinan** — tidak mungkin merusak pembukuan.
+
+Kegunaan Sheets:
+
+1. **Anda bisa melihat** pembukuan dari HP kapan saja, tanpa buka panel server.
+2. **Tahu data mana yang terbaru.** Tab `Status` di sheet menunjukkan kapan terakhir
+   sinkron dan berapa jurnal saat itu. Tidak perlu menebak "ini data yang mana".
+3. **Pemulihan.** Kalau server hilang total, isi sheet bisa dimuat kembali menjadi
+   database. Ini jalur kedua; jalur pertama tetap berkas `.abk` (lebih lengkap).
+
+Kalau Sheets mati atau kredensialnya salah, **pembukuan tetap jalan normal**. Yang
+hilang hanya salinan dan kemampuan memulihkan dari sheet.
+
+---
+
+## 1. Buat project di Google Cloud
+
+1. Buka <https://console.cloud.google.com/>. Login dengan akun Google Anda.
+2. Di bar atas ada pemilih project. Klik, lalu **New Project**.
+3. Nama project: misalnya `pembukuan-fili`. Lokasi biarkan default. Klik **Create**.
+4. Tunggu beberapa detik, lalu **pilih project itu** di pemilih project.
+
+Yang harus terlihat: nama project Anda di bar atas, bukan "My First Project".
+
+---
+
+## 2. Aktifkan dua API
+
+Bot butuh dua layanan Google: **Sheets** (untuk menulis tab) dan **Drive** (untuk
+membuat file spreadsheet dan membagikannya ke email Anda).
+
+1. Buka <https://console.cloud.google.com/apis/library>.
+2. Cari **Google Sheets API** → klik → **Enable**.
+3. Kembali ke halaman library, cari **Google Drive API** → klik → **Enable**.
+
+Yang harus terlihat: kedua halaman menampilkan tombol **Manage**, bukan **Enable**
+(artinya sudah aktif). Kalau lupa langkah ini, bot akan menjawab
+`api_belum_aktif` dan menyebut nama API yang kurang.
+
+---
+
+## 3. Buat "service account" (akun robot)
+
+Ini akun khusus untuk bot, bukan akun Anda. Bot menulis ke Sheets **sebagai** akun
+robot ini, lalu file-nya dibagikan ke email Anda supaya Anda bisa membukanya.
+
+1. Buka <https://console.cloud.google.com/iam-admin/serviceaccounts>.
+2. Klik **Create Service Account**.
+3. Nama: `pembukuan-bot`. Klik **Create and Continue**.
+4. Bagian "Grant this service account access to project" — **lewati saja**, klik
+   **Continue**, lalu **Done**. Tidak perlu peran apa pun di project.
+5. Di daftar, klik service account yang baru dibuat (emailnya seperti
+   `pembukuan-bot@pembukuan-fili.iam.gserviceaccount.com`).
+
+Yang harus terlihat: halaman detail service account dengan tab **Keys**.
+
+---
+
+## 4. Buat kunci JSON
+
+1. Di halaman service account, buka tab **Keys**.
+2. **Add Key** → **Create new key** → pilih **JSON** → **Create**.
+3. Berkas `.json` otomatis terunduh. **Simpan baik-baik**, isinya kunci rahasia.
+   Kalau hilang, buat kunci baru; jangan bagikan berkas ini ke siapa pun.
+
+Isi berkas itu kurang lebih:
+
+```json
+{
+  "type": "service_account",
+  "project_id": "pembukuan-fili",
+  "private_key_id": "...",
+  "private_key": "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n",
+  "client_email": "pembukuan-bot@pembukuan-fili.iam.gserviceaccount.com",
+  "client_id": "..."
+}
+```
+
+Yang penting: `client_email` dan `private_key`. Itu yang dipakai bot.
+
+---
+
+## 5. Ubah jadi base64 (supaya tidak rusak di panel)
+
+`private_key` berisi banyak baris baru. Kalau ditempel langsung ke panel, baris
+barunya sering berubah jadi spasi dan kunci jadi tidak sah. Base64 menghilangkan
+masalah itu.
+
+**Di Windows** (PowerShell), dari folder tempat berkas JSON tadi disimpan:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("pembukuan-fili-abc123.json")) | Set-Clipboard
+```
+
+Ganti nama berkasnya sesuai yang terunduh. Perintah itu menyalin hasil base64 ke
+clipboard — tempel nanti di langkah 6. Bentuknya satu baris panjang huruf/angka
+tanpa spasi.
+
+**Alternatif tanpa PowerShell:** buka berkas JSON di Notepad, salin seluruh isinya
+apa adanya (termasuk kurung kurawal). Bot menerima JSON utuh juga. Base64 hanya
+lebih aman.
+
+---
+
+## 6. Isi di panel (Environment Variables)
+
+Buka panel Pterodactyl → server Anda → tab **Startup** (atau **Environment**),
+lalu isi:
+
+| Variabel | Nilai | Wajib? |
+|---|---|---|
+| `BUKU_SHEETS` | `true` | Ya, untuk menyalakan fitur |
+| `GOOGLE_SA_JSON` | hasil base64 dari langkah 5 (atau JSON utuh) | Ya |
+| `BUKU_SHEETS_MENIT` | `15` (sinkron tiap 15 menit). `0` = hanya lewat perintah chat | Tidak |
+| `BUKU_SHEETS_BAGIKAN` | email Google Anda, mis. `nama@gmail.com` (pisah koma kalau lebih dari satu) | Disarankan |
+
+Catatan: `BUKU_ENABLED` harus sudah `true` (pembukuan menyala). Sheets menumpang
+pada pembukuan; tanpa pembukuan tidak ada yang dicerminkan.
+
+Setelah mengisi, **Restart** server.
+
+---
+
+## 7. Cek dari chat WhatsApp
+
+Kirim ke bot:
+
+> cek status sheets
+
+Bot memanggil `status_sheets` dan menjawab sesuatu seperti:
+
+```
+Sinkron Sheets: menyala
+Jeda sinkron otomatis: tiap 15 menit
+Kredensial Google: terbaca (pembukuan-bot@pembukuan-fili.iam.gserviceaccount.com)
+Spreadsheet: belum dibuat (jalankan sinkron_sheets)
+Sinkron terakhir: belum pernah
+```
+
+Lalu:
+
+> sinkron sheets sekarang
+
+Bot membuat spreadsheet baru, menulis semua data, membagikannya ke email Anda, dan
+mengirim tautannya. Buka tautan itu di HP atau komputer.
+
+Yang harus terlihat di spreadsheet:
+
+| Tab | Isi |
+|---|---|
+| `Status` | kapan terakhir sinkron, jumlah jurnal, sidik data |
+| `Buku` | daftar jurnal yang bisa dibaca manusia (tanggal, keterangan, debit, kredit) |
+| `Rekap` | rekap per bulan + saldo kas |
+| `_data` | data mentah untuk pemulihan. **Jangan diedit.** |
+
+Sinkron berikutnya berjalan otomatis tiap 15 menit (kalau `BUKU_SHEETS_MENIT` diisi).
+Kalau data tidak berubah, bot tidak mengunggah ulang — hemat kuota.
+
+---
+
+## 8. Kalau ada masalah
+
+Bot selalu menyebut kode dan penjelasan. Artinya:
+
+| Kode | Arti | Yang dilakukan |
+|---|---|---|
+| `mati` | `BUKU_SHEETS` belum `true` | Isi `BUKU_SHEETS=true`, restart |
+| `kredensial_kosong` | `GOOGLE_SA_JSON` kosong | Isi dari langkah 5 |
+| `kredensial_rusak` | JSON/base64 tidak terbaca | Ulangi langkah 5, tempel ulang |
+| `api_belum_aktif` | Sheets/Drive API belum diaktifkan | Ulangi langkah 2 |
+| `tidak_ada_akses` | Sheet ada tapi tidak bisa dibuka | Hapus spreadsheet lama, sinkron ulang (bot membuat baru) |
+| `tidak_ditemukan` | Spreadsheet sudah dihapus di Drive | Sinkron ulang; bot membuat yang baru |
+| `batas_laju` | Google menolak karena terlalu sering | Tunggu beberapa menit, coba lagi |
+| `kredensial_salah` | Kunci ditolak Google | Kunci sudah dicabut/dihapus; buat kunci baru (langkah 4) |
+| `jaringan` | Server tidak bisa menghubungi Google | Cek koneksi server, coba lagi |
+
+---
+
+## 9. Memulihkan dari Sheets (hati-hati)
+
+Ini **bukan** langkah sehari-hari. Pakai hanya kalau database di server rusak atau
+hilang dan Anda ingin kembali ke isi sheet.
+
+1. **Pratinjau dulu** — chat: `pratinjau pulih sheets`. Bot membandingkan isi sheet
+   dengan database sekarang dan memberi tahu mana yang lebih baru.
+2. Kalau sheet **lebih tua** (jumlah jurnal di sheet lebih sedikit), bot **menolak**
+   secara default. Ini pagar supaya data terbaru tidak hilang tanpa sadar.
+3. Kalau Anda yakin: `pulihkan dari sheets`. Bot membangun database baru di tempat
+   penampungan, memeriksa isinya, lalu meminta Anda **restart server**.
+4. Saat restart, database lama **tidak dihapus**: disimpan sebagai
+   `pembukuan.sebelum-pulih-<waktu>.db`. Jadi masih bisa kembali.
+
+Yang tidak dipulihkan dari Sheets: memori chat (`agent.db`), `.env`, dan `auth_state/`.
+Untuk itu gunakan paket `.abk`.
+
+**Penting soal isi sheet:** karena sheet adalah salinan lengkap buku, tab `_data` ikut
+memuat **semua** tabel buku — termasuk data gaji (karyawan, absensi, payroll) dan
+**nomor rekening karyawan**. Ini disengaja: tanpa itu, pemulihan dari sheet akan
+menghapus data gaji. Karena itu:
+
+- Jangan bagikan spreadsheet ini ke siapa pun selain pemilik.
+- Jangan jadikan sheet "public" atau "anyone with the link".
+- Kalau ada karyawan/akuntan yang perlu melihat, buat spreadsheet terpisah untuk
+  mereka, jangan pakai yang ini.
+
+Nomor rekening **tidak** muncul di tab `Buku` atau `Rekap` (keduanya hanya jurnal dan
+ringkasan). Ia hanya ada di `_data`, yang memang data mentah untuk pemulihan dan
+sebaiknya tidak dibuka-buka.
+
+---
+
+## 10. Bedanya dengan berkas `.abk`
+
+| | Google Sheets | Paket `.abk` |
+|---|---|---|
+| Isi | Satu buku: jurnal, akun, usaha, gaji, absensi, faktur | **Semua** database + memori + pengaturan |
+| Cara lihat | Buka di HP, langsung terbaca | Perlu dibuka dengan `BACKUP_PASSPHRASE` |
+| Kapan terbaru | Tiap 15 menit | Tiap jam (dibuat), dikirim sekali sehari |
+| Kegunaan utama | Melihat & memulihkan satu buku | Pemulihan lengkap kalau server hilang |
+
+Keduanya berjalan bersamaan. Sheets membuat Anda **tahu posisi data**; `.abk`
+menjadi jaring pengaman terakhir.

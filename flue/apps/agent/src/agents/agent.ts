@@ -77,6 +77,13 @@ import {
 import { webSearch } from '../tools/search.ts';
 import { sekarangWib } from '../waktu.ts';
 import {
+	pratinjauPulihSheetsTool,
+	pulihkanDariSheetsTool,
+	ringkasSheetsUntukInstruksi,
+	sinkronSheetsTool,
+	statusSheetsTool,
+} from '../tools/sheets.ts';
+import { sheetsAktif } from '../buku/sheets/google.ts';import {
 	bersihkanBerkasTool,
 	batalRestartTool,
 	diagnosaTool,
@@ -235,6 +242,17 @@ export function Agent({ id }: AgentProps) {
 		useTool(backupBukuTool(jid));
 		useTool(jadwalkanLaporanTool(jid));
 		useTool(batalJadwalBukuTool(jid));
+
+		// Google Sheets: cermin data + pemulihan. Hanya pemilik, karena sheet
+		// memuat seluruh buku dan pemulihan menukar database saat boot. Saat
+		// BUKU_SHEETS mati, status_sheets tetap dipasang supaya pemilik bisa
+		// melihat bahwa fiturnya mati dan kenapa.
+		useTool(statusSheetsTool(jid));
+		if (sheetsAktif()) {
+			useTool(sinkronSheetsTool(jid));
+			useTool(pratinjauPulihSheetsTool(jid));
+			useTool(pulihkanDariSheetsTool(jid));
+		}
 	}
 
 	// Tool gaji hanya kalau BUKU_GAJI menyala. Admin boleh menyiapkan dan
@@ -347,6 +365,12 @@ export function Agent({ id }: AgentProps) {
 		useInstruction(
 			blokGaji(gaji.peran ?? '', gaji.pengguna?.usaha.nama, gaji.jumlah_buku),
 		);
+	}
+
+	// Blok Google Sheets hanya kalau fiturnya menyala dan nomornya berhak.
+	if (buku?.boleh_keuangan && sheetsAktif()) {
+		const ringkas = ringkasSheetsUntukInstruksi(jid);
+		if (ringkas) useInstruction(ringkas);
 	}
 
 	// Waktu sekarang SENGAJA ditaruh paling akhir. Isinya berubah tiap menit,

@@ -1,0 +1,573 @@
+// Uji cermin Google Sheets + pemulihan dari sheet, TANPA jaringan.
+//
+// Jalankan dari sandbox/: node test/uji-sheets.mjs
+//
+// Google ditiru: global fetch diganti dengan penyimpanan di memori yang meniru
+// endpoint Sheets v4 dan Drive v3 yang dipakai src/buku/sheets/google.ts. Yang
+// dibuktikan:
+//   1. Kredensial: JSON utuh, base64, dan newline "\n" yang rusak di panel.
+//   2. Sidik: isi tab _data bisa dibangun ulang jadi database yang sidiknya SAMA.
+//   3. Sinkron dilewati kalau isi data tidak berubah (hemat kuota).
+//   4. Tab Status memuat sidik dan jumlah jurnal.
+//   5. Pagar monoton: sheet lebih tua ditolak kecuali paksa=true.
+//   6. Sidik tidak cocok -> pemulihan dibatalkan, bukan setengah.
+//   7. Skema baru: kolom yang belum ada di DB lama tidak menggagalkan pemulihan.
+
+import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+const AKAR = resolve('data/uji-sheets');
+rmSync(AKAR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+mkdirSync(AKAR, { recursive: true });
+
+process.env.BUKU_DB = resolve(AKAR, 'pembukuan.db');
+process.env.BUKU_ENABLED = 'true';
+process.env.BUKU_SHEETS = 'true';
+process.env.BUKU_SHEETS_MENIT = '15';
+process.env.BUKU_SHEETS_BAGIKAN = 'pemilik@contoh.id';
+// Kunci RSA sungguhan dibuat saat uji, supaya penandatanganan JWT benar-benar
+// berjalan. Google-nya tetap ditiru: yang diuji adalah kode kita, bukan Google.
+const { generateKeyPairSync } = await import('node:crypto');
+const KUNCI_ASLI = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({
+	type: 'pkcs8',
+	format: 'pem',
+});
+// Bentuk yang sering masuk ke env panel: newline sudah jadi dua karakter "\\n".
+const KUNCI_PALSU = String(KUNCI_ASLI).replace(/\n/g, '\\n');
+process.env.GOOGLE_SA_JSON = JSON.stringify({
+	client_email: 'bot@proyek.iam.gserviceaccount.com',
+	private_key: KUNCI_PALSU,
+	token_uri: 'https://oauth2.googleapis.com/token',
+});
+
+let lulus = 0;
+let gagal = 0;
+function cek(nama, syarat, rincian) {
+	if (syarat) lulus += 1;
+	else gagal += 1;
+	console.log(`${syarat ? 'LULUS' : 'GAGAL'}  ${nama}${rincian === undefined ? '' : ` -> ${JSON.stringify(rincian)}`}`);
+}
+function bagian(judul) {
+	console.log(`\n--- ${judul} ---`);
+}
+
+// ---------------------------------------------------------------------------
+// Google tiruan
+// ---------------------------------------------------------------------------
+
+const sheet = new Map(); // id -> { judul, url, tab: Map<nama, rows[][]> }
+const folder = new Map(); // nama -> id
+let panggilanToken = 0;
+let panggilanTulis = 0;
+let panggilanAppend = 0;
+let modeGagal = null; // '403_api' | '429' | '404'
+let idBerikut = 1;
+
+function json(data, status = 200) {
+	return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+}
+
+function gagalMode() {
+	if (modeGagal === '403_api') {
+		return json({ error: { message: 'Google Sheets API has not been used in project 123 before or it is disabled.' } }, 403);
+	}
+	if (modeGagal === '429') return json({ error: { message: 'Quota exceeded' } }, 429);
+	if (modeGagal === '404') return json({ error: { message: 'Requested entity was not found.' } }, 404);
+	return null;
+}
+
+function uraiRange(encoded) {
+	const teks = decodeURIComponent(encoded);
+	const pisah = teks.lastIndexOf('!');
+	if (pisah < 0) return { tab: teks, sel: '' };
+	return { tab: teks.slice(0, pisah), sel: teks.slice(pisah + 1) };
+}
+
+globalThis.fetch = async (url, init = {}) => {
+	const u = String(url);
+	const metode = (init.method ?? 'GET').toUpperCase();
+
+	if (u.includes('oauth2.googleapis.com/token')) {
+		panggilanToken += 1;
+		return json({ access_token: 'token-uji', expires_in: 3600 });
+	}
+
+	const paksa = gagalMode();
+	if (paksa && !u.includes('upload/drive')) return paksa;
+
+	// Drive: cari/buat folder
+	if (u.includes('googleapis.com/drive/v3/files') && !u.includes('upload')) {
+		if (u.includes('/permissions')) return json({});
+		if (metode === 'GET') {
+			const q = decodeURIComponent(new URL(u).searchParams.get('q') ?? '');
+			const m = /name = '([^']+)'/.exec(q);
+			const nama = m?.[1];
+			if (nama && folder.has(nama)) return json({ files: [{ id: folder.get(nama) }] });
+			return json({ files: [] });
+		}
+		if (metode === 'POST') {
+			const body = JSON.parse(String(init.body ?? '{}'));
+			const id = `folder-${idBerikut++}`;
+			if (body.name) folder.set(body.name, id);
+			return json({ id });
+		}
+	}
+
+	// Drive: unggah berkas (multipart). Balas ID + link.
+	if (u.includes('upload/drive/v3/files')) {
+		const id = `berkas-${idBerikut++}`;
+		return json({ id, webViewLink: `https://drive.google.com/file/d/${id}/view` });
+	}
+
+	// Sheets: buat spreadsheet
+	if (u.endsWith('/v4/spreadsheets') && metode === 'POST') {
+		const body = JSON.parse(String(init.body ?? '{}'));
+		const id = `sheet-${idBerikut++}`;
+		const tab = new Map();
+		for (const s of body.sheets ?? []) tab.set(s.properties.title, []);
+		sheet.set(id, {
+			judul: body.properties?.title ?? '',
+			url: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+			tab,
+		});
+		return json({
+			spreadsheetId: id,
+			spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+			properties: { title: body.properties?.title },
+			sheets: [...tab.keys()].map((t) => ({ properties: { title: t } })),
+		});
+	}
+
+	// Sheets: info
+	if (/\/v4\/spreadsheets\/[^/]+(\?|$)/.test(u) && metode === 'GET') {
+		const id = /\/v4\/spreadsheets\/([^/?]+)/.exec(u)?.[1];
+		const s = sheet.get(id);
+		if (!s) return json({ error: { message: 'not found' } }, 404);
+		return json({
+			spreadsheetId: id,
+			spreadsheetUrl: s.url,
+			properties: { title: s.judul },
+			sheets: [...s.tab.keys()].map((t) => ({ properties: { title: t } })),
+		});
+	}
+
+	// Sheets: batchUpdate (tambah tab)
+	if (u.includes(':batchUpdate')) {
+		const id = /\/v4\/spreadsheets\/([^/]+):batchUpdate/.exec(u)?.[1];
+		const s = sheet.get(id);
+		const body = JSON.parse(String(init.body ?? '{}'));
+		for (const r of body.requests ?? []) {
+			const judul = r.addSheet?.properties?.title;
+			if (judul && !s.tab.has(judul)) s.tab.set(judul, []);
+		}
+		return json({});
+	}
+
+	// Sheets: kosongkan
+	if (u.includes(':clear')) {
+		const id = /\/v4\/spreadsheets\/([^/]+)\/values\//.exec(u)?.[1];
+		const { tab } = uraiRange(/\/values\/([^:]+):clear/.exec(u)?.[1] ?? '');
+		sheet.get(id)?.tab.set(tab, []);
+		return json({});
+	}
+
+	// Sheets: append
+	if (u.includes(':append')) {
+		const id = /\/v4\/spreadsheets\/([^/]+)\/values\//.exec(u)?.[1];
+		const { tab } = uraiRange(/\/values\/([^:]+):append/.exec(u)?.[1] ?? '');
+		const body = JSON.parse(String(init.body ?? '{}'));
+		const s = sheet.get(id);
+		const lama = s.tab.get(tab) ?? [];
+		s.tab.set(tab, [...lama, ...(body.values ?? [])]);
+		panggilanAppend += 1;
+		return json({});
+	}
+
+	// Sheets: PUT values
+	if (u.includes('/values/') && metode === 'PUT') {
+		const id = /\/v4\/spreadsheets\/([^/]+)\/values\//.exec(u)?.[1];
+		const { tab } = uraiRange(/\/values\/([^/?]+)/.exec(u)?.[1] ?? '');
+		const body = JSON.parse(String(init.body ?? '{}'));
+		sheet.get(id)?.tab.set(tab, body.values ?? []);
+		panggilanTulis += 1;
+		return json({});
+	}
+
+	// Sheets: GET values
+	if (u.includes('/values/') && metode === 'GET') {
+		const id = /\/v4\/spreadsheets\/([^/]+)\/values\//.exec(u)?.[1];
+		const { tab } = uraiRange(/\/values\/([^/?]+)/.exec(u)?.[1] ?? '');
+		const s = sheet.get(id);
+		if (!s) return json({ error: { message: 'not found' } }, 404);
+		return json({ values: s.tab.get(tab) ?? [] });
+	}
+
+	return json({ error: { message: `tidak ditiru: ${metode} ${u}` } }, 500);
+};
+
+// ---------------------------------------------------------------------------
+// Impor modul SETELAH fetch tiruan terpasang
+// ---------------------------------------------------------------------------
+
+const { aturUsahaTool, catatTransaksiTool } = await import('../src/tools/buku.ts');
+const { koneksiBuku, tutupBukuDb } = await import('../src/buku/db.ts');
+const { hitungSidik } = await import('../src/backup/sidik.ts');
+const google = await import('../src/buku/sheets/google.ts');
+const sinkron = await import('../src/buku/sheets/sinkron.ts');
+const pulih = await import('../src/buku/sheets/pulihkan.ts');
+
+const OWNER = '628111222333@s.whatsapp.net';
+
+// ---------------------------------------------------------------------------
+// 1. Kredensial
+// ---------------------------------------------------------------------------
+bagian('1. Kredensial service account');
+{
+	google.lupakanKredensial();
+	const k = google.bacaKredensial();
+	cek('email service account terbaca', k.client_email === 'bot@proyek.iam.gserviceaccount.com', k.client_email);
+	cek('private key "\\n" diubah jadi newline asli', k.private_key.includes('\n') && !k.private_key.includes('\\n'));
+
+	// Base64
+	process.env.GOOGLE_SA_JSON = Buffer.from(
+		JSON.stringify({ client_email: 'b64@contoh.id', private_key: KUNCI_PALSU.replace(/\\n/g, '\n') }),
+		'utf8',
+	).toString('base64');
+	google.lupakanKredensial();
+	cek('base64 terbaca', google.bacaKredensial().client_email === 'b64@contoh.id');
+
+	// Kembali ke JSON
+	process.env.GOOGLE_SA_JSON = JSON.stringify({
+		client_email: 'bot@proyek.iam.gserviceaccount.com',
+		private_key: KUNCI_PALSU,
+		token_uri: 'https://oauth2.googleapis.com/token',
+	});
+	google.lupakanKredensial();
+
+	// Kosong -> galat yang jelas, bukan crash
+	const simpan = process.env.GOOGLE_SA_JSON;
+	process.env.GOOGLE_SA_JSON = '';
+	google.lupakanKredensial();
+	let kodeKosong = null;
+	try {
+		google.bacaKredensial();
+	} catch (error) {
+		kodeKosong = error.kode;
+	}
+	cek('kredensial kosong -> kode kredensial_kosong', kodeKosong === 'kredensial_kosong', kodeKosong);
+	process.env.GOOGLE_SA_JSON = simpan;
+	google.lupakanKredensial();
+
+	cek('sheetsAktif() benar', google.sheetsAktif() === true);
+	cek('jeda bawaan 15 menit', google.jedaMenitSheets() === 15, google.jedaMenitSheets());
+}
+
+// ---------------------------------------------------------------------------
+// 2. Buku + transaksi
+// ---------------------------------------------------------------------------
+bagian('2. Siapkan buku dan transaksi');
+const setup = await aturUsahaTool(OWNER).run({
+	data: { nama: 'Warung Uji', jenis_usaha: 'dagang', saldo_awal: 2_000_000 },
+});
+cek('buku dibuat', setup.output.ok === true, setup.output.usaha_id);
+const usahaId = setup.output.usaha_id;
+
+const jual = await catatTransaksiTool(OWNER).run({
+	data: { jenis: 'masuk', jumlah: 150_000, keterangan: 'jual pagi', kategori: 'Penjualan' },
+});
+cek('transaksi pertama tercatat', jual.output.ok === true, jual.output.kode);
+
+const beli = await catatTransaksiTool(OWNER).run({
+	data: { jenis: 'keluar', jumlah: 50_000, keterangan: 'beli gas', kategori: 'Pembelian' },
+});
+cek('transaksi kedua tercatat', beli.output.ok === true, beli.output.kode);
+
+const sidikLokal = sinkron.sidikCermin(sinkron.susunDataCermin(koneksiBuku(), usahaId).baris);
+
+// ---------------------------------------------------------------------------
+// 3. Sinkron
+// ---------------------------------------------------------------------------
+bagian('3. Sinkron pertama');
+const s1 = await sinkron.sinkronUsaha(usahaId);
+cek('sinkron berhasil', s1.ok === true, s1.kode ?? s1.alasan);
+cek('spreadsheet dibuat', Boolean(s1.spreadsheet_id), s1.spreadsheet_id);
+cek('URL spreadsheet ada', String(s1.url ?? '').startsWith('https://docs.google.com/spreadsheets'), s1.url);
+cek('tab _data/Buku/Rekap/Status ada', [...sinkron.TAB_CERMIN].every((t) => sheet.get(s1.spreadsheet_id).tab.has(t)));
+cek('sidik sheet = sidik lokal', s1.sidik === sidikLokal, { sheet: s1.sidik, lokal: sidikLokal });
+cek('jumlah baris data > 0', (s1.baris_data ?? 0) > 0, s1.baris_data);
+
+{
+	const tab = sheet.get(s1.spreadsheet_id).tab;
+	const data = tab.get('_data');
+	cek('_data punya judul tabel/id/json', JSON.stringify(data[0]) === JSON.stringify(['tabel', 'id', 'json']), data[0]);
+	const adaJurnal = data.some((r) => r[0] === 'jurnal');
+	const adaUsaha = data.some((r) => r[0] === 'usaha');
+	const adaNomorUrut = data.some((r) => r[0] === 'nomor_urut');
+	cek('_data memuat jurnal', adaJurnal);
+	cek('_data memuat usaha', adaUsaha);
+	cek('_data memuat nomor_urut (penomoran tidak reset setelah pulih)', adaNomorUrut);
+
+	const status = tab.get('Status');
+	const peta = Object.fromEntries(status.slice(1).map((r) => [r[0], r[1]]));
+	cek('Status memuat sidik', peta.sidik === sidikLokal, peta.sidik);
+	cek('Status memuat jumlah_jurnal', Number(peta.jumlah_jurnal) > 0, peta.jumlah_jurnal);
+	cek('Status memuat versi_sheets', peta.versi_sheets === '1', peta.versi_sheets);
+
+	const buku = tab.get('Buku');
+	cek('tab Buku punya baris jurnal', buku.length > 1, buku.length);
+	const rekap = tab.get('Rekap');
+	cek('tab Rekap punya baris bulan', rekap.length > 1, rekap.length);
+}
+
+// ---------------------------------------------------------------------------
+// 4. Sinkron kedua: tidak ada perubahan -> dilewati
+// ---------------------------------------------------------------------------
+bagian('4. Sinkron tanpa perubahan dilewati');
+{
+	const tulisSebelum = panggilanTulis;
+	const s2 = await sinkron.sinkronUsaha(usahaId);
+	cek('sinkron kedua dilewati', s2.ok === true && s2.dilewati === true, { dilewati: s2.dilewati });
+	cek('tidak ada penulisan ke Google', panggilanTulis === tulisSebelum, { sebelum: tulisSebelum, sesudah: panggilanTulis });
+
+	// paksa=true harus menulis walau tidak berubah
+	const s3 = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('paksa=true tetap menulis', s3.ok === true && !s3.dilewati, { dilewati: s3.dilewati });
+}
+
+// ---------------------------------------------------------------------------
+// 5. Pratinjau + pemulihan
+// ---------------------------------------------------------------------------
+bagian('5. Pratinjau dan pemulihan dari sheet');
+{
+	const p = await pulih.pratinjauPulihSheet(usahaId);
+	cek('pratinjau berhasil', p.ok === true, p.kode ?? p.alasan);
+	cek('pratinjau: sheet tidak lebih tua', p.lebih_tua === false);
+	cek('pratinjau: jumlah jurnal sheet = server', p.sheet.jumlah_jurnal === p.sekarang.jumlah_jurnal, {
+		sheet: p.sheet.jumlah_jurnal,
+		server: p.sekarang.jumlah_jurnal,
+	});
+	cek('pratinjau: sidik sheet ada', Boolean(p.sheet.sidik));
+
+	const t = await pulih.terapkanPulihSheet(usahaId);
+	cek('pemulihan membangun database', t.ok === true, { kode: t.kode, alasan: t.alasan });
+	cek('staging dibuat', Boolean(t.direktori) && existsSync(resolve(AKAR, 'restore-sheets', t.stamp, 'pembukuan.db')), t.direktori);
+	cek('sidik hasil = sidik asli', t.sidik === sidikLokal, { hasil: t.sidik, asli: sidikLokal });
+	cek('penanda rencana.json ditulis', existsSync(resolve(AKAR, 'restore-sheets', 'rencana.json')));
+
+	// Periksa isi database hasil pulih benar-benar sama
+	const dbHasil = new DatabaseSync(resolve(AKAR, 'restore-sheets', t.stamp, 'pembukuan.db'), { readOnly: true });
+	const nJurnal = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal').get().n;
+	const nBaris = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal_baris').get().n;
+	const nNomor = dbHasil.prepare('SELECT COUNT(*) AS n FROM nomor_urut').get().n;
+	const totalDebit = dbHasil.prepare('SELECT SUM(debit) AS n FROM jurnal_baris').get().n;
+	const totalKredit = dbHasil.prepare('SELECT SUM(kredit) AS n FROM jurnal_baris').get().n;
+	dbHasil.close();
+
+	cek('database hasil punya jurnal', nJurnal > 0, nJurnal);
+	cek('database hasil punya baris jurnal', nBaris > 0, nBaris);
+	cek('database hasil mempertahankan nomor_urut', nNomor > 0, nNomor);
+	cek('jurnal hasil tetap balance (debit = kredit)', totalDebit === totalKredit, { totalDebit, totalKredit });
+
+	// Bersihkan penanda supaya uji berikutnya tidak dianggap "sudah ada rencana"
+	rmSync(resolve(AKAR, 'restore-sheets'), { recursive: true, force: true });
+}
+
+// ---------------------------------------------------------------------------
+// 6. Pagar monoton
+// ---------------------------------------------------------------------------
+bagian('6. Pagar monoton: sheet lebih tua ditolak');
+{
+	// Sinkron dulu supaya sheet berisi keadaan sekarang.
+	await sinkron.sinkronUsaha(usahaId, { paksa: true });
+
+	// Tambah transaksi baru -> server sekarang lebih banyak jurnalnya.
+	const tambahan = await catatTransaksiTool(OWNER).run({
+		data: { jenis: 'masuk', jumlah: 25_000, keterangan: 'jual sore', kategori: 'Penjualan' },
+	});
+	cek('transaksi tambahan tercatat', tambahan.output.ok === true, tambahan.output.kode);
+
+	const p = await pulih.pratinjauPulihSheet(usahaId);
+	cek('pratinjau mendeteksi sheet lebih tua', p.lebih_tua === true, {
+		sheet: p.sheet.jumlah_jurnal,
+		server: p.sekarang.jumlah_jurnal,
+	});
+
+	const tolak = await pulih.terapkanPulihSheet(usahaId);
+	cek('pemulihan lebih tua DITOLAK', tolak.ok === false && tolak.kode === 'lebih_tua', tolak.kode);
+	cek('pesan menyebut mundur ke data lama', /MUNDUR/.test(tolak.alasan ?? ''), tolak.alasan);
+
+	// Data sekarang harus utuh: penolakan tidak boleh mengubah apa pun.
+	const sekarang = koneksiBuku().prepare('SELECT COUNT(*) AS n FROM jurnal').get().n;
+	cek('database sekarang tidak tersentuh', sekarang === p.sekarang.jumlah_jurnal, sekarang);
+	cek('tidak ada penanda rencana setelah ditolak', !existsSync(resolve(AKAR, 'restore-sheets', 'rencana.json')));
+
+	// paksa=true boleh
+	const paksa = await pulih.terapkanPulihSheet(usahaId, { paksa: true });
+	cek('paksa=true tetap bisa memulihkan', paksa.ok === true, paksa.kode ?? paksa.alasan);
+	rmSync(resolve(AKAR, 'restore-sheets'), { recursive: true, force: true });
+}
+
+// ---------------------------------------------------------------------------
+// 7. Sidik tidak cocok -> dibatalkan
+// ---------------------------------------------------------------------------
+bagian('7. Sidik tidak cocok membatalkan pemulihan');
+{
+	await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	const id = sinkron.spreadsheetTersimpan(usahaId);
+
+	// Rusak isi _data TANPA merusak relasi: ubah keterangan satu baris jurnal.
+	// Sidik jadi berbeda dari Status, tetapi semua foreign key tetap sah, jadi
+	// yang benar-benar diuji adalah pagar sidik, bukan pagar relasi.
+	const tab = sheet.get(id).tab;
+	const data = tab.get('_data');
+	const idx = data.findIndex((r) => r[0] === 'jurnal');
+	const obj = JSON.parse(data[idx][2]);
+	obj.keterangan = 'DIUBAH LANGSUNG DI SHEET';
+	data[idx] = ['jurnal', data[idx][1], JSON.stringify(obj)];
+	tab.set('_data', data);
+
+	const hasil = await pulih.terapkanPulihSheet(usahaId);
+	cek('pemulihan ditolak saat sidik beda', hasil.ok === false, hasil.kode);
+	cek('kode gagal_bangun', hasil.kode === 'gagal_bangun', hasil.kode);
+	cek('alasan menyebut sidik', /sidik/i.test(hasil.alasan ?? ''), hasil.alasan);
+	cek('tidak ada penanda rencana', !existsSync(resolve(AKAR, 'restore-sheets', 'rencana.json')));
+}
+
+// ---------------------------------------------------------------------------
+// 8. Galat Google dipetakan, bukan crash
+// ---------------------------------------------------------------------------
+bagian('8. Galat Google dipetakan ke kode yang bisa dijelaskan');
+{
+	modeGagal = '403_api';
+	const r = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('403 API belum aktif -> kode api_belum_aktif', r.ok === false && r.kode === 'api_belum_aktif', r.kode);
+	cek('pesan menyebut Google Cloud Console', /Google Cloud Console/.test(r.alasan ?? ''), r.alasan);
+
+	modeGagal = '429';
+	const r2 = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('429 -> kode batas_laju', r2.ok === false && r2.kode === 'batas_laju', r2.kode);
+
+	modeGagal = null;
+}
+
+// ---------------------------------------------------------------------------
+// 9. Skema lebih baru: kolom tak dikenal tidak menggagalkan pemulihan
+// ---------------------------------------------------------------------------
+bagian('9. Kolom baru di sheet tidak menggagalkan pemulihan');
+{
+	await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	const id = sinkron.spreadsheetTersimpan(usahaId);
+	const tab = sheet.get(id).tab;
+	const data = tab.get('_data');
+	// Tambahkan kolom asing "kolom_masa_depan" ke SEMUA baris jurnal (bukan
+	// baris baru). Ini meniru sheet yang ditulis aplikasi versi lebih baru:
+	// jumlah baris sama, hanya ada kolom yang belum dikenal skema sekarang.
+	let diubah = 0;
+	for (let i = 1; i < data.length; i += 1) {
+		if (data[i][0] !== 'jurnal') continue;
+		const obj = JSON.parse(data[i][2]);
+		obj.kolom_masa_depan = 'nilai-baru';
+		data[i] = ['jurnal', data[i][1], JSON.stringify(obj)];
+		diubah += 1;
+	}
+	tab.set('_data', data);
+	cek('baris jurnal diberi kolom asing', diubah > 0, diubah);
+
+	const hasil = await pulih.terapkanPulihSheet(usahaId, { paksa: true });
+	cek('kolom asing TIDAK menggagalkan pemulihan', hasil.ok === true, hasil.kode ?? hasil.alasan);
+	if (hasil.ok) {
+		// Pastikan isi jurnal tetap utuh: jumlah dan balance tidak berubah.
+		const dbHasil = new DatabaseSync(resolve(AKAR, 'restore-sheets', hasil.stamp, 'pembukuan.db'), {
+			readOnly: true,
+		});
+		const n = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal').get().n;
+		const debit = dbHasil.prepare('SELECT SUM(debit) AS n FROM jurnal_baris').get().n;
+		const kredit = dbHasil.prepare('SELECT SUM(kredit) AS n FROM jurnal_baris').get().n;
+		dbHasil.close();
+		cek('jurnal hasil tetap lengkap', n > 0, n);
+		cek('jurnal hasil tetap balance', debit === kredit, { debit, kredit });
+	}
+	rmSync(resolve(AKAR, 'restore-sheets'), { recursive: true, force: true });
+}
+
+// ---------------------------------------------------------------------------
+// 10. Fitur mati = nol panggilan
+// ---------------------------------------------------------------------------
+bagian('10. BUKU_SHEETS=false tidak menyentuh Google');
+{
+	process.env.BUKU_SHEETS = 'false';
+	const r = await sinkron.sinkronUsaha(usahaId);
+	cek('sinkron mengembalikan kode mati', r.ok === false && r.kode === 'mati', r.kode);
+	const semua = await sinkron.sinkronSemua();
+	cek('sinkronSemua kosong saat mati', semua.length === 0, semua.length);
+	process.env.BUKU_SHEETS = 'true';
+}
+
+// ---------------------------------------------------------------------------
+// 11. pulihkan-boot.mjs benar-benar menukar database saat boot
+// ---------------------------------------------------------------------------
+bagian('11. Boot menukar database dari sheet (cadangan dibuat, rencana dibersihkan)');
+{
+	const { mkdtempSync, copyFileSync, writeFileSync, readdirSync } = await import('node:fs');
+	const { tmpdir } = await import('node:os');
+	const { spawnSync } = await import('node:child_process');
+
+	const KERJA = mkdtempSync(resolve(tmpdir(), 'uji-boot-sheets-'));
+	const DATA = resolve(KERJA, 'data');
+	mkdirSync(resolve(DATA, 'restore-sheets', '20260101-000000'), { recursive: true });
+
+	// Database "sekarang" dan database "hasil pulih" sengaja berbeda isinya,
+	// supaya penukaran bisa dibuktikan dari isi, bukan dari keberadaan berkas.
+	const dbSekarang = new DatabaseSync(resolve(DATA, 'pembukuan.db'));
+	dbSekarang.exec("CREATE TABLE jejak (id INTEGER PRIMARY KEY, isi TEXT); INSERT INTO jejak (isi) VALUES ('lama');");
+	dbSekarang.close();
+
+	const staging = resolve(DATA, 'restore-sheets', '20260101-000000', 'pembukuan.db');
+	const dbBaru = new DatabaseSync(staging);
+	dbBaru.exec(
+		"CREATE TABLE jejak (id INTEGER PRIMARY KEY, isi TEXT); INSERT INTO jejak (isi) VALUES ('baru-1'), ('baru-2');",
+	);
+	dbBaru.close();
+
+	writeFileSync(
+		resolve(DATA, 'restore-sheets', 'rencana.json'),
+		JSON.stringify({ stamp: '20260101-000000', usaha_id: 1, per_tabel: [{ tabel: 'jejak', baris: 2 }], sidik: 'x' }),
+		'utf8',
+	);
+
+	const boot = spawnSync(process.execPath, [resolve(process.cwd(), 'pulihkan-boot.mjs')], {
+		cwd: KERJA,
+		encoding: 'utf8',
+	});
+	cek('pulihkan-boot keluar tanpa galat', boot.status === 0, { status: boot.status, err: boot.stderr });
+	cek('pesan menyebut rencana sheets', /rencana sheets ditemukan/.test(boot.stdout ?? ''), boot.stdout);
+
+	const sesudah = new DatabaseSync(resolve(DATA, 'pembukuan.db'), { readOnly: true });
+	const isi = sesudah.prepare('SELECT isi FROM jejak ORDER BY id').all().map((r) => r.isi);
+	sesudah.close();
+	cek('database ditukar ke isi sheet', isi.join(',') === 'baru-1,baru-2', isi);
+
+	cek(
+		'database lama disimpan sebagai cadangan',
+		readdirSync(KERJA).some((n) => n.startsWith('pembukuan.sebelum-pulih-')),
+		readdirSync(KERJA),
+	);
+	cek('laporan.json ditulis', existsSync(resolve(DATA, 'restore-sheets', 'laporan.json')));
+	cek('rencana.json dibersihkan', !existsSync(resolve(DATA, 'restore-sheets', 'rencana.json')));
+	cek('folder staging dibersihkan', !existsSync(resolve(DATA, 'restore-sheets', '20260101-000000')));
+
+	// Tanpa rencana: tidak melakukan apa pun (boot normal tidak tersentuh).
+	const boot2 = spawnSync(process.execPath, [resolve(process.cwd(), 'pulihkan-boot.mjs')], {
+		cwd: KERJA,
+		encoding: 'utf8',
+	});
+	cek('tanpa rencana: keluar bersih', boot2.status === 0, boot2.status);
+	cek('tanpa rencana: tidak ada baris [pulih]', !/\[pulih\]/.test(boot2.stdout ?? ''), boot2.stdout);
+
+	rmSync(KERJA, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+tutupBukuDb();
+console.log(`\n${lulus} cek lulus, ${gagal} gagal`);
+process.exit(gagal === 0 ? 0 : 1);

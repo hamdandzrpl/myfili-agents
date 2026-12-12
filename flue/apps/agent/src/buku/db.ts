@@ -646,3 +646,39 @@ export function sejarahJalan(batas = 10): Array<{ kunci: string; waktu: string }
 		.prepare('SELECT kunci, waktu FROM kunci_job ORDER BY waktu DESC LIMIT ?')
 		.all(Math.max(1, Math.min(50, batas))) as Array<{ kunci: string; waktu: string }>;
 }
+
+// ---------------------------------------------------------------------------
+// Pemulihan dari Google Sheets
+// ---------------------------------------------------------------------------
+//
+// Sheet hanya menyimpan data, bukan skema. Saat memulihkan, kita butuh database
+// kosong yang bentuknya SAMA dengan versi aplikasi sekarang, lalu isinya diisi
+// baris dari sheet. Fungsi ini membuat file baru + skema lengkap (termasuk
+// migrasi) tanpa menyentuh database yang sedang dipakai.
+//
+// File tujuan tidak boleh sama dengan BUKU_DB: pemanggil (sheets/pulihkan.ts)
+// menulisnya ke folder staging, lalu boot menukarnya seperti pemulihan .abk.
+
+export function buatDbKosong(jalur: string): void {
+	mkdirSync(dirname(jalur), { recursive: true });
+	const k = new DatabaseSync(jalur);
+	try {
+		k.exec(DDL);
+		if (versiSkema(k) < VERSI_SKEMA) {
+			migrasiUsahaMultiBuku(k);
+			migrasiGajiV6(k);
+			k.exec(`PRAGMA user_version = ${VERSI_SKEMA}`);
+		}
+	} finally {
+		k.close();
+	}
+}
+
+// Daftar kolom satu tabel pada database terbuka. Dipakai pemulih sheet: kolom
+// yang tidak ada di sheet dibiarkan memakai nilai bawaan, kolom sheet yang tidak
+// dikenal skema dilewati. Dengan begitu pemulihan tidak gagal hanya karena ada
+// kolom baru yang ditambahkan aplikasi versi lebih baru.
+export function kolomTabel(k: DatabaseSync, tabel: string): string[] {
+	const baris = k.prepare(`PRAGMA table_info(${tabel})`).all() as Array<{ name?: string }>;
+	return baris.map((b) => String(b.name ?? '')).filter(Boolean);
+}

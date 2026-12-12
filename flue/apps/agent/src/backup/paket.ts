@@ -88,6 +88,25 @@ export function stempel(d = new Date()): string {
 	return `${p.year}${p.month}${p.day}-${p.hour}${p.minute}${p.second}`;
 }
 
+// Nama paket hanya sampai DETIK. Kalau dua paket dibuat dalam detik yang sama
+// (mis. backup manual tepat sesudah backup terjadwal), nama keduanya sama dan
+// berkas pertama akan TERTIMPA — padahal catatan pengiriman menyimpan nama,
+// jadi paket yang tertimpa bisa dianggap sudah terkirim. `POLA_PAKET` sudah
+// mengenal akhiran `-2`, `-3`, dst., jadi di sini cukup mencari nama bebas.
+function jalurUnik(jalur: string): string {
+	if (!existsSync(jalur)) return jalur;
+	const dir = dirname(jalur);
+	const nama = basename(jalur);
+	const m = /^(backup-(?:ringkas|lengkap|folder)-\d{8}-\d{6})(?:-\d+)?(\.abk|\.rusak)?$/.exec(nama);
+	if (!m) return jalur;
+	const akhiran = m[2] ?? '';
+	for (let i = 2; i < 1000; i += 1) {
+		const calon = resolve(dir, `${m[1]}-${i}${akhiran}`);
+		if (!existsSync(calon)) return calon;
+	}
+	return jalur;
+}
+
 export function akarBackup(): string {
 	return resolve(process.cwd(), 'data', 'backup');
 }
@@ -284,7 +303,7 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 		let jalur: string;
 		if (mode === 'folder') {
 			// Berkas terpisah: bisa dibuka SQLite viewer tanpa alat apa pun.
-			jalur = resolve(dirTujuan, dasar);
+			jalur = jalurUnik(resolve(dirTujuan, dasar));
 			rmSync(jalur, { recursive: true, force: true });
 			mkdirSync(jalur, { recursive: true });
 			for (const e of entri) {
@@ -299,7 +318,7 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 					'Mode lengkap memuat kredensial WhatsApp dan wajib BACKUP_PASSPHRASE. Paket dibatalkan.',
 				);
 			}
-			jalur = resolve(dirTujuan, `${dasar}${AKHIRAN_PAKET}`);
+			jalur = jalurUnik(resolve(dirTujuan, `${dasar}${AKHIRAN_PAKET}`));
 			writeFileSync(jalur, enkripsi(buatZip(entri)));
 		}
 

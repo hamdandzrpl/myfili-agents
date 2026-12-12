@@ -7,6 +7,35 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **Pembaruan terakhir: 2026-12-12 (kedua).** Sesi ini: **cermin Google Sheets**. Keluhan
+> "lupa data taruh di mana, salah dikit mundur ke data lama, drive tidak menyelesaikan masalah"
+> dijawab dengan cermin otomatis: **SQLite tetap buku asli**, Google Sheets hanya salinan yang
+> bisa dibuka kapan saja dan dimuat balik. Modul baru `src/buku/sheets/` (google, sinkron,
+> penanda, pulihkan, jadwal) + `src/tools/sheets.ts` (4 tool pemilik: `status_sheets`,
+> `sinkron_sheets`, `pratinjau_pulih_sheets`, `pulihkan_dari_sheets`) + cabang pemulihan di
+> `pulihkan-boot.mjs`. Tab spreadsheet: `_data` (mentah untuk pulih), `Buku` (jurnal terbaca),
+> `Rekap` (bulanan + saldo), `Status` (**ditulis paling akhir**, berisi waktu sinkron + sidik).
+> Tanpa dependency baru: JWT RS256 lewat `node:crypto` + `fetch`. Env baru `BUKU_SHEETS`
+> (default false), `GOOGLE_SA_JSON` (JSON utuh atau base64), `BUKU_SHEETS_MENIT` (15),
+> `BUKU_SHEETS_BAGIKAN`.
+>
+> Dua bug nyata ditemukan uji: (1) penanda sinkron sempat disimpan di tabel `pengaturan`, padahal
+> tabel itu ikut dihitung dalam sidik isi data — akibatnya sidik berubah setiap penanda ditulis,
+> sinkron tak pernah "tidak berubah", dan pemulihan tak pernah cocok. Dipindah ke berkas
+> `data/sheets.json` (`penanda.ts`, tulis atomik). (2) `buatPaket` menamai berkas hanya sampai
+> detik; dua paket di detik yang sama **saling menimpa** dan catatan pengiriman menyimpan nama,
+> jadi paket bisa dianggap terkirim padahal hilang. Diperbaiki `jalurUnik()` di
+> `src/backup/paket.ts` (akhiran `-2`, `-3`, …); `POLA_PAKET_RINGKAS` (`kirim-wa.ts`) dan
+> `POLA_NAMA` (`impor-abk.ts`) diperluas menerima akhiran itu.
+>
+> Bukti: suite **2510 LULUS / 0 GAGAL / 7 DILEWATI**, `test/uji-sheets.mjs` 68 cek (Google
+> tiruan, fetch ditambal, kunci RSA dibuat saat uji) didaftarkan ke `jalankan-semua-uji.cmd`,
+> `uji-backup-saring-kirim.mjs` lulus 3× berturut, `npx vite build` sukses, boot nyata
+> `node boot.mjs` (`WA_ENABLED=false`) `/healthz` 200. Panduan pemilik:
+> `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
+> **Belum diuji dengan Google sungguhan dan belum diuji di panel.** Langkah pertama setelah
+> panel menyala: chat "cek status sheets" lalu "sinkron sheets sekarang", buka tautannya.
+>
 > **Pembaruan terakhir: 2026-12-12.** Sesi ini: **kirim berkas & backup diperbaiki** setelah
 > laporan panel "data berubah, autobackup jalan, tapi tidak ada berkas yang sampai". Tiga akar
 > masalah: (1) `src/kirim/antrean.ts` dulu hanya mencatat jeda setelah kirim sukses → 5 percobaan

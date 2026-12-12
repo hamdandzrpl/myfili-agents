@@ -12,8 +12,10 @@ transport WhatsApp + dua tool internet (`web_search`, `web_fetch`) + input gamba
 2026-12-03 ada **role pembukuan** di belakang flag `BUKU_ENABLED=false` (mesin, laporan teks,
 29 tool, ekspor XLSX/PDF/PNG/CSV/ZIP, berkas keluar, rekap harian terjadwal). Sejak
 2026-12-04 ada **gaji** di belakang flag sendiri `BUKU_GAJI=false` (18 tool, slip PDF/PNG,
-verifikasi karyawan, impor karyawan CSV/XLSX). Fitur bisnis lain tetap jangan ditambah sebelum
-diminta.
+verifikasi karyawan, impor karyawan CSV/XLSX). Sejak 2026-12-12 ada **cermin Google Sheets**
+di belakang `BUKU_SHEETS=false` (4 tool pemilik, sinkron otomatis, pemulihan dari sheet):
+**SQLite tetap buku asli**, Sheets hanya salinan yang bisa dibaca dan dimuat balik.
+Fitur bisnis lain tetap jangan ditambah sebelum diminta.
 Folder/package bernama `agent` / `agent-flue`; itu nama netral, bukan tanda semua fitur bisnis
 sudah ada.
 
@@ -85,6 +87,23 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Cermin Google Sheets (2026-12-12)**: `src/buku/sheets/` (google, sinkron, penanda, pulihkan,
+  jadwal) + `src/tools/sheets.ts` (4 tool pemilik: `status_sheets`, `sinkron_sheets`,
+  `pratinjau_pulih_sheets`, `pulihkan_dari_sheets`), cabang pemulihan di `pulihkan-boot.mjs`,
+  wiring di `src/jadwal.ts` (`JADWAL_UJI=sheets-sinkron`) dan `src/tools/devtools.ts`
+  (`jalan_job sheets-sinkron`). **SQLite tetap buku asli**; Sheets hanya cermin yang ditimpa
+  penuh tiap sinkron, tab `Status` ditulis paling akhir. Tanpa dependency baru (JWT RS256 via
+  `node:crypto` + `fetch`). Penanda sinkron di **berkas** `data/sheets.json`, bukan tabel
+  `pengaturan` (tabel itu ikut sidik, jadi penanda di sana membuat sidik berubah sendiri).
+  Pemulihan: pagar monoton (sheet lebih tua ditolak kecuali `paksa`), bangun DB di
+  `data/restore-sheets/<stamp>/`, verifikasi sidik dari **database hasil** vs `Status`,
+  `rencana.json` paling akhir, tukar saat boot dengan cadangan `pembukuan.sebelum-pulih-<stamp>.db`.
+  Dua bug nyata ditemukan uji: penanda-di-`pengaturan` di atas, dan `buatPaket` menimpa paket
+  bernama sama dalam detik yang sama (diperbaiki `jalurUnik()`; `POLA_PAKET_RINGKAS` dan
+  `POLA_NAMA` menerima akhiran `-2`). Uji baru `test/uji-sheets.mjs` (68 cek, Google tiruan),
+  suite **2510 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, boot nyata `/healthz` 200.
+  Panduan pemilik: `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
+  **Belum diuji dengan Google sungguhan; belum diuji di panel.**
 - **Kirim berkas & backup diperbaiki + jeda adaptif (2026-12-12)**: `src/kirim/antrean.ts` kini
   menahan baris yang gagal (`tungguUlang` + `jedaUlangMs` tumbuh 15s→5m; batas percobaan tetap 5),
   mencatat kegagalan permanen ke tabel `galat` untuk teks **dan** berkas, dan tidak membuat
@@ -389,7 +408,11 @@ sudah ada.
   (khusus uji; jeda dasar percobaan ulang setelah gagal), `KIRIM_GABUNG_MS` (default 4000; jendela
   gabung pesan masuk WhatsApp), `CUSTOM_KOMPAKSI_RESERVE` + `CUSTOM_KOMPAKSI_SIMPAN` (opsional; token
   sisa sebelum meringkas / token riwayat terbaru yang utuh; kosong = perilaku lama persis),
-  `CUSTOM_KOMPAKSI_MODEL` (opsional; model peringkas `provider/model`).
+  `CUSTOM_KOMPAKSI_MODEL` (opsional; model peringkas `provider/model`),
+  `BUKU_SHEETS` (default false; cermin Google Sheets + 4 tool pemilik),
+  `GOOGLE_SA_JSON` (isi JSON service account, boleh utuh boleh base64),
+  `BUKU_SHEETS_MENIT` (default 15; `0` = hanya lewat perintah chat),
+  `BUKU_SHEETS_BAGIKAN` (email pemilik yang diberi akses, pisah koma).
 - Kontrak API Flue yang dipakai: `docs/FLUE-CONTRACT.md`.
 
 ## Dokumen
@@ -409,6 +432,8 @@ Urutan baca untuk sesi baru:
 Pelengkap:
 
 - `docs/NEXT-SESSION.md` — prompt siap tempel untuk membuka sesi baru.
+- `docs/GOOGLE-SHEETS.md` — **untuk user**: panduan dari nol (Google Cloud → API → service
+  account → kunci JSON → base64 → panel), arti tiap kode galat, dan cara memulihkan dari sheet.
 - `docs/TES-BACKUP-WHATSAPP.md` — **untuk user**: langkah uji backup lewat WhatsApp dari lokal
   sampai panel, lengkap dengan keluaran yang diharapkan dan cara membuka berkas `.abk`.
 - `docs/PLAYBOOK.md` — cara meniru alur ini ke project lain tanpa kacau.

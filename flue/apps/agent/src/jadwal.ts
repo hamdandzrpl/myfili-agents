@@ -20,6 +20,7 @@ import {
 import { antreKeDev, antreKirim } from './notifikasi.ts';
 import { jalankanJenisJadwalSekarang, periksaJadwalBuku } from './buku/jadwal.ts';
 import { jalankanJobBackup, periksaJadwalBackup, type JenisJobBackup } from './backup/jadwal.ts';
+import { jalankanSheetsSekarang, periksaJadwalSheets } from './buku/sheets/jadwal.ts';
 import { rawatSampah } from './backup/reset.ts';
 import { sekarangWib } from './waktu.ts';
 
@@ -218,6 +219,16 @@ function periksa(awal = false): void {
 		tandai: (kunci) => tulisJob(kunci, kunci),
 	}).catch((error) => {
 		console.error('[jadwal] gagal memeriksa jadwal backup:', error);
+	});
+
+	// Cermin Google Sheets. Modulnya sendiri yang tahu apakah BUKU_SHEETS
+	// menyala; saat mati fungsi ini langsung kembali tanpa biaya.
+	void periksaJadwalSheets(d, {
+		awal,
+		sudahJalan: (kunci) => bacaJob(kunci) === kunci,
+		tandai: (kunci) => tulisJob(kunci, kunci),
+	}).catch((error) => {
+		console.error('[jadwal] gagal memeriksa jadwal sheets:', error);
 	});
 }
 
@@ -419,6 +430,19 @@ export function mulaiJadwal(app: Fetcher): void {
 			if (uji.startsWith('backup-') || uji === 'rawat-backup') {
 				void jalankanJobBackup(uji as JenisJobBackup).then((hasil) => {
 					console.log(`[jadwal] uji ${uji}: ${hasil.dijalankan ? 'dijalankan' : `dilewati (${hasil.alasan})`}`);
+				});
+				return;
+			}
+			// Sinkron Google Sheets: JADWAL_UJI=sheets-sinkron menjalankannya
+			// sekarang, memaksa unggah walau isi data tidak berubah.
+			if (uji === 'sheets-sinkron') {
+				void jalankanSheetsSekarang().then((hasil) => {
+					const n = hasil.hasil?.length ?? 0;
+					console.log(
+						hasil.jalan
+							? `[jadwal] uji sheets-sinkron: ${n} buku diperiksa`
+							: `[jadwal] uji sheets-sinkron dilewati (${hasil.alasan})`,
+					);
 				});
 				return;
 			}

@@ -58,7 +58,12 @@ function utama() {
 	const data = join(akar, 'data');
 	const akarRestore = join(data, 'restore');
 	const rencanaBerkas = join(akarRestore, 'rencana.json');
-	if (!existsSync(rencanaBerkas)) return;
+	if (!existsSync(rencanaBerkas)) {
+		// Pemulihan dari Google Sheets memakai penanda sendiri: sheet hanya
+		// berisi data, jadi tidak ada auth_state/media yang perlu ditukar.
+		pulihkanDariSheets(akar, data);
+		return;
+	}
 
 	const rencana = JSON.parse(readFileSync(rencanaBerkas, 'utf8'));
 	const stamp = String(rencana.stamp ?? '');
@@ -149,6 +154,92 @@ function utama() {
 				rmSync(data, { recursive: true, force: true });
 				renameSync(lama, data);
 				log('data lama dikembalikan utuh');
+			}
+		} catch (balik) {
+			log(`pengembalian gagal: ${balik instanceof Error ? balik.message : balik}`);
+		}
+	}
+}
+
+// Pemulihan dari Google Sheets. Penandanya data/restore-sheets/rencana.json,
+// ditulis sheets/pulihkan.ts setelah database baru dibangun DAN sidiknya cocok.
+// Berkasnya sudah jadi di data/restore-sheets/<stamp>/pembukuan.db; di sini
+// hanya menukar: data/pembukuan.db lama dipindah ke samping, yang baru dipasang.
+//
+// Catatan: jalur di sini sengaja selalu `data/`, sama seperti pemulihan .abk
+// yang menukar seluruh folder `data/`. `BUKU_DB` hanya alat uji; di server
+// nilainya kosong, jadi `data/pembukuan.db` memang database yang dipakai.
+function pulihkanDariSheets(akar, data) {
+	const akarSheet = join(data, 'restore-sheets');
+	const rencanaBerkas = join(akarSheet, 'rencana.json');
+	if (!existsSync(rencanaBerkas)) return;
+
+	let rencana;
+	try {
+		rencana = JSON.parse(readFileSync(rencanaBerkas, 'utf8'));
+	} catch (error) {
+		log(`rencana sheets rusak, dibuang: ${error instanceof Error ? error.message : error}`);
+		rmSync(rencanaBerkas, { force: true });
+		return;
+	}
+
+	const stamp = String(rencana.stamp ?? '');
+	const staging = join(akarSheet, stamp, 'pembukuan.db');
+	if (!stamp || !diDalam(akarSheet, staging) || !existsSync(staging)) {
+		log(`database sheets "${stamp}" tidak ada; rencana dibuang`);
+		rmSync(rencanaBerkas, { force: true });
+		return;
+	}
+
+	const target = join(data, 'pembukuan.db');
+	const cadangan = join(akar, `pembukuan.sebelum-pulih-${stamp}.db`);
+
+	log(`rencana sheets ditemukan: ${stamp} (${rencana.per_tabel?.length ?? 0} tabel)`);
+
+	try {
+		if (existsSync(cadangan)) throw new Error(`cadangan sudah ada: ${cadangan}`);
+		// WAL/SHM database lama harus ikut dipindah, kalau tidak SQLite bisa
+		// membaca campuran data lama dan baru.
+		for (const akhiran of ['', '-wal', '-shm']) {
+			const dari = target + akhiran;
+			if (!existsSync(dari)) continue;
+			renameSync(dari, cadangan + akhiran);
+		}
+		copyFileSync(staging, target);
+
+		writeFileSync(
+			join(akarSheet, 'laporan.json'),
+			JSON.stringify(
+				{
+					ok: true,
+					stamp,
+					sumber: 'google-sheets',
+					usaha_id: rencana.usaha_id ?? null,
+					per_tabel: rencana.per_tabel ?? [],
+					sidik: rencana.sidik ?? null,
+					sebelum: `pembukuan.sebelum-pulih-${stamp}.db`,
+					selesai: new Date().toISOString(),
+				},
+				null,
+				2,
+			),
+			'utf8',
+		);
+		rmSync(rencanaBerkas, { force: true });
+		rmSync(join(akarSheet, stamp), { recursive: true, force: true });
+
+		log(`selesai; database lama disimpan di pembukuan.sebelum-pulih-${stamp}.db`);
+	} catch (error) {
+		log(`GAGAL: ${error instanceof Error ? error.message : error}`);
+		try {
+			// All-or-nothing: kalau yang baru sudah terpasang, kembalikan yang lama
+			// beserta -wal/-shm-nya, supaya SQLite tidak membaca campuran.
+			if (existsSync(cadangan)) {
+				for (const akhiran of ['', '-wal', '-shm']) {
+					rmSync(target + akhiran, { force: true });
+					if (existsSync(cadangan + akhiran)) renameSync(cadangan + akhiran, target + akhiran);
+				}
+				log('database lama dikembalikan utuh');
 			}
 		} catch (balik) {
 			log(`pengembalian gagal: ${balik instanceof Error ? balik.message : balik}`);

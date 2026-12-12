@@ -17,7 +17,7 @@ import { akarBackup, ukuranTeks } from './paket.ts';
 // Setelah tersimpan, jalur pemulihan yang sudah ada dipakai apa adanya:
 // rencana_pulihkan -> terapkan_pulihkan -> restart.
 
-export const POLA_NAMA = /^backup-(ringkas|lengkap|folder)-\d{8}-\d{6}\.abk$/;
+export const POLA_NAMA = /^backup-(ringkas|lengkap|folder)-\d{8}-\d{6}(?:-\d+)?\.abk$/;
 export const KEPALA_BKP1 = Buffer.from('BKP1', 'latin1');
 
 export type HasilImporAbk =
