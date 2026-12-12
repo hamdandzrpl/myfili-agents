@@ -31,6 +31,27 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > - Kalau `.env` panel masih memuat `KIRIM_JEDA_MS=5000`, **hapus baris itu** (atau jadikan komentar);
 >   env mengalahkan bawaan kode, jadi angka 5000 akan tetap memperlambat semua kiriman.
 >
+> **Pembaruan terakhir: 2026-12-12 (keempat) — BACA INI DULU.** **Google Sheets v1
+> sudah dipakai pemilik dan BERHASIL** (spreadsheet dibuat pemilik, bot mengisi 4 tab,
+> data lengkap terlihat di `_data`). Lalu pemilik mengubah sedikit konfigurasi,
+> **redeploy**, dan bot menjawab "di nomor ini belum ada buku".
+>
+> **Diagnosis lengkap: `artifacts/2026-12-12-diagnosis-buku-hilang.md`.** Ringkasnya:
+> bukan salah nomor (LID). Pesan itu hanya muncul saat `adaUsaha() === false`, yaitu
+> `SELECT COUNT(*) FROM usaha` = 0 — jadi **`data/pembukuan.db` di server kosong**.
+>
+> **TEMUAN YANG HARUS DIKERJAKAN SESI BERIKUTNYA:** fitur Sheets **tidak bisa**
+> memulihkan saat DB kosong. Semua tool Sheets dipasang di dalam
+> `if (buku?.boleh_keuangan && buku.peran === 'pemilik')`, dan kedua nilai itu berasal
+> dari tabel `pengguna` — kosong berarti tidak ada tool, dan `konteksPemilik()` melempar
+> `belum_terdaftar`. Jadi cermin yang dibuat justru untuk "server hilang" tidak bisa
+> dimuat balik lewat chat saat server benar-benar kosong. Jalur tersisa hanya `.abk`,
+> dan itu pun butuh `BACKUP_PASSPHRASE` karena `imporFolder()` wajib membuat paket
+> `lengkap` pengaman. Prioritas: (a) izinkan `status_sheets` + `pulihkan_dari_sheets`
+> untuk `WA_DEV_NUMBER` saat `ada_usaha === false`, atau pemulihan otomatis saat boot
+> lewat `data/sheets.json` + env `BUKU_SHEETS_AUTO_PULIH`; (b) ubah blok `belum_ada`
+> supaya menyebut kemungkinan data server kosong, bukan hanya menawarkan buat buku baru.
+>
 > **Pembaruan terakhir: 2026-12-12 (ketiga).** **Kuota Drive service account.** Pemilik
 > melaporkan `sinkron sheets sekarang` gagal 403 setelah kredensial terbaca. Sebabnya
 > bukan izin: **akun service account tidak punya kuota Google Drive**, jadi

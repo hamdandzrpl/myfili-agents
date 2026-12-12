@@ -123,7 +123,13 @@ sudah ada.
   supaya "kenapa 403" bisa dijawab tanpa log. Semua teruji dengan Google tiruan; **belum
   dengan Google sungguhan**.
   Panduan pemilik: `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
-  **Belum diuji dengan Google sungguhan; belum diuji di panel.**
+  **SUDAH DIPAKAI PEMILIK DAN BERHASIL** (2026-12-12): spreadsheet dibuat pemilik,
+  `BUKU_SHEETS_ID` diisi, bot mengisi 4 tab, `_data` berisi seluruh tabel. **Belum
+  diuji di panel** (berjalan di panel tapi belum ada laporan log).
+  **Lubang pemulihan (belum diperbaiki):** saat `usaha`/`pengguna` kosong, tool Sheets
+  tidak dipasang sama sekali (`src/agents/agent.ts`), jadi `pulihkan_dari_sheets`
+  tidak bisa dipakai justru saat paling dibutuhkan. Lihat
+  `artifacts/2026-12-12-diagnosis-buku-hilang.md`.
 - **Kirim berkas & backup diperbaiki + jeda kirim dihapus (2026-12-12)**: `src/kirim/antrean.ts` kini
   menahan baris yang gagal (`tungguUlang` + `jedaUlangMs` tumbuh 15s→5m; batas percobaan tetap 5),
   mencatat kegagalan permanen ke tabel `galat` untuk teks **dan** berkas, dan tidak membuat
