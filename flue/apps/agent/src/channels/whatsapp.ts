@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import qrcode from 'qrcode-terminal';
 import { laporGalat } from '../log.ts';
-import { simpanArsip, tandaiBackupTerkirim } from '../memori.ts';
+import { simpanArsip, simpanAlamatKirim, tandaiBackupTerkirim, alamatKirim, type ItemOutbox } from '../memori.ts';
 import { bacaBerkasKeluar } from '../buku/berkas.ts';
 import { periksaPaketBackup } from '../backup/kirim-wa.ts';
 import { catatKirimSukses, namaPaketDariJalur } from '../backup/kirim-berkala.ts';
@@ -117,59 +117,12 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 			// Antrean notifikasi ke dev baru bisa jalan setelah socket siap.
 			// Pemotongan panjang terjadi di sini, bukan di antrean: isi pesan
 			// tidak diubah, hanya dipecah sesuai batas pesan WhatsApp.
-			pasangPengirim(async (tujuan, teks) => {
-				for (const bagian of potong(teks, MAX_PANJANG_PESAN)) {
-					await sock.sendMessage(tujuan, { text: bagian });
-				}
-			});
+			pasangPengirim(buatPengirimTeks(sock));
 			// Berkas keluar (rekap, laporan) memakai antrean yang sama. Path
 			// diperiksa ulang di sini: kalau baris antrean sudah tidak aman
 			// (mis. berkas dihapus atau path diubah), pengiriman ditolak dan
 			// kegagalannya dicatat, bukan diam-diam mengirim file lain.
-			pasangPengirimBerkas(async (item) => {
-				// Paket backup punya aturan sendiri: hanya mode ringkas, hanya dari
-				// data/backup, wajib terenkripsi passphrase dev. Periksa ulang di
-				// sini supaya baris antrean lama/dimanipulasi tetap ditolak.
-				if (item.jenis === 'backup') {
-					const cek = periksaPaketBackup(item.berkas);
-					if (!cek.ok) throw new Error(cek.alasan ?? 'paket backup tidak boleh dikirim');
-					const jalur = resolve(process.cwd(), item.berkas);
-					await sock.sendMessage(item.tujuan, {
-						document: readFileSync(jalur),
-						mimetype: item.mime ?? 'application/octet-stream',
-						fileName: item.nama ?? cek.nama,
-						...(item.teks?.trim() ? { caption: item.teks.trim() } : {}),
-					});
-					// Catat di database, bukan memori: setelah restart job
-					// `backup-kirim` tidak boleh mengirim paket yang sama lagi.
-					tandaiBackupTerkirim(namaPaketDariJalur(item.berkas) ?? cek.nama);
-					// Catatan sidik terkirim: dasar "jangan kirim paket yang isinya
-					// identik dengan kiriman sukses terakhir". Hanya ditulis di sini,
-					// sesudah sendMessage benar-benar sukses.
-					const jalurAbs = resolve(process.cwd(), item.berkas);
-					catatKirimSukses(jalurAbs, dirname(jalurAbs));
-					return;
-				}
-				const { data, info } = bacaBerkasKeluar(
-					item.berkas,
-					item.jenis === 'gambar' ? 'gambar' : 'dokumen',
-				);
-				const caption = item.teks?.trim() || undefined;
-				if (item.jenis === 'gambar') {
-					await sock.sendMessage(item.tujuan, {
-						image: data,
-						mimetype: item.mime ?? info.mime,
-						...(caption ? { caption } : {}),
-					});
-					return;
-				}
-				await sock.sendMessage(item.tujuan, {
-					document: data,
-					mimetype: item.mime ?? info.mime,
-					fileName: item.nama ?? info.nama,
-					...(caption ? { caption } : {}),
-				});
-			});
+			pasangPengirimBerkas(buatPengirimBerkas(sock));
 			mulaiAntrean();
 		}
 
@@ -205,6 +158,93 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 			await teruskan(sock, app, pesan).catch((error) => laporGalat('whatsapp:proses', error));
 		}
 	});
+}
+
+// ---------------------------------------------------------------------------
+// Pengirim keluar
+// ---------------------------------------------------------------------------
+
+// Alamat yang dipakai untuk mengirim ke sebuah identitas.
+//
+// WhatsApp multi-device kadang memberi remoteJid "<angka>@lid" (bukan nomor).
+// Identitas kita tetap nomor telepon supaya memori, izin, dan pembukuan tidak
+// terpecah; tetapi mengirim ke nomor itu bisa ditolak "bad-request" sementara
+// mengirim ke "@lid" berhasil. Dulu teks memakai alamat balas (berhasil) dan
+// berkas memakai nomor (ditolak) — itulah kenapa teks sampai tetapi berkas
+// ekspor tidak pernah datang. Sekarang SEMUA jalur lewat satu alamat.
+function alamatTujuan(tujuan: string): string {
+	const alamat = alamatKirim(tujuan);
+	// Satu baris, hanya saat alamat berbeda. Kalau ini muncul di panel, berarti
+	// akun user berbentuk "@lid" dan pengalihan inilah yang menyelamatkan
+	// kiriman. Tanpa log ini, "kenapa pakai alamat lain" sulit dijawab.
+	if (alamat !== tujuan) {
+		console.log(`[kirim] alamat dialihkan ke bentuk yang diterima WhatsApp (${jenisAlamat(alamat)})`);
+	}
+	return alamat;
+}
+
+// Hanya BENTUK alamat yang dicetak, bukan nomornya.
+function jenisAlamat(alamat: string): string {
+	if (alamat.endsWith('@lid')) return '@lid';
+	if (alamat.endsWith('@s.whatsapp.net')) return '@s.whatsapp.net';
+	return 'lain';
+}
+
+export function buatPengirimTeks(sock: WASocket): (tujuan: string, teks: string) => Promise<void> {
+	return async (tujuan, teks) => {
+		const alamat = alamatTujuan(tujuan);
+		for (const bagian of potong(teks, MAX_PANJANG_PESAN)) {
+			await sock.sendMessage(alamat, { text: bagian });
+		}
+	};
+}
+
+export function buatPengirimBerkas(sock: WASocket): (item: ItemOutbox) => Promise<void> {
+	return async (item) => {
+		const alamat = alamatTujuan(item.tujuan);
+		// Paket backup punya aturan sendiri: hanya mode ringkas, hanya dari
+		// data/backup, wajib terenkripsi passphrase dev. Periksa ulang di sini
+		// supaya baris antrean lama/dimanipulasi tetap ditolak.
+		if (item.jenis === 'backup') {
+			const cek = periksaPaketBackup(item.berkas);
+			if (!cek.ok) throw new Error(cek.alasan ?? 'paket backup tidak boleh dikirim');
+			const jalur = resolve(process.cwd(), item.berkas);
+			await sock.sendMessage(alamat, {
+				document: readFileSync(jalur),
+				mimetype: item.mime ?? 'application/octet-stream',
+				fileName: item.nama ?? cek.nama,
+				...(item.teks?.trim() ? { caption: item.teks.trim() } : {}),
+			});
+			// Catat di database, bukan memori: setelah restart job
+			// `backup-kirim` tidak boleh mengirim paket yang sama lagi.
+			tandaiBackupTerkirim(namaPaketDariJalur(item.berkas) ?? cek.nama);
+			// Catatan sidik terkirim: dasar "jangan kirim paket yang isinya
+			// identik dengan kiriman sukses terakhir". Hanya ditulis di sini,
+			// sesudah sendMessage benar-benar sukses.
+			const jalurAbs = resolve(process.cwd(), item.berkas);
+			catatKirimSukses(jalurAbs, dirname(jalurAbs));
+			return;
+		}
+		const { data, info } = bacaBerkasKeluar(
+			item.berkas,
+			item.jenis === 'gambar' ? 'gambar' : 'dokumen',
+		);
+		const caption = item.teks?.trim() || undefined;
+		if (item.jenis === 'gambar') {
+			await sock.sendMessage(alamat, {
+				image: data,
+				mimetype: item.mime ?? info.mime,
+				...(caption ? { caption } : {}),
+			});
+			return;
+		}
+		await sock.sendMessage(alamat, {
+			document: data,
+			mimetype: item.mime ?? info.mime,
+			fileName: item.nama ?? info.nama,
+			...(caption ? { caption } : {}),
+		});
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -678,6 +718,12 @@ export async function teruskan(sock: WASocket, app: Fetcher, pesan: WAMessage): 
 	const identitas = identitasPesan(pesan);
 	if (!identitas) return;
 	const { jid, jidBalas } = identitas;
+
+	// Ingat alamat yang benar-benar bisa dipakai untuk nomor ini. WhatsApp
+	// kadang memberi "<angka>@lid"; identitas kita tetap nomor telepon, tetapi
+	// mengirim ke nomor itu bisa ditolak "bad-request" sementara "@lid" berhasil.
+	// Tanpa catatan ini, teks sampai tetapi berkas ekspor hilang.
+	simpanAlamatKirim(jid, jidBalas);
 
 	// Pintu izin chat. Nomor yang belum terdaftar ditolak SEBELUM media diunduh,
 	// arsip ditulis, atau model dipanggil: tidak ada biaya kuota dan tidak ada

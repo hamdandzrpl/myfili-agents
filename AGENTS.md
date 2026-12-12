@@ -141,12 +141,19 @@ sudah ada.
   alaminya, dan pagar global 1/dt & 30/menit tetap berlaku). Env itu masih dibaca sebagai jalan
   darurat. Berkas gagal permanen kini memberi tahu **user** juga (satu kalimat "silakan minta ulang"),
   bukan hanya dev; kiriman berkas sukses menulis satu baris `[kirim] berkas terkirim: <nama>`.
+  **Alamat kirim (2026-12-12 kelima)**: tabel `alamat_kirim` di `src/memori.ts` menyimpan
+  identitas nomor -> alamat balas yang benar-benar bisa dipakai WhatsApp (mis. `@lid`). Semua jalur
+  keluar (teks, dokumen, gambar, paket backup) memakai alamat itu lewat `buatPengirimTeks`/
+  `buatPengirimBerkas` di `src/channels/whatsapp.ts`; dulu hanya teks yang memakainya sehingga
+  berkas ekspor ditolak `bad-request`. **Identitas di DB tetap nomor telepon**, jadi tidak ada
+  migrasi dan tidak ada user ganda.
   Uji baru `test/uji-antrean-ulang.mjs` (11) + `test/uji-antrean-jeda.mjs` (11, menggantikan
-  `uji-antrean-adaptif.mjs`); `test/uji-memori.mjs` diperbaiki (sudah gagal pada kode lama) dan
-  didaftarkan. Suite **2561 LULUS / 0 GAGAL / 7 DILEWATI**. Laporan:
-  `artifacts/2026-12-12-hapus-jeda-kirim.md`. **Belum diuji di panel.** Catatan: `bad-request` di
-  panel adalah galat server WhatsApp (sesi `auth_state/` tidak sehat), bukan kode kita — perlu
-  pairing ulang, jangan zip/pulihkan `auth_state/`.
+  `uji-antrean-adaptif.mjs`) + `test/uji-alamat-kirim.mjs` (9) + `test/uji-kirim-alamat-e2e.mjs`
+  (11); `test/uji-memori.mjs` diperbaiki (sudah gagal pada kode lama) dan
+  didaftarkan. Suite **2634 LULUS / 0 GAGAL / 7 DILEWATI**. Laporan:
+  `artifacts/2026-12-12-hapus-jeda-kirim.md` + `artifacts/2026-12-12-alamat-kirim-berkas.md`.
+  **Belum diuji di panel.** Catatan: `bad-request` di panel adalah galat server WhatsApp (sesi
+  `auth_state/` tidak sehat), bukan kode kita — perlu pairing ulang, jangan zip/pulihkan `auth_state/`.
 - **Kategori usaha fleksibel (2026-12-11)**: `src/buku/akun.ts` mendapat alias pertanian/peternakan
   pada kategori **bawaan** (Penjualan: `panen`/`gabah`/`hasil kebun`; Pembelian: `pupuk`/`bibit`/
   `benih`/`pakan`/`pestisida`/`obat hama`/`saprodi`/`ayam`/`sapi`/`kambing`/`ikan`/`lele` dll),

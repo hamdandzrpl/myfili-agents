@@ -101,6 +101,21 @@ function koneksi(): DatabaseSync {
 			terakhir TEXT NOT NULL
 		);
 
+		-- Alamat kirim yang TERBUKTI bisa dipakai untuk sebuah identitas.
+		--
+		-- WhatsApp multi-device kadang memberi remoteJid "<angka>@lid" (bukan
+		-- nomor). Identitas kita tetap nomor telepon (supaya memori, izin, dan
+		-- pembukuan tidak terpecah), tetapi mengirim ke nomor itu bisa ditolak
+		-- "bad-request" sementara mengirim ke "@lid" berhasil. Akibatnya teks
+		-- sampai tetapi berkas ekspor hilang. Peta ini diisi setiap ada pesan
+		-- masuk yang punya alamat balas berbeda, lalu dipakai SEMUA jalur keluar
+		-- (teks, berkas, pengingat, dashboard, notifikasi dev).
+		CREATE TABLE IF NOT EXISTS alamat_kirim (
+			jid TEXT PRIMARY KEY,
+			balas TEXT NOT NULL,
+			diperbarui TEXT NOT NULL
+		);
+
 		CREATE TABLE IF NOT EXISTS galat (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			sumber TEXT NOT NULL,
@@ -635,6 +650,33 @@ export function tulisTerakhirKirim(tujuan: string, waktuMs: number): void {
 			 ON CONFLICT(tujuan) DO UPDATE SET terakhir = excluded.terakhir`,
 		)
 		.run(tujuan, new Date(waktuMs).toISOString());
+}
+
+// ---------------------------------------------------------------------------
+// Alamat kirim (identitas nomor <-> alamat balas yang benar-benar bisa dipakai)
+// ---------------------------------------------------------------------------
+
+// Dicatat setiap ada pesan masuk. Kalau balas === jid, tidak perlu disimpan
+// (bentuk paling umum, dan bawaan sudah benar).
+export function simpanAlamatKirim(jid: string, balas: string): void {
+	if (!jid || !balas || jid === balas) return;
+	koneksi()
+		.prepare(
+			`INSERT INTO alamat_kirim (jid, balas, diperbarui) VALUES (?, ?, ?)
+			 ON CONFLICT(jid) DO UPDATE SET balas = excluded.balas, diperbarui = excluded.diperbarui`,
+		)
+		.run(jid, balas, sekarang());
+}
+
+// Alamat yang harus dipakai untuk mengirim ke jid ini. Jatuh ke jid sendiri
+// kalau belum pernah ada pesan masuk (mis. notifikasi dev, pengingat lama).
+export function alamatKirim(jid: string): string {
+	if (!jid) return jid;
+	const baris = koneksi().prepare('SELECT balas FROM alamat_kirim WHERE jid = ?').get(jid) as
+		| { balas?: string }
+		| undefined;
+	const balas = baris?.balas?.trim();
+	return balas ? balas : jid;
 }
 
 export function tandaiTerkirim(id: number): void {

@@ -38,6 +38,8 @@ call :jalankan uji-backup-kirim-berkala.mjs
 call :jalankan uji-backup-saring-kirim.mjs
 call :jalankan uji-cocokkan-paket.mjs
 call :jalankan uji-sheets.mjs
+call :jalankan uji-auto-pulih.mjs
+call :jalankan uji-boot-galat.mjs
 call :jalankan uji-env.mjs
 call :jalankan uji-impor-abk.mjs
 call :jalankan uji-impor-folder.mjs
@@ -56,6 +58,8 @@ call :jalankan uji-antrean-blokir.mjs
 call :jalankan uji-memori.mjs
 call :jalankan uji-gabung-masuk.mjs
 call :jalankan uji-jid-lid.mjs
+call :jalankan uji-alamat-kirim.mjs
+call :jalankan uji-kirim-alamat-e2e.mjs
 call :jalankan uji-izin-chat.mjs
 call :jalankan uji-versi-wa.mjs
 call :jalankan uji-log-wa.mjs

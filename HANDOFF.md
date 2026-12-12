@@ -7,6 +7,27 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **Pembaruan terakhir: 2026-12-12 (kelima).** **Berkas ekspor tidak sampai: alamat kirim
+> salah.** Screenshot panel 19:29: teks "sedang dikirim sebagai PNG/XLSX" sampai, berkasnya
+> tidak. Log panel: `[kirim] gagal kirim teks, dicoba lagi nanti: bad-request data=400` berulang
+> dengan jeda 15s→30s→60s→120s (itu jeda percobaan ulang, bukan kiriman baru).
+> Sebabnya: `identitasPesan()` mengubah `@lid` jadi nomor telepon (benar, supaya memori/izin/
+> pembukuan tidak terpecah), tetapi dulu **teks** dikirim ke alamat balas `@lid` (diterima) dan
+> **berkas** ke nomor `@s.whatsapp.net` (ditolak `bad-request`). Perbaikan:
+> - tabel baru `alamat_kirim (jid, balas)` di `src/memori.ts` + `simpanAlamatKirim()` /
+>   `alamatKirim()`. Diisi setiap ada pesan masuk; tidak menyimpan kalau `balas === jid`.
+> - `src/channels/whatsapp.ts`: pengirim diekstrak jadi `buatPengirimTeks(sock)` dan
+>   `buatPengirimBerkas(sock)` (bisa diuji tanpa socket). Keduanya memakai `alamatTujuan()` ->
+>   `alamatKirim()`. Tidak ada lagi `sock.sendMessage(item.tujuan, ...)`.
+> - Satu baris log saat alamat dialihkan: `[kirim] alamat dialihkan ke bentuk yang diterima
+>   WhatsApp (@lid)` (hanya bentuk, bukan nomor).
+> Identitas di DB tetap nomor telepon: tidak ada migrasi, tidak ada user ganda.
+> Uji baru `test/uji-alamat-kirim.mjs` (9) + `test/uji-kirim-alamat-e2e.mjs` (11, socket tiruan
+> yang menolak semua alamat selain `@lid`). Suite **2634 LULUS / 0 GAGAL**, `npx vite build`
+> sukses, boot nyata `/healthz` 200. Laporan: `artifacts/2026-12-12-alamat-kirim-berkas.md`.
+> **Belum diuji di panel dengan chat nyata.** Masalah sesi panel (`Over 2000 messages into the
+> future`, `init queries`) TIDAK disentuh: itu `auth_state/` tidak sehat, perlu pairing ulang.
+>
 > **Pembaruan terakhir: 2026-12-12 (keempat).** **Jeda kirim dihapus + kabar gagal ke user.**
 > Keluhan panel: "file ekspor tidak masuk chat" dan "respons terasa lambat karena jeda 5 detik".
 > Yang dikerjakan sesi ini:
@@ -31,7 +52,47 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > - Kalau `.env` panel masih memuat `KIRIM_JEDA_MS=5000`, **hapus baris itu** (atau jadikan komentar);
 >   env mengalahkan bawaan kode, jadi angka 5000 akan tetap memperlambat semua kiriman.
 >
-> **Pembaruan terakhir: 2026-12-12 (kelima) — BACA INI DULU.** **Google Sheets v1 (spreadsheet dibuat pemilik, bot mengisi 4 tab,
+> **Pembaruan terakhir: 2026-12-12 (ketujuh) — BACA INI DULU.** **Boot mati diam-diam diperbaiki.**
+> Di panel, setelah `[pulih] selesai` server langsung "marked as offline" tanpa pesan. Diagnosis
+> lengkap: `artifacts/2026-12-12-boot-mati-diam-diam.md`. Ringkas:
+> - **Penukaran DB bukan penyebab.** Direproduksi lokal dengan kondisi panel (DB lama ada tapi
+>   `usaha` = 0, staging 20 tabel): `[pulih] selesai`, server **hidup**, `/healthz` **200**.
+> - **Penyebab sebenarnya:** `catat-log.mjs` memasang handler `uncaughtException` /
+>   `unhandledRejection` yang hanya *mencatat*. Handler itu membuat Node tidak mengakhiri proses
+>   dengan galat, tetapi galat pada `await import('./dist/server.mjs')` di top-level `boot.mjs`
+>   tetap menggagalkan modul -> **proses keluar kode 0 tanpa satu baris pun**. Dibuktikan dengan
+>   reproduksi minimal (kini uji §2 `test/uji-boot-galat.mjs`).
+> - **Perbaikan:** `boot.mjs` membungkus impor `dist/server.mjs` dengan `try/catch` (cetak galat
+>   lengkap + `process.exit(1)`) dan mencetak `[boot] memuat dist/server.mjs...` lebih dulu;
+>   `catat-log.mjs` meneruskan satu baris `[fatal] ...` ke **stderr asli** dan menulis
+>   `=== proses berhenti (kode N) ===` lewat `process.on('exit')`.
+> - Uji baru `test/uji-boot-galat.mjs` (**13 cek**), suite **2615 LULUS / 0 GAGAL**, build sukses,
+>   zip baru `artifacts/pterodactyl-upload-2026-12-12.zip` (939,8 KB, 100 entry).
+> - **Belum terbukti:** penyebab asli kegagalan memuat `dist/server.mjs` di image panel. Yang
+>   diperbaiki adalah jalur pelaporannya; pesan aslinya baru akan terlihat setelah zip ini dipakai.
+>   Kalau console masih kosong, baca `logs/galat-<tanggal>.log` di File Manager.
+>
+> **Pembaruan terakhir: 2026-12-12 (keenam).** **Auto-pulih Sheets saat boot + pesan
+> `belum_ada` diperbaiki.** Lubang dari diagnosis `artifacts/2026-12-12-diagnosis-buku-hilang.md`
+> ditutup: saat `usaha` = 0 semua tool Sheets tidak terpasang, jadi pemulihan tidak bisa dipakai
+> justru saat paling dibutuhkan. Modul baru `src/buku/sheets/auto-pulih.ts` dipanggil `boot.mjs`
+> sebelum `pulihkan-boot.mjs`, hanya kalau `BUKU_SHEETS_AUTO_PULIH=true`; membangun DB dari tab
+> `_data`, memverifikasi sidik `Status` (`sidikDariDb()`), lalu `pulihkan-boot.mjs` menukarnya
+> (DB lama = `pembukuan.sebelum-pulih-<stamp>.db`). **Sumber spreadsheet:** `data/sheets.json`;
+> kalau berkas itu tidak ada (panel fresh/reinstall), jatuh ke `BUKU_SHEETS_ID` di `.env` dan
+> penanda ditulis ulang setelah staging terverifikasi — jadi reinstall **tidak butuh `.abk`**.
+> Pagar: hanya `usaha` = 0;
+> `data/ctl/jangan-pulih.json` (ditulis `reset-boot.mjs` saat reset_data) menghentikan;
+> multi-buku ditolak; hanya `WA_DEV_NUMBER` dan `pemilik_jid` sheet harus nomor itu; `Status`
+> tanpa sidik ditolak. `blokBukuBelumAda()` kini menyebut kemungkinan data server kosong + jalur
+> pulih, bukan hanya menawarkan buku baru. Uji baru `test/uji-auto-pulih.mjs` (**41 cek**), suite
+> **2602 LULUS / 0 GAGAL**, build sukses, boot nyata `/healthz` 200. Laporan:
+> `artifacts/2026-12-12-auto-pulih-sheets.md`. **Belum diuji dengan Google sungguhan / di panel.**
+> **Untuk mengaktifkan:** `BUKU_SHEETS=true`, `BUKU_SHEETS_AUTO_PULIH=true`,
+> `BUKU_SHEETS_ID=<ID spreadsheet>`, `WA_DEV_NUMBER` = nomor pemilik yang sama dengan di sheet,
+> lalu restart. Panduan: `docs/GOOGLE-SHEETS.md` §9b.
+>
+> **Pembaruan terakhir: 2026-12-12 (kelima).** **Google Sheets v1 (spreadsheet dibuat pemilik, bot mengisi 4 tab,
 > data lengkap terlihat di `_data`). Lalu pemilik mengubah sedikit konfigurasi,
 > **redeploy**, dan bot menjawab "di nomor ini belum ada buku".
 >

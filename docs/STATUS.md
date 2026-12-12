@@ -11,6 +11,47 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Berkas ekspor tidak sampai diperbaiki (2026-12-12, kedelapan):** keluhan panel "teks
+  'sedang dikirim sebagai XLSX/PNG' masuk, berkasnya tidak". Log panel menunjukkan
+  `[kirim] gagal kirim teks, dicoba lagi nanti: bad-request data=400` berulang dengan jeda
+  15s→30s→60s→120s (jeda percobaan ulang, bukan kiriman baru). Sebabnya **dua alamat untuk orang
+  yang sama**: `identitasPesan()` mengubah `@lid` menjadi nomor telepon (benar, supaya memori/
+  izin/pembukuan tidak terpecah), tetapi dulu teks dikirim ke alamat balas `@lid` (diterima) dan
+  berkas ke nomor `@s.whatsapp.net` (ditolak `bad-request`). Perbaikan: tabel `alamat_kirim` di
+  `src/memori.ts` + `simpanAlamatKirim()`/`alamatKirim()`; pengirim channel diekstrak jadi
+  `buatPengirimTeks(sock)` dan `buatPengirimBerkas(sock)` yang sama-sama memakai alamat itu; satu
+  baris log `[kirim] alamat dialihkan ... (@lid)`. **Identitas di DB tetap nomor telepon** — tidak
+  ada migrasi. Uji baru `uji-alamat-kirim.mjs` (9) + `uji-kirim-alamat-e2e.mjs` (11, socket tiruan
+  yang menolak semua alamat selain `@lid`). Suite **2634 LULUS / 0 GAGAL**, build sukses, boot
+  nyata `/healthz` 200. Laporan: `artifacts/2026-12-12-alamat-kirim-berkas.md`.
+  **Belum diuji di panel dengan chat nyata.**
+- **Boot mati diam-diam diperbaiki (2026-12-12, ketujuh):** setelah auto-pulih Sheets berhasil di
+  panel, server langsung "marked as offline" tanpa pesan. Diagnosis
+  (`artifacts/2026-12-12-boot-mati-diam-diam.md`): penukaran DB **bukan** penyebab (direproduksi
+  lokal, `/healthz` 200). Penyebabnya `catat-log.mjs` memasang handler
+  `uncaughtException`/`unhandledRejection` yang hanya mencatat, sehingga galat pada
+  `await import('./dist/server.mjs')` di top-level `boot.mjs` membuat proses **keluar kode 0
+  tanpa pesan**. Perbaikan: `boot.mjs` membungkus impor server dengan try/catch (cetak galat +
+  `exit(1)`) dan mencetak `[boot] memuat dist/server.mjs...`; `catat-log.mjs` meneruskan satu
+  baris `[fatal] ...` ke stderr asli dan menulis `=== proses berhenti (kode N) ===`. Uji baru
+  `test/uji-boot-galat.mjs` (13 cek), suite **2615 LULUS / 0 GAGAL**. **Penyebab asli kegagalan
+  muat server di image panel belum diketahui** — jalur pelaporannya yang diperbaiki.
+- **Auto-pulih Sheets saat boot (2026-12-12, keenam):** menutup lubang yang ditemukan setelah
+  redeploy: kalau `data/pembukuan.db` kosong (`usaha` = 0), semua tool Sheets tidak terpasang
+  (gerbangnya di tabel `pengguna`), jadi `pulihkan_dari_sheets` tidak bisa dipakai justru saat
+  paling dibutuhkan. Modul baru `src/buku/sheets/auto-pulih.ts` dipanggil `boot.mjs` **sebelum**
+  `pulihkan-boot.mjs`, hanya kalau `BUKU_SHEETS_AUTO_PULIH=true`. **Sumber spreadsheet:**
+  `data/sheets.json`; kalau berkas itu tidak ada (panel benar-benar fresh / reinstall),
+  jatuh ke `BUKU_SHEETS_ID` di `.env` dan penanda ditulis ulang setelah staging terverifikasi —
+  jadi reinstall tidak butuh `.abk` maupun salin berkas manual. Ia membangun database dari tab
+  `_data`, memverifikasi sidik `Status` lewat `sidikDariDb()`, lalu menyerahkan penukaran ke
+  `pulihkan-boot.mjs` (DB lama jadi `pembukuan.sebelum-pulih-<stamp>.db`). Pagar: hanya
+  `usaha` = 0; `data/ctl/jangan-pulih.json` (ditulis `reset-boot.mjs` saat reset_data) menghentikan;
+  multi-buku **ditolak**; hanya `WA_DEV_NUMBER` dan `pemilik_jid` di sheet harus nomor itu; `Status`
+  tanpa `sidik` ditolak. Blok `blokBukuBelumAda()` kini menyebut kemungkinan data server kosong dan
+  jalur pulih, bukan hanya menawarkan buku baru. Uji baru `test/uji-auto-pulih.mjs` (**41 cek**),
+  suite **2602 LULUS / 0 GAGAL**, build sukses, boot nyata `/healthz` 200. Laporan:
+  `artifacts/2026-12-12-auto-pulih-sheets.md`. **Belum diuji dengan Google sungguhan / di panel.**
 - **Cermin Google Sheets (2026-12-12):** keluhan "lupa data taruh di mana, salah dikit
   mundur ke data lama" dijawab dengan cermin otomatis ke Google Sheets. **SQLite tetap buku
   asli**; Sheets hanya salinan yang dibuka-baca dan bisa dimuat balik kalau server hilang.
