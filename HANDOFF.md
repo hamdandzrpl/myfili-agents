@@ -31,8 +31,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > - Kalau `.env` panel masih memuat `KIRIM_JEDA_MS=5000`, **hapus baris itu** (atau jadikan komentar);
 >   env mengalahkan bawaan kode, jadi angka 5000 akan tetap memperlambat semua kiriman.
 >
-> **Pembaruan terakhir: 2026-12-12 (keempat) — BACA INI DULU.** **Google Sheets v1
-> sudah dipakai pemilik dan BERHASIL** (spreadsheet dibuat pemilik, bot mengisi 4 tab,
+> **Pembaruan terakhir: 2026-12-12 (kelima) — BACA INI DULU.** **Google Sheets v1 (spreadsheet dibuat pemilik, bot mengisi 4 tab,
 > data lengkap terlihat di `_data`). Lalu pemilik mengubah sedikit konfigurasi,
 > **redeploy**, dan bot menjawab "di nomor ini belum ada buku".
 >
@@ -51,6 +50,18 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > untuk `WA_DEV_NUMBER` saat `ada_usaha === false`, atau pemulihan otomatis saat boot
 > lewat `data/sheets.json` + env `BUKU_SHEETS_AUTO_PULIH`; (b) ubah blok `belum_ada`
 > supaya menyebut kemungkinan data server kosong, bukan hanya menawarkan buat buku baru.
+>
+> **Rancangan auto-pulih sudah diputuskan** (jangan diperdebatkan ulang): lihat
+> `docs/DECISIONS.md` bagian "2026-12-12 - Pemulihan otomatis dari Sheets saat boot
+> (BUKAN sinkron dua arah)". Intinya: hanya saat `usaha` = 0, hanya kalau
+> `BUKU_SHEETS_AUTO_PULIH=true`, hormati penanda `data/ctl/jangan-pulih.json` dari
+> `reset_data`, tangani multi-buku (jangan pulihkan satu buku ke DB kosong kalau `_data`
+> memuat lebih dari satu `usaha_id`), dan jangan jadikan pesan pemulihan sebagai template
+> balasan.
+>
+> **MENDESAK untuk pemilik:** selama `BUKU_SHEETS_MENIT` masih > 0, tiap sinkron menulis
+> ulang penuh tab `_data`. Kalau pemilik membuat buku baru sekarang, salinan lama
+> tertimpa. Set `BUKU_SHEETS_MENIT=0` atau `BUKU_SHEETS=false` sampai pemulihan selesai.
 >
 > **Pembaruan terakhir: 2026-12-12 (ketiga).** **Kuota Drive service account.** Pemilik
 > melaporkan `sinkron sheets sekarang` gagal 403 setelah kredensial terbaca. Sebabnya

@@ -710,6 +710,48 @@ kalau mau membalik keputusan, baca konsekuensinya dulu.
 - **Kalau dibalik:** memaksa bot membuat berkas sendiri berarti memakai akun berkuota
   (domain Workspace dengan Shared Drive) — perubahan besar di sisi Google, bukan di kode.
 
+## 2026-12-12 - Pemulihan otomatis dari Sheets saat boot (BUKAN sinkron dua arah)
+
+- **Keputusan:** kalau server start dan **database pembukuan kosong** (`SELECT COUNT(*)
+  FROM usaha` = 0), `boot.mjs` boleh membangun ulang database dari tab `_data` di Google
+  Sheets, lalu menukarnya sebelum `dist/server.mjs` diimpor. Dikendalikan env
+  `BUKU_SHEETS_AUTO_PULIH` (default **false**).
+- **Alasan:** cermin Sheets dibuat untuk kasus "server hilang", tetapi saat `usaha` dan
+  `pengguna` kosong semua tool Sheets tidak terpasang (`src/agents/agent.ts` memasangnya di
+  dalam gerbang `boleh_keuangan && peran === 'pemilik'`), sehingga `pulihkan_dari_sheets`
+  tidak bisa dipakai justru saat paling dibutuhkan. Pemulihan saat boot menutup lubang itu
+  tanpa menunggu tick sinkron.
+- **Ditolak dengan sadar: sinkron dua arah rutin.** Sheets tidak punya trigger append-only
+  dan tidak memeriksa debit = kredit. Kalau sheet boleh menulis ke buku asli secara rutin,
+  satu sel salah edit bisa merusak pembukuan tanpa terdeteksi. Yang dibutuhkan bukan
+  "sheet bisa menulis", melainkan "database kosong bisa dibangun ulang dari salinan".
+- **Pagar yang WAJIB ada sebelum kode ini ditulis:**
+  1. **Definisi kosong sempit**: hanya `usaha` = 0. `usaha` ada tetapi jurnal kosong =
+     buku baru yang memang belum dipakai; **jangan** dipulihkan.
+  2. **Reset yang disengaja dihormati**: `reset_data` menulis penanda
+     `data/ctl/jangan-pulih.json`; auto-pulih berhenti kalau penanda itu ada. Tanpa ini,
+     data yang sengaja dihapus akan kembali sendiri.
+  3. **Multi-buku**: `susunDataCermin()` dan `terapkanPulihSheet()` bekerja per `usaha_id`.
+     Memulihkan satu buku ke database kosong **menghilangkan buku lain**. Auto-pulih harus
+     memulihkan SEMUA buku yang ada di tab `_data`, atau menolak jalan kalau `_data` memuat
+     lebih dari satu `usaha_id` sampai jalur itu diperbaiki.
+  4. **Kejujuran waktu**: saat DB kosong tidak ada pembanding, jadi pagar monoton tidak
+     berfungsi. Waktu `Status` harus ditampilkan/dicatat, dan sidik dari `_data` tetap
+     diverifikasi lewat `sidikDariDb()` sebelum tukar.
+  5. **Bukan untuk sembarang nomor**: sheet memuat gaji dan nomor rekening. Auto-pulih
+     hanya untuk `WA_DEV_NUMBER`, atau setelah `pemilik_jid` di `_data` cocok dengan
+     pengirim.
+- **Konsekuensi:** setelah tukar, database lama tetap disimpan sebagai
+  `pembukuan.sebelum-pulih-<stamp>.db` (mekanisme `pulihkan-boot.mjs` yang sudah ada).
+  Kegagalan di tengah tidak boleh mematikan server: dibungkus try/catch seperti
+  `imporFolder()`.
+- **Pesan ke pemilik:** jangan dijadikan balasan template. Munculkan hanya kalau memang ada
+  rencana pemulihan yang menunggu restart, dan jangan menjanjikan durasi yang tidak pasti.
+  Contoh: "Datanya kosong di server, tapi salinan terakhir masih ada di sheet. Aku siapkan
+  pemulihannya; perlu restart sekali, sekitar 1-2 menit. Lanjut?"
+- **Status:** rancangan, **belum ditulis**. Lihat
+  `artifacts/2026-12-12-diagnosis-buku-hilang.md`.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.
