@@ -245,6 +245,18 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 		}
 		if (entri.length === 0) throw new PaketError('tidak_ada_data', 'Tidak ada database untuk dibackup.');
 
+		// Penanda Google Sheets ikut dibawa. Tanpa berkas ini, setelah memulihkan
+		// paket bot lupa spreadsheet mana milik buku mana, lalu membuat spreadsheet
+		// BARU — Drive jadi punya dua salinan dan pemilik kembali bingung mana yang
+		// terbaru. Isinya hanya ID/URL/sidik, bukan data usaha. Boleh tidak ada
+		// (fitur sheets belum dipakai).
+		{
+			const penanda = resolve(dirData ?? akarData(), 'sheets.json');
+			if (existsSync(penanda)) {
+				entri.push({ nama: 'data/sheets.json', data: readFileSync(penanda) });
+			}
+		}
+
 		// Sidik isi data usaha dihitung dari SALINAN yang barusan dibentuk
 		// (bukan dari DB live), supaya sidik benar-benar mewakili isi paket.
 		// Gagal menghitung tidak boleh menggagalkan paket: pakai undefined.

@@ -28,7 +28,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `src/backup/paket.ts` (akhiran `-2`, `-3`, …); `POLA_PAKET_RINGKAS` (`kirim-wa.ts`) dan
 > `POLA_NAMA` (`impor-abk.ts`) diperluas menerima akhiran itu.
 >
-> Bukti: suite **2510 LULUS / 0 GAGAL / 7 DILEWATI**, `test/uji-sheets.mjs` 68 cek (Google
+> Bukti: suite **2515 LULUS / 0 GAGAL / 7 DILEWATI**, `test/uji-sheets.mjs` 73 cek (Google
 > tiruan, fetch ditambal, kunci RSA dibuat saat uji) didaftarkan ke `jalankan-semua-uji.cmd`,
 > `uji-backup-saring-kirim.mjs` lulus 3× berturut, `npx vite build` sukses, boot nyata
 > `node boot.mjs` (`WA_ENABLED=false`) `/healthz` 200. Panduan pemilik:

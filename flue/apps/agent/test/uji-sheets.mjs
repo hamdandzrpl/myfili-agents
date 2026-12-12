@@ -13,7 +13,7 @@
 //   6. Sidik tidak cocok -> pemulihan dibatalkan, bukan setengah.
 //   7. Skema baru: kolom yang belum ada di DB lama tidak menggagalkan pemulihan.
 
-import { mkdirSync, rmSync, existsSync, readFileSync } from 'node:fs';
+import { mkdirSync, rmSync, existsSync, readFileSync, copyFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -566,6 +566,60 @@ bagian('11. Boot menukar database dari sheet (cadangan dibuat, rencana dibersihk
 	cek('tanpa rencana: tidak ada baris [pulih]', !/\[pulih\]/.test(boot2.stdout ?? ''), boot2.stdout);
 
 	rmSync(KERJA, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+// ---------------------------------------------------------------------------
+// 12. Penanda Sheets ikut paket backup (supaya pulih tidak membuat sheet baru)
+// ---------------------------------------------------------------------------
+bagian('12. data/sheets.json ikut paket backup');
+{
+	const { mkdtempSync, writeFileSync, readdirSync } = await import('node:fs');
+	const { tmpdir } = await import('node:os');
+	const { buatPaket, bacaZip } = await import('../src/backup/paket.ts');
+	const { enkripsi, dekripsi } = await import('../src/backup/enkripsi.ts');
+
+	// Paket butuh minimal satu database; pakai salinan DB pembukuan uji.
+	const DIR_UJI = mkdtempSync(resolve(tmpdir(), 'uji-paket-sheets-'));
+	mkdirSync(resolve(DIR_UJI, 'data'), { recursive: true });
+	copyFileSync(
+		resolve(AKAR, 'pembukuan.db'),
+		resolve(DIR_UJI, 'data', 'pembukuan.db'),
+	);
+	const penanda = { '1': { id: 'sheet-abc', url: 'https://docs.google.com/spreadsheets/d/sheet-abc/edit' } };
+	writeFileSync(resolve(DIR_UJI, 'data', 'sheets.json'), JSON.stringify(penanda), 'utf8');
+
+	process.env.BACKUP_PASSPHRASE = 'frasa-uji-sheets';
+	const hasil = buatPaket({
+		mode: 'ringkas',
+		dirData: resolve(DIR_UJI, 'data'),
+		dirAuth: resolve(DIR_UJI, 'auth-kosong'),
+		dirTujuan: resolve(DIR_UJI, 'paket'),
+	});
+	cek('paket dibuat', hasil.ok === true, hasil.kode);
+
+	// Passphrase harus masih terpasang saat membaca; kunci diturunkan darinya.
+	const mentah = readFileSync(hasil.jalur);
+	const entri = bacaZip(dekripsi(mentah));
+	const nama = entri.map((e) => e.nama);
+	cek('paket memuat data/sheets.json', nama.includes('data/sheets.json'), nama);
+
+	const isi = JSON.parse(entri.find((e) => e.nama === 'data/sheets.json').data.toString('utf8'));
+	cek('isi penanda terbaca utuh', isi['1']?.id === 'sheet-abc', isi);
+
+	// Tanpa berkas penanda (fitur belum dipakai), paket tetap sah.
+	rmSync(resolve(DIR_UJI, 'data', 'sheets.json'), { force: true });
+	const tanpa = buatPaket({
+		mode: 'ringkas',
+		dirData: resolve(DIR_UJI, 'data'),
+		dirAuth: resolve(DIR_UJI, 'auth-kosong'),
+		dirTujuan: resolve(DIR_UJI, 'paket'),
+	});
+	cek('tanpa penanda: paket tetap dibuat', tanpa.ok === true, tanpa.kode);
+	const entri2 = bacaZip(dekripsi(readFileSync(tanpa.jalur))).map((e) => e.nama);
+	cek('tanpa penanda: tidak ada entri kosong', !entri2.includes('data/sheets.json'), entri2.length);
+	delete process.env.BACKUP_PASSPHRASE;
+
+	rmSync(DIR_UJI, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }
 
 tutupBukuDb();

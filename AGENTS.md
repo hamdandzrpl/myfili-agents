@@ -100,8 +100,8 @@ sudah ada.
   `rencana.json` paling akhir, tukar saat boot dengan cadangan `pembukuan.sebelum-pulih-<stamp>.db`.
   Dua bug nyata ditemukan uji: penanda-di-`pengaturan` di atas, dan `buatPaket` menimpa paket
   bernama sama dalam detik yang sama (diperbaiki `jalurUnik()`; `POLA_PAKET_RINGKAS` dan
-  `POLA_NAMA` menerima akhiran `-2`). Uji baru `test/uji-sheets.mjs` (68 cek, Google tiruan),
-  suite **2510 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, boot nyata `/healthz` 200.
+  `POLA_NAMA` menerima akhiran `-2`). Uji baru `test/uji-sheets.mjs` (73 cek, Google tiruan),
+  suite **2515 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, boot nyata `/healthz` 200.
   Panduan pemilik: `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
   **Belum diuji dengan Google sungguhan; belum diuji di panel.**
 - **Kirim berkas & backup diperbaiki + jeda adaptif (2026-12-12)**: `src/kirim/antrean.ts` kini
