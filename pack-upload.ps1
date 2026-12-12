@@ -267,6 +267,10 @@ PAKET UPLOAD PTERODACTYL
                                    Editor, lalu tempel ID/URL-nya di sini)
      BUKU_SHEETS_BAGIKAN=email@gmail.com   (supaya Anda bisa membuka sheet-nya)
      BUKU_SHEETS_MENIT=15          (0 = hanya lewat perintah chat)
+     BUKU_SHEETS_AUTO_PULIH=false  (true = kalau database kosong saat start,
+                                   bangun ulang dari tab _data. Hanya untuk
+                                   WA_DEV_NUMBER. Data yang dihapus lewat
+                                   reset_data TIDAK dipulihkan sendiri.)
    Panduan lengkap dari nol (Google Cloud sampai panel): docs/GOOGLE-SHEETS.md
    di workspace. Ringkasnya: isi .env lewat File Manager, jangan lewat tab
    Startup (tab itu terkunci di panel ini).

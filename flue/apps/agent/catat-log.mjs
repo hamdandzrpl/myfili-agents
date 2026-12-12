@@ -214,12 +214,34 @@ process.stderr.write = (chunk, ...sisa) => {
 };
 
 // Galat proses yang tidak tertangkap tetap dicatat sebelum proses mati.
-// Hanya ke berkas: JANGAN lewat console, karena console bisa jadi sumber galat.
+// Ditulis lewat `catat` (berkas), BUKAN lewat console kita sendiri, karena
+// console bisa jadi sumber galatnya. Satu baris tetap diteruskan ke stderr asli:
+// tanpa itu, kegagalan saat boot hanya terlihat di logs/ dan console panel
+// tampak "mati diam-diam" tanpa sebab.
+function fatal(judul, isi) {
+	const teks = `${judul}: ${isi}`;
+	catat(`[fatal] ${teks}\n`);
+	try {
+		asliErr(`[fatal] ${teks}\n`);
+	} catch {
+		// console sudah rusak; berkas log tetap ditulis
+	}
+}
+
 process.on('uncaughtException', (error) => {
-	catat(`[fatal] uncaughtException: ${error?.stack ?? error}\n`);
+	fatal('uncaughtException', error?.stack ?? String(error));
 });
 process.on('unhandledRejection', (alasan) => {
-	catat(`[fatal] unhandledRejection: ${alasan instanceof Error ? alasan.stack : String(alasan)}\n`);
+	fatal('unhandledRejection', alasan instanceof Error ? (alasan.stack ?? alasan.message) : String(alasan));
+});
+
+// Proses berhenti tanpa galat tertangkap (mis. process.exit dari kode lain, atau
+// panel mematikan proses) sebelumnya tidak meninggalkan jejak apa pun di log:
+// berkas berhenti mendadak dan penyebabnya tidak bisa dibedakan dari crash.
+// Satu baris penutup ini membuat "mati diam-diam" terbaca sebagai kode keluar.
+// appendFileSync sinkron, jadi aman dipanggil saat proses berakhir.
+process.on('exit', (kode) => {
+	catat(`=== proses berhenti (kode ${kode}) ===\n`);
 });
 
 catat(`=== proses mulai (pid ${process.pid}, node ${process.version}) ===`);

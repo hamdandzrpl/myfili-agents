@@ -277,6 +277,43 @@ hilang dan Anda ingin kembali ke isi sheet.
 Yang tidak dipulihkan dari Sheets: memori chat (`agent.db`), `.env`, dan `auth_state/`.
 Untuk itu gunakan paket `.abk`.
 
+### 9b. Pemulihan otomatis saat server kosong
+
+Kalau server baru di-reinstall atau `data/` hilang, tabel `pengguna` ikut kosong, sehingga
+**tool Sheets tidak terpasang** dan `pulihkan dari sheets` tidak bisa dipakai. Untuk kasus
+itu ada pemulihan otomatis saat boot. Isi `.env`:
+
+```
+BUKU_SHEETS=true
+BUKU_SHEETS_AUTO_PULIH=true
+WA_DEV_NUMBER=62812xxxxxxx      (harus nomor pemilik yang sama dengan di sheet)
+```
+
+Lalu restart. Saat start, bot memeriksa: kalau tabel `usaha` benar-benar kosong, ia membangun
+database baru dari tab `_data`, memverifikasi sidiknya dengan tab `Status`, lalu menukarnya.
+Database lama (kalau ada) disimpan sebagai `pembukuan.sebelum-pulih-<waktu>.db`.
+
+**Panel yang benar-benar baru (belum ada `data/` sama sekali) juga bisa.** Bot mencari
+spreadsheet dari `BUKU_SHEETS_ID` di `.env` kalau `data/sheets.json` belum ada, lalu menulis
+penanda itu setelah pemulihan berhasil. Jadi cukup isi `.env` dan restart — tidak perlu
+mengunggah `.abk` atau menyalin berkas apa pun.
+
+Pagar yang berlaku (semua disengaja):
+
+- Hanya `usaha` = 0 yang dianggap kosong. Buku yang baru dibuat tetapi belum dipakai
+  **tidak** dipulihkan.
+- Data yang Anda hapus lewat `reset_data` **tidak** kembali sendiri: reset menulis
+  `data/ctl/jangan-pulih.json`. Hapus berkas itu kalau memang ingin memulihkan.
+- Hanya satu buku. Kalau `data/sheets.json` memuat lebih dari satu buku, pemulihan otomatis
+  menolak dan Anda harus memakai jalur manual (`.abk`).
+- Kalau tidak ada `data/sheets.json` **dan** `BUKU_SHEETS_ID` kosong, tidak ada yang bisa
+  dipulihkan (`tanpa_penanda`). Isi salah satunya.
+- `pemilik_jid` di sheet harus sama dengan `WA_DEV_NUMBER`.
+- Tab `Status` harus punya `sidik`; sheet yang belum lengkap ditolak.
+
+Kalau pemulihan otomatis tidak jalan, alasannya tercetak di log sebagai
+`[sheets] pemulihan otomatis tidak jalan (<kode>): <alasan>` — buka File Manager → `logs/`.
+
 **Penting soal isi sheet:** karena sheet adalah salinan lengkap buku, tab `_data` ikut
 memuat **semua** tabel buku — termasuk data gaji (karyawan, absensi, payroll) dan
 **nomor rekening karyawan**. Ini disengaja: tanpa itu, pemulihan dari sheet akan

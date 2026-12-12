@@ -59,6 +59,20 @@ export function jalankanResetBoot(akar = process.cwd()) {
 
 	// data/ baru kosong + catatan kendali.
 	mkdirSync(join(data, 'ctl'), { recursive: true });
+	// Penanda jangan-pulih: reset yang disengaja tidak boleh dibatalkan sendiri
+	// oleh pemulihan otomatis Sheets saat boot berikutnya. Ditulis di sini
+	// (bukan di siapkanReset) karena penanda yang ditulis sebelum boot ikut
+	// pindah bersama data/ lama ke data.sampah-<stamp>/.
+	writeFileSync(
+		join(data, 'ctl', 'jangan-pulih.json'),
+		JSON.stringify(
+			{ waktu: new Date().toISOString(), sebab: 'reset_data', stamp, oleh: isi.oleh ?? '' },
+			null,
+			2,
+		),
+		'utf8',
+	);
+
 	writeFileSync(
 		join(data, 'ctl', 'reset-terakhir.json'),
 		JSON.stringify(

@@ -749,8 +749,34 @@ kalau mau membalik keputusan, baca konsekuensinya dulu.
   rencana pemulihan yang menunggu restart, dan jangan menjanjikan durasi yang tidak pasti.
   Contoh: "Datanya kosong di server, tapi salinan terakhir masih ada di sheet. Aku siapkan
   pemulihannya; perlu restart sekali, sekitar 1-2 menit. Lanjut?"
-- **Status:** rancangan, **belum ditulis**. Lihat
+- **Status:** **sudah ditulis (2026-12-12)** di `src/buku/sheets/auto-pulih.ts` + `boot.mjs` +
+  `reset-boot.mjs`, diuji `test/uji-auto-pulih.mjs` (35 cek). Catatan implementasi: penanda
+  `jangan-pulih.json` ditulis `reset-boot.mjs` (bukan `reset.ts`), karena penanda yang ditulis
+  sebelum boot ikut pindah bersama `data/` lama ke `data.sampah-<stamp>/`. Multi-buku ditolak
+  (`multi_buku`) karena belum ada jalur penggabungan. Lihat
   `artifacts/2026-12-12-diagnosis-buku-hilang.md`.
+
+## 2026-12-12 — Galat saat boot tidak boleh ditelan penangkap log
+
+**Masalah:** `catat-log.mjs` memasang `process.on('uncaughtException')` dan
+`process.on('unhandledRejection')` yang hanya mencatat. Handler `uncaughtException` membuat Node
+tidak lagi mengakhiri proses dengan galat; tetapi galat pada `await import('./dist/server.mjs')`
+di top-level `boot.mjs` tetap menggagalkan modul, dan proses keluar **kode 0 tanpa satu baris
+pun**. Di panel ini tampil sebagai "Server marked as offline" tanpa sebab.
+
+**Keputusan:**
+- `boot.mjs` membungkus impor server dengan `try/catch`: cetak galat lengkap ke console lalu
+  `process.exit(1)`, plus penanda `[boot] memuat dist/server.mjs...` sebelum impor.
+- `catat-log.mjs` meneruskan `[fatal] ...` ke stderr asli, bukan hanya ke berkas.
+- `catat-log.mjs` menulis `=== proses berhenti (kode N) ===` lewat `process.on('exit')`.
+
+**Alasan:** penangkap log ada untuk memberi keterangan, bukan menyembunyikan kegagalan. Server
+yang mati harus selalu meninggalkan sebab yang bisa dibaca dari console panel, karena user tidak
+punya akses ke console Node dan sering tidak membuka `logs/`.
+
+**Konsekuensi:** jangan melepas try/catch itu atau menghapus penerusan ke stderr. Diuji
+`test/uji-boot-galat.mjs` (13 cek), termasuk pembanding yang membuktikan bentuk lama keluar kode 0.
+Laporan: `artifacts/2026-12-12-boot-mati-diam-diam.md`.
 
 ## Prinsip tetap
 

@@ -61,9 +61,40 @@ try {
 	console.error('[impor] gagal:', error instanceof Error ? error.message : error);
 }
 
+// Pemulihan otomatis dari Google Sheets saat database kosong. Berjalan setelah
+// reset/impor, SEBELUM pulihkan-boot: fungsi ini hanya menyiapkan rencana, dan
+// pulihkan-boot yang menukar berkasnya di boot yang sama. Hanya untuk nomor dev,
+// hanya kalau BUKU_SHEETS_AUTO_PULIH=true, dan berhenti kalau ada penanda
+// jangan-pulih. Kegagalan tidak boleh mematikan server.
+try {
+	const { autoPulihSheets } = await import('./src/buku/sheets/auto-pulih.ts');
+	const hasil = await autoPulihSheets();
+	if (hasil.ok) {
+		console.log(`[sheets] database kosong; pemulihan disiapkan dari sheet (usaha ${hasil.usaha_id}, ${hasil.stamp})`);
+	} else if (hasil.kode !== 'mati' && hasil.kode !== 'tidak_kosong') {
+		console.log(`[sheets] pemulihan otomatis tidak jalan (${hasil.kode})${hasil.alasan ? `: ${hasil.alasan}` : ''}`);
+	}
+} catch (error) {
+	console.error('[sheets] pemulihan otomatis gagal:', error instanceof Error ? error.message : error);
+}
+
 // Pemulihan dua tahap: tool hanya menaruh isi paket di data/restore/<stamp>/.
 // Penukaran berkas terjadi di sini, SEBELUM dist/server.mjs diimpor, karena
 // flue.db dipegang runtime Flue saat hidup.
 await import('./pulihkan-boot.mjs');
 
-await import('./dist/server.mjs');
+// Server. Kalau impornya gagal (modul hilang, node_modules tidak lengkap,
+// versi @flue/runtime tidak cocok, modul native seperti sharp/libsignal tidak
+// termuat di platform server), jangan mati diam-diam: tulis sebabnya ke console
+// lalu keluar dengan kode 1, supaya panel menampilkan galat yang bisa dibaca
+// dan tidak hanya "server marked as offline".
+console.log('[boot] memuat dist/server.mjs...');
+try {
+	await import('./dist/server.mjs');
+} catch (error) {
+	console.error(
+		'[boot] gagal memuat dist/server.mjs:',
+		error instanceof Error ? (error.stack ?? error.message) : error,
+	);
+	process.exit(1);
+}

@@ -109,12 +109,18 @@ export type HasilPratinjau = {
 
 // Pratinjau: baca sheet, bandingkan dengan database sekarang. Tidak menulis apa
 // pun. Dipakai model untuk menjelaskan sebelum memulihkan.
-export async function pratinjauPulihSheet(usahaId: number): Promise<HasilPratinjau> {
+//
+// `sheetId` dipakai pemulihan otomatis saat boot, ketika data/sheets.json belum
+// ada (panel fresh) dan ID spreadsheet hanya diketahui dari env BUKU_SHEETS_ID.
+export async function pratinjauPulihSheet(
+	usahaId: number,
+	opsi: { sheetId?: string } = {},
+): Promise<HasilPratinjau> {
 	if (!sheetsAktif()) {
 		return { ok: false, usaha_id: usahaId, kode: 'mati', alasan: 'Sinkron Sheets dimatikan (BUKU_SHEETS).' };
 	}
 
-	const id = spreadsheetTersimpan(usahaId);
+	const id = opsi.sheetId?.trim() || spreadsheetTersimpan(usahaId);
 	if (!id) {
 		return {
 			ok: false,
@@ -194,9 +200,9 @@ function sisipTabel(k: DatabaseSync, tabel: string, baris: BarisData[]): number 
 // Bangun database baru dari sheet di folder staging. Tidak menukar data.
 export async function terapkanPulihSheet(
 	usahaId: number,
-	opsi: { paksa?: boolean } = {},
+	opsi: { paksa?: boolean; sheetId?: string } = {},
 ): Promise<HasilTerapkanSheet> {
-	const pratinjau = await pratinjauPulihSheet(usahaId);
+	const pratinjau = await pratinjauPulihSheet(usahaId, { sheetId: opsi.sheetId });
 	if (!pratinjau.ok) {
 		return { ok: false, usaha_id: usahaId, kode: pratinjau.kode, alasan: pratinjau.alasan };
 	}
