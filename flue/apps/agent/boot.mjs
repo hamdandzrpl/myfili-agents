@@ -6,25 +6,17 @@
 // User bisa mengunduh berkas itu lewat File Manager panel tanpa console.
 import './catat-log.mjs';
 
-import { readFileSync } from 'node:fs';
 import { batalkanAksiMenggantung, catatBoot, matiDiminta } from './jaga-boot.mjs';
+import { muatEnv } from './baca-env.mjs';
 import { jalankanResetBoot } from './reset-boot.mjs';
 
 if (!process.env.PORT && process.env.SERVER_PORT) {
 	process.env.PORT = process.env.SERVER_PORT;
 }
 
-try {
-	const raw = readFileSync(new URL('./.env', import.meta.url), 'utf8');
-	for (const line of raw.split(/\r?\n/)) {
-		const match = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-		if (!match) continue;
-		const value = match[2].trim().replace(/^["']|["']$/g, '');
-		process.env[match[1]] ??= value;
-	}
-} catch {
-	// .env opsional: di server bisa diganti CUSTOM_ENVIRONMENT_VARIABLES.
-}
+// .env opsional: di panel ini tab Startup terkunci, jadi berkas inilah satu-satunya
+// jalan konfigurasi. Env yang sudah ada di proses tetap menang (`??=`).
+muatEnv(new URL('./.env', import.meta.url));
 
 // Penjaga boot-loop + pembatalan hitung mundur yang tertinggal. Ditulis paling
 // awal supaya crash sebelum server siap tetap terhitung.

@@ -75,6 +75,17 @@ sudah ada.
   **Di panel ini `CMD_RUN` = `npm start` (dikonfirmasi 2026-12-02)**, jadi jalurnya
   `npm start` -> `node boot.mjs` dan paket upload sudah cocok. Kalau suatu saat nilainya
   berbeda, tambahkan file entry yang cocok; jangan mencoba mengubah startup.
+- **Tab Startup juga tidak bisa diedit user** (dikonfirmasi 2026-12-12), jadi env panel
+  tidak bisa dipakai. **Satu-satunya jalan konfigurasi = berkas `/home/container/.env`**
+  yang dibaca `boot.mjs` baris 17-27 (pola `KEY=value`, `process.env[KEY] ??= value`,
+  jadi env asli panel menang kalau ada). Karena itu:
+  - Semua dokumentasi user harus menyebut File Manager + `.env`, **jangan** "isi di tab
+    Startup".
+  - `GOOGLE_SA_JSON` wajib **satu baris** (base64). JSON berbaris-baris di `.env` hanya
+    terbaca `{` di baris pertama lalu gagal `kredensial_rusak`; pesannya sudah menyebut base64.
+  - Zip upload **tidak** memuat `.env`, `data/`, `auth_state/`, jadi unarchive (timpa) tidak
+    menghapus konfigurasi atau data. Jangan pernah menambahkan `.env` ke `$wajib` di
+    `pack-upload.ps1`.
 - `SERVER_PORT` dari panel dipetakan ke `PORT` oleh `boot.mjs`.
 - `dist/` dibangun lokal; server tidak punya console untuk build.
 - Jangan upload seluruh `flue/`: itu monorepo framework (`private`, pnpm, `@flue/runtime:
@@ -101,7 +112,7 @@ sudah ada.
   Dua bug nyata ditemukan uji: penanda-di-`pengaturan` di atas, dan `buatPaket` menimpa paket
   bernama sama dalam detik yang sama (diperbaiki `jalurUnik()`; `POLA_PAKET_RINGKAS` dan
   `POLA_NAMA` menerima akhiran `-2`). Uji baru `test/uji-sheets.mjs` (73 cek, Google tiruan),
-  suite **2515 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, boot nyata `/healthz` 200.
+  suite **2543 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, boot nyata `/healthz` 200.
   Panduan pemilik: `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
   **Belum diuji dengan Google sungguhan; belum diuji di panel.**
 - **Kirim berkas & backup diperbaiki + jeda adaptif (2026-12-12)**: `src/kirim/antrean.ts` kini

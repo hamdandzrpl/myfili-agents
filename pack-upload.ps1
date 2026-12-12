@@ -51,6 +51,7 @@ $wajib = @(
 	'package-lock.json',
 	'.npmrc',
 	'boot.mjs',
+	'baca-env.mjs',
 	'catat-log.mjs',
 	'pulihkan-boot.mjs',
 	'jaga-boot.mjs',
@@ -113,9 +114,13 @@ PAKET UPLOAD PTERODACTYL
 1. UPLOAD
    Upload zip ini ke /home/container, lalu Unarchive di folder itu (timpa).
    Hasil akhir di root harus ada SEMUA ini:
-     package.json, package-lock.json, .npmrc, boot.mjs,
+     package.json, package-lock.json, .npmrc, boot.mjs, baca-env.mjs,
      catat-log.mjs, jaga-boot.mjs, pulihkan-boot.mjs, reset-boot.mjs,
      folder dist/  dan  folder src/
+
+   AMAN: zip ini TIDAK memuat .env, data/, atau auth_state/. Meng-unarchive
+   (timpa) tidak menghapus berkas-berkas itu. Tab Startup tidak perlu disentuh
+   sama sekali: SEMUA pengaturan dibaca dari berkas .env di folder ini.
 
    JANGAN hanya meng-upload dist/. Sejak versi ini boot.mjs membaca
    src/backup/impor-folder.ts saat start. Tanpa folder src/, server mati
@@ -253,6 +258,15 @@ PAKET UPLOAD PTERODACTYL
 
    SUHU JAWABAN MODEL: CUSTOM_TEMPERATURE=0.9 (0 = kaku, 1 = lebih bebas).
    Kosongkan = 0.9. Turunkan kalau jawaban terlalu melebar.
+
+   CERMIN GOOGLE SHEETS (opsional, mati secara bawaan):
+     BUKU_SHEETS=true
+     GOOGLE_SA_JSON=...            (base64 berkas kunci service account, SATU baris)
+     BUKU_SHEETS_BAGIKAN=email@gmail.com   (supaya Anda bisa membuka sheet-nya)
+     BUKU_SHEETS_MENIT=15          (0 = hanya lewat perintah chat)
+   Panduan lengkap dari nol (Google Cloud sampai panel): docs/GOOGLE-SHEETS.md
+   di workspace. Ringkasnya: isi .env lewat File Manager, jangan lewat tab
+   Startup (tab itu terkunci di panel ini). Spreadsheet-nya dibuat bot sendiri.
 
    JADWAL PAKET BACKUP DAN PENGIRIMAN (baris di .env):
      BACKUP_JAM_PAKET      berapa jam sekali paket ringkas dibuat (1..23, default 1).

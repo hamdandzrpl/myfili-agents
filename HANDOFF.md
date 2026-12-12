@@ -28,11 +28,23 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `src/backup/paket.ts` (akhiran `-2`, `-3`, …); `POLA_PAKET_RINGKAS` (`kirim-wa.ts`) dan
 > `POLA_NAMA` (`impor-abk.ts`) diperluas menerima akhiran itu.
 >
-> Bukti: suite **2515 LULUS / 0 GAGAL / 7 DILEWATI**, `test/uji-sheets.mjs` 73 cek (Google
+> Bukti: suite **2543 LULUS / 0 GAGAL / 7 DILEWATI**, `test/uji-sheets.mjs` 73 cek (Google
 > tiruan, fetch ditambal, kunci RSA dibuat saat uji) didaftarkan ke `jalankan-semua-uji.cmd`,
 > `uji-backup-saring-kirim.mjs` lulus 3× berturut, `npx vite build` sukses, boot nyata
 > `node boot.mjs` (`WA_ENABLED=false`) `/healthz` 200. Panduan pemilik:
 > `docs/GOOGLE-SHEETS.md`. Laporan: `artifacts/2026-12-12-sheets.md`.
+>
+> **Tab Startup terkunci (dikonfirmasi pemilik 2026-12-12): konfigurasi HANYA lewat berkas
+> `.env`.** Karena itu sesi ini juga: memindahkan pembaca `.env` dari `boot.mjs` ke modul
+> `baca-env.mjs` supaya bisa diuji (`test/uji-env.mjs`, 26 cek), menambah `SHEETS=` + dua
+> peringatan boot saat `BUKU_SHEETS` nyala tapi `GOOGLE_SA_JSON`/`BUKU_SHEETS_BAGIKAN`
+> kosong, memperjelas pesan `kredensial_rusak` agar menyebut base64, dan menulis ulang
+> `docs/GOOGLE-SHEETS.md` bagian 6 (File Manager + `.env`, bukan tab Startup). `baca-env.mjs`
+> masuk `$wajib` di `pack-upload.ps1` — tanpa itu boot gagal `ERR_MODULE_NOT_FOUND`.
+> Terbukti: boot nyata dengan **hanya** `.env` (tanpa env proses) menghasilkan
+> `WA=mati JADWAL=mati BUKU=nyala BUKU_GAJI=nyala SHEETS=nyala`, `/healthz` 200; zip
+> `pterodactyl-upload-2026-12-12.zip` 99 entri, **tanpa** `.env`/`data/`/`auth_state/`,
+> memuat `baca-env.mjs` dan `src/buku/sheets/*`.
 > **Belum diuji dengan Google sungguhan dan belum diuji di panel.** Langkah pertama setelah
 > panel menyala: chat "cek status sheets" lalu "sinkron sheets sekarang", buka tautannya.
 >

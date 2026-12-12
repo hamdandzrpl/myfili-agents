@@ -88,7 +88,7 @@ export function bacaKredensial(): Kredensial {
 		if (!kredensialCache) {
 			throw new SheetsError(
 				'kredensial_kosong',
-				'GOOGLE_SA_JSON belum diisi. Tempel JSON service account (atau base64-nya) ke env panel.',
+				'GOOGLE_SA_JSON belum diisi. Isi berkas .env dengan JSON service account (atau base64-nya).',
 			);
 		}
 		return kredensialCache;
@@ -99,17 +99,15 @@ export function bacaKredensial(): Kredensial {
 		kredensialCache = undefined;
 		throw new SheetsError(
 			'kredensial_kosong',
-			'GOOGLE_SA_JSON belum diisi. Tempel JSON service account (atau base64-nya) ke env panel.',
+			'GOOGLE_SA_JSON belum diisi. Isi berkas .env dengan JSON service account (atau base64-nya).',
 		);
 	}
 
 	let isi: string = mentah;
 	if (!mentah.startsWith('{')) {
-		try {
-			isi = Buffer.from(mentah, 'base64').toString('utf8');
-		} catch {
-			throw new SheetsError('kredensial_rusak', 'GOOGLE_SA_JSON bukan JSON dan bukan base64 yang sah.');
-		}
+		// Base64 yang sah selalu bisa didekode; Buffer tidak melempar galat untuk
+		// teks acak, jadi validitasnya diperiksa dari hasilnya: harus JSON.
+		isi = Buffer.from(mentah, 'base64').toString('utf8');
 	}
 
 	let data: Record<string, unknown>;
@@ -119,7 +117,7 @@ export function bacaKredensial(): Kredensial {
 		kredensialCache = undefined;
 		throw new SheetsError(
 			'kredensial_rusak',
-			'GOOGLE_SA_JSON tidak bisa dibaca sebagai JSON. Salin ulang isi berkas kunci service account apa adanya.',
+			'GOOGLE_SA_JSON tidak bisa dibaca sebagai JSON. Kalau diisi di berkas .env, tempel base64-nya (SATU baris); JSON berbaris-baris akan terpotong di baris pertama.',
 		);
 	}
 

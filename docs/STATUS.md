@@ -23,7 +23,7 @@ relevan; jangan biarkan status basi.
   Dua bug nyata ditemukan uji: (1) penanda sinkron tidak boleh di tabel `pengaturan` karena
   ikut sidik — dipindah ke berkas `data/sheets.json`; (2) `buatPaket` bisa menimpa paket
   dalam detik yang sama — diperbaiki `jalurUnik()` + pola nama menerima akhiran `-2`. Panduan
-  pemilik: `docs/GOOGLE-SHEETS.md`. Bukti: suite **2515 LULUS / 0 GAGAL / 7 DILEWATI**,
+  pemilik: `docs/GOOGLE-SHEETS.md`. Bukti: suite **2543 LULUS / 0 GAGAL / 7 DILEWATI**,
   `uji-sheets.mjs` 73 cek, build sukses, boot nyata `/healthz` 200. Laporan:
   `artifacts/2026-12-12-sheets.md`. **Belum diuji dengan Google sungguhan, belum di panel.**
 - **Kirim berkas & backup diperbaiki (2026-12-12):** keluhan "data berubah, autobackup jalan, tapi

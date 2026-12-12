@@ -59,6 +59,7 @@ package.json          start -> "node boot.mjs", main -> "boot.mjs"
 package-lock.json     versi terkunci
 .npmrc                ignore-scripts=true; allow-git=all (libsignal dari git)
 boot.mjs              baca .env, PORT=SERVER_PORT, impor folder, import dist/server.mjs
+baca-env.mjs          pembaca .env (dipakai boot.mjs; wajib ikut, kalau tidak boot gagal)
 src/                  dipakai boot.mjs: src/backup/impor-folder.ts (impor folder)
 dist/                 hasil vite build
 ```
@@ -139,6 +140,11 @@ Lewat SFTP atau file manager panel:
    dependency.
 
 ## 4. Isi `.env` di server
+
+> **Tab Startup di panel ini terkunci** (tidak bisa diedit), jadi env panel tidak
+> tersedia. Konfigurasi **hanya** lewat berkas `.env` di `/home/container`. Ini bukan
+> masalah: `boot.mjs` membaca `.env` setiap boot, dan zip upload tidak memuat `.env`
+> sehingga update aplikasi tidak menghapus pengaturan.
 
 ### Membuat `.env` di panel
 

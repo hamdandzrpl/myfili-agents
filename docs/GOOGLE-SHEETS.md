@@ -98,11 +98,11 @@ Yang penting: `client_email` dan `private_key`. Itu yang dipakai bot.
 
 ---
 
-## 5. Ubah jadi base64 (supaya tidak rusak di panel)
+## 5. Ubah jadi base64 (supaya tidak rusak di `.env`)
 
-`private_key` berisi banyak baris baru. Kalau ditempel langsung ke panel, baris
-barunya sering berubah jadi spasi dan kunci jadi tidak sah. Base64 menghilangkan
-masalah itu.
+`private_key` berisi banyak baris baru. Kalau ditempel langsung ke `.env`, baris
+barunya memecah variabel jadi beberapa baris dan kunci jadi tidak sah. Base64
+menghilangkan masalah itu.
 
 **Di Windows** (PowerShell), dari folder tempat berkas JSON tadi disimpan:
 
@@ -114,28 +114,54 @@ Ganti nama berkasnya sesuai yang terunduh. Perintah itu menyalin hasil base64 ke
 clipboard — tempel nanti di langkah 6. Bentuknya satu baris panjang huruf/angka
 tanpa spasi.
 
-**Alternatif tanpa PowerShell:** buka berkas JSON di Notepad, salin seluruh isinya
-apa adanya (termasuk kurung kurawal). Bot menerima JSON utuh juga. Base64 hanya
-lebih aman.
+**Alternatif tanpa PowerShell:** buka berkas JSON di Notepad, lalu jadikan **satu
+baris** (hapus semua baris baru). Bot menerima JSON utuh juga, tetapi di dalam
+`.env` JSON harus satu baris — kalau tidak, baris kedua dan seterusnya dianggap
+variabel baru. Karena itu base64 tetap paling aman: hasilnya memang sudah satu
+baris.
 
 ---
 
-## 6. Isi di panel (Environment Variables)
+## 6. Isi lewat berkas `.env` (bukan tab Startup)
 
-Buka panel Pterodactyl → server Anda → tab **Startup** (atau **Environment**),
-lalu isi:
+Di panel ini tab **Startup** tidak bisa diedit, jadi semua pengaturan dibaca dari
+**berkas `.env`** di folder server. Berkas itu dibaca otomatis setiap kali server
+menyala — tidak perlu menyentuh Startup sama sekali.
+
+Caranya, semuanya lewat **File Manager** panel:
+
+1. Buka File Manager, masuk ke `/home/container`.
+2. Kalau belum ada `.env`: klik kanan **`.env.example`** → **Rename** → `.env`
+   (kalau berkas berawalan titik tidak terlihat, aktifkan "Show hidden files").
+3. Klik kanan `.env` → **Edit**, lalu isi baris-baris ini:
 
 | Variabel | Nilai | Wajib? |
 |---|---|---|
 | `BUKU_SHEETS` | `true` | Ya, untuk menyalakan fitur |
-| `GOOGLE_SA_JSON` | hasil base64 dari langkah 5 (atau JSON utuh) | Ya |
+| `GOOGLE_SA_JSON` | hasil base64 dari langkah 5 | Ya |
 | `BUKU_SHEETS_MENIT` | `15` (sinkron tiap 15 menit). `0` = hanya lewat perintah chat | Tidak |
 | `BUKU_SHEETS_BAGIKAN` | email Google Anda, mis. `nama@gmail.com` (pisah koma kalau lebih dari satu) | Disarankan |
+
+4. **Save**, lalu **Restart** server.
+
+Contoh tiga baris yang benar di dalam `.env` (satu baris per variabel):
+
+```
+BUKU_SHEETS=true
+GOOGLE_SA_JSON=eyJ0eXBlIjoic2VydmljZV9hY2NvdW50Iiwi...
+BUKU_SHEETS_BAGIKAN=nama@gmail.com
+```
+
+**Penting:** di dalam `.env` setiap variabel harus **satu baris**. Jangan tempel
+JSON utuh yang berbaris-baris — di `.env` baris keduanya akan dianggap variabel
+baru dan kuncinya rusak. Itu sebabnya langkah 5 memakai base64: hasilnya satu
+baris panjang yang aman.
 
 Catatan: `BUKU_ENABLED` harus sudah `true` (pembukuan menyala). Sheets menumpang
 pada pembukuan; tanpa pembukuan tidak ada yang dicerminkan.
 
-Setelah mengisi, **Restart** server.
+Mengunggah zip baru **tidak** menghapus `.env`, karena zip hanya berisi
+`.env.example`. Tetap aman memperbarui aplikasi tanpa mengisi ulang kredensial.
 
 ---
 

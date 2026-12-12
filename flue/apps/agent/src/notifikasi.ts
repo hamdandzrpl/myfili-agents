@@ -69,6 +69,7 @@ export function logFitur(): void {
 			`JADWAL=${hidup('JADWAL_ENABLED', true)}`,
 			`BUKU=${hidup('BUKU_ENABLED')}`,
 			`BUKU_GAJI=${hidup('BUKU_GAJI')}`,
+			`SHEETS=${hidup('BUKU_SHEETS')}`,
 			`BACKUP=${hidup('BACKUP_ENABLED')}`,
 			`DEVTOOLS=${hidup('DEVTOOLS_ENABLED')}`,
 			`VISION=${process.env.CUSTOM_VISION === 'false' ? 'mati' : 'nyala'}`,
@@ -84,6 +85,18 @@ export function logFitur(): void {
 	}
 	if (!process.env.BACKUP_PASSPHRASE?.trim()) {
 		console.warn('[fitur] BACKUP_PASSPHRASE kosong: paket backup tidak bisa dikirim ke WhatsApp.');
+	}
+	// Sheets: kalau dinyalakan tapi kuncinya kosong, sinkron akan gagal tiap tick
+	// dengan kode yang sama. Lebih baik ketahuan dari log boot.
+	if (/^(1|true|ya)$/i.test(process.env.BUKU_SHEETS?.trim() ?? '') && !process.env.GOOGLE_SA_JSON?.trim()) {
+		console.warn(
+			'[fitur] BUKU_SHEETS nyala tapi GOOGLE_SA_JSON kosong: sinkron Sheets akan gagal (kredensial_kosong). Isi berkas .env.',
+		);
+	}
+	if (/^(1|true|ya)$/i.test(process.env.BUKU_SHEETS?.trim() ?? '') && !process.env.BUKU_SHEETS_BAGIKAN?.trim()) {
+		console.warn(
+			'[fitur] BUKU_SHEETS nyala tapi BUKU_SHEETS_BAGIKAN kosong: spreadsheet dibuat atas nama robot, Anda tidak bisa membukanya. Isi email Google Anda.',
+		);
 	}
 }
 

@@ -259,6 +259,22 @@ bagian('1. Kredensial service account');
 	process.env.GOOGLE_SA_JSON = simpan;
 	google.lupakanKredensial();
 
+	// JSON berbaris-baris yang masuk .env hanya terbaca "{" -> kode jelas.
+	process.env.GOOGLE_SA_JSON = '{';
+	google.lupakanKredensial();
+	let kodeTerpotong = null;
+	let pesanTerpotong = '';
+	try {
+		google.bacaKredensial();
+	} catch (error) {
+		kodeTerpotong = error.kode;
+		pesanTerpotong = error.message;
+	}
+	cek('JSON terpotong -> kode kredensial_rusak', kodeTerpotong === 'kredensial_rusak', kodeTerpotong);
+	cek('pesan menyebut base64', /base64/i.test(pesanTerpotong), pesanTerpotong);
+	process.env.GOOGLE_SA_JSON = simpan;
+	google.lupakanKredensial();
+
 	cek('sheetsAktif() benar', google.sheetsAktif() === true);
 	cek('jeda bawaan 15 menit', google.jedaMenitSheets() === 15, google.jedaMenitSheets());
 }
