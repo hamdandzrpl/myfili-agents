@@ -31,7 +31,7 @@ for (const akhiran of ['', '-wal', '-shm']) {
 
 const { koneksiBuku, tutupBukuDb, bacaPengaturan } = await import('../src/buku/db.ts');
 const { ambilOutbox, closeMemori } = await import('../src/memori.ts');
-const { saldoKas, rekapHarian, labaRugi } = await import('../src/buku/laporan.ts');
+const { saldoKas, rekapHarian, rekapPeriode, labaRugi } = await import('../src/buku/laporan.ts');
 const { awalBulan, akhirBulan, rupiah } = await import('../src/buku/format.ts');
 const { dataDashboard, renderDashboard, svgDashboard } = await import('../src/buku/ekspor/dashboard.ts');
 const {
@@ -182,6 +182,52 @@ bagian('angka dashboard = angka laporan teks');
 	cek('kategori beban urut menurun', turun, data.beban);
 	cek('kategori beban maksimal 5', data.beban.length <= 5, data.beban.length);
 	cek('kategori beban cocok dengan labaRugi', data.beban.every((b) => laba.beban_akun.some((a) => a.nama === b.label && a.jumlah === b.nilai)), data.beban);
+}
+
+// ---------------------------------------------------------------------------
+bagian('pengeluaran persediaan ikut tampil (bukan hanya akun beban)');
+{
+	// Kasus nyata dari panel: 5 transaksi pengeluaran kategori "Pembelian"
+	// (akun Persediaan 1301, tipe aset) total Rp2.977.000. Dashboard lama
+	// memakai labaRugi().beban_akun yang hanya memuat tipe beban/hpp,
+	// sehingga blok "Pengeluaran terbesar bulan ini" berbunyi "Belum ada
+	// pengeluaran bulan ini" padahal uangnya jelas keluar.
+	const daftar = [
+		{ jumlah: 977_000, keterangan: 'Kulakan 1' },
+		{ jumlah: 500_000, keterangan: 'Kulakan 2' },
+		{ jumlah: 700_000, keterangan: 'Kulakan 3' },
+		{ jumlah: 400_000, keterangan: 'Kulakan 4' },
+		{ jumlah: 400_000, keterangan: 'Kulakan 5' },
+	];
+	for (const item of daftar) {
+		const hasil = await jalankan(catatTransaksiTool(OWNER), {
+			jenis: 'keluar',
+			kategori: 'pembelian',
+			tanggal: '2026-11-03',
+			...item,
+		});
+		cek(`catat ${item.keterangan}`, hasil.output.ok === true, hasil.output?.kode ?? hasil.output?.nomor);
+	}
+
+	const laba = labaRugi(usahaId, awalBulan(TGL), akhirBulan(TGL));
+	const periode = rekapPeriode(usahaId, awalBulan(TGL), akhirBulan(TGL));
+	const data = dataDashboard(usahaId, 'Toko Dashboard', TGL);
+
+	cek('labaRugi memang tidak memuat Persediaan (tipe aset)', !laba.beban_akun.some((a) => a.nama === 'Persediaan'), laba.beban_akun.map((a) => a.nama));
+	cek('rekapPeriode mencatat uang keluar 2.977.000', periode.keluar >= 2_977_000, periode.keluar);
+	cek('dashboard memuat Persediaan di blok pengeluaran', data.beban.some((b) => b.label === 'Persediaan' && b.nilai === 2_977_000), data.beban);
+	cek('dashboard tidak lagi bilang belum ada pengeluaran', data.beban.length > 0, data.beban.length);
+	// Baris "Pengeluaran terbesar" pada rekap periode juga harus memakai
+	// sumber yang sama, bukan daftar beban/hpp saja.
+	cek(
+		'teks rekap periode menyebut Persediaan sebagai pengeluaran terbesar',
+		periode.teks.includes('Pengeluaran terbesar: Persediaan'),
+		periode.teks.split('\n').filter((b) => b.startsWith('Pengeluaran')),
+	);
+
+	const svg = svgDashboard(data);
+	cek('svg tidak mencetak "Belum ada pengeluaran bulan ini"', !svg.svg.includes('Belum ada pengeluaran bulan ini'), true);
+	cek('svg mencetak Persediaan di legenda', svg.svg.includes('Persediaan'), true);
 }
 
 // ---------------------------------------------------------------------------

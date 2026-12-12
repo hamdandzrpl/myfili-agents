@@ -778,6 +778,27 @@ punya akses ke console Node dan sering tidak membuka `logs/`.
 `test/uji-boot-galat.mjs` (13 cek), termasuk pembanding yang membuktikan bentuk lama keluar kode 0.
 Laporan: `artifacts/2026-12-12-boot-mati-diam-diam.md`.
 
+## 2026-12-12 — "Pengeluaran terbesar" dihitung dari uang yang benar-benar keluar
+
+**Masalah:** dashboard dan rekap periode mengambil "pengeluaran terbesar" dari
+`labaRugi().beban_akun`. Laporan laba rugi sengaja hanya memuat akun bertipe **beban** dan
+**hpp**. Kategori **Pembelian** dipetakan ke akun 1301 Persediaan yang bertipe **aset**, jadi
+pembelian persediaan — uang yang jelas keluar dari kas — tidak pernah muncul. Akibatnya
+dashboard berkata "Belum ada pengeluaran bulan ini" padahal kas minus Rp2.977.000.
+
+**Keputusan:** tambah `pengeluaranPeriode()` di `src/buku/laporan.ts`: akun lawan kas dari
+jurnal final yang punya baris kas `kredit > debit`, dikelompokkan per akun, urut menurun.
+Dashboard dan `rekapPeriode()` memakai fungsi itu.
+
+**Alasan:** pertanyaan "pengeluaran terbesar" adalah pertanyaan tentang **arus kas keluar**, bukan
+tentang beban akuntansi. Beban dan hpp hanya sebagian dari uang keluar; pembelian aset juga.
+`rekapHarian()` sudah benar sejak awal karena memakai akun lawan kas — fungsi baru ini menyamakan
+sumbernya untuk periode.
+
+**Konsekuensi:** jangan mengembalikan blok pengeluaran dashboard ke `beban_akun`, dan jangan
+mengubah `labaRugi()` agar memuat akun aset (itu akan merusak laporan laba rugi). Diuji
+`test/uji-dashboard.mjs`. Laporan: `artifacts/2026-12-12-dashboard-pengeluaran-persediaan.md`.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.

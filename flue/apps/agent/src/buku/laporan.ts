@@ -322,7 +322,10 @@ export function rekapPeriode(usahaId: number, dari: string, sampai: string): Has
 
 	const sisa = saldoKas(usahaId, r.sampai).total;
 	const topPendapatan = pendapatan.filter((x) => x.jumlah > 0).sort((a, b) => b.jumlah - a.jumlah)[0];
-	const topBeban = beban.filter((x) => x.jumlah > 0).sort((a, b) => b.jumlah - a.jumlah)[0];
+	// "Pengeluaran terbesar" diambil dari akun lawan kas yang benar-benar
+	// mengeluarkan uang, bukan dari daftar beban/hpp saja: pembelian persediaan
+	// (tipe aset) juga uang keluar dan dulu hilang dari baris ini.
+	const topBeban = pengeluaranPeriode(usahaId, r.dari, r.sampai)[0];
 
 	const teks = [
 		`Rekap ${periodeTeks(r.dari, r.sampai)}`,
@@ -350,6 +353,50 @@ export function rekapPeriode(usahaId: number, dari: string, sampai: string): Has
 		beban,
 		teks,
 	};
+}
+
+// ---------------------------------------------------------------------------
+// Pengeluaran per akun (uang keluar)
+// ---------------------------------------------------------------------------
+
+export type PengeluaranAkun = { kode: string; nama: string; jumlah: number };
+
+// Akun lawan dari jurnal yang benar-benar mengeluarkan uang dari kas/bank,
+// diurutkan dari yang terbesar. Ini jawaban untuk "pengeluaran terbesar bulan
+// ini", dan sengaja TIDAK memakai labaRugi(): laba rugi hanya memuat akun
+// bertipe beban/hpp, sehingga pembelian persediaan (1301, tipe aset) tidak
+// pernah muncul walau uangnya benar-benar keluar. Dashboard pernah memakai
+// labaRugi dan menampilkan "Belum ada pengeluaran bulan ini" padahal ada
+// Rp2.977.000 keluar untuk persediaan.
+export function pengeluaranPeriode(usahaId: number, dari: string, sampai: string): PengeluaranAkun[] {
+	const r = pastikanRentang(dari, sampai);
+	const rows = koneksiBuku()
+		.prepare(
+			`SELECT a.kode AS kode, a.nama AS nama, SUM(b.debit - b.kredit) AS nilai
+			 FROM jurnal j
+			 JOIN jurnal_baris b ON b.jurnal_id = j.id
+			 JOIN akun a ON a.id = b.akun_id
+			 WHERE j.usaha_id = ? AND j.status = 'final' AND j.tanggal BETWEEN ? AND ?
+			   AND a.is_kas = 0
+			   AND j.id IN (
+			     SELECT j2.id
+			     FROM jurnal j2
+			     JOIN jurnal_baris b2 ON b2.jurnal_id = j2.id
+			     JOIN akun a2 ON a2.id = b2.akun_id
+			     WHERE j2.usaha_id = ? AND j2.status = 'final' AND j2.tanggal BETWEEN ? AND ?
+			       AND a2.is_kas = 1 AND (b2.kredit - b2.debit) > 0
+			   )
+			 GROUP BY a.id
+			 HAVING SUM(b.debit - b.kredit) > 0
+			 ORDER BY nilai DESC, a.kode ASC`,
+		)
+		.all(usahaId, r.dari, r.sampai, usahaId, r.dari, r.sampai) as Array<{
+		kode: string;
+		nama: string;
+		nilai: number;
+	}>;
+
+	return rows.map((x) => ({ kode: x.kode, nama: x.nama, jumlah: Number(x.nilai) }));
 }
 
 // ---------------------------------------------------------------------------

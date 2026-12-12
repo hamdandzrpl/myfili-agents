@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { akhirBulan, awalBulan, rupiah, tanggalPanjang, tanggalPendek } from '../format.ts';
-import { labaRugi, rekapHarian, saldoKas } from '../laporan.ts';
+import { labaRugi, pengeluaranPeriode, rekapHarian, saldoKas } from '../laporan.ts';
 
 // Dashboard keuangan sebagai PNG: gambar ringkasan setelah user mencatat.
 //
@@ -74,9 +74,11 @@ export function dataDashboard(usahaId: number, namaUsaha: string, tanggal: strin
 		hari.push({ tanggal: tgl, label: labelHari(tgl), masuk: rekap.masuk, keluar: rekap.keluar });
 	}
 
-	const beban = [...laba.beban_akun]
-		.filter((b) => b.jumlah > 0)
-		.sort((a, b) => b.jumlah - a.jumlah)
+	// "Pengeluaran terbesar bulan ini" = uang yang benar-benar keluar dari
+	// kas/bank, dikelompokkan per akun lawan. Sengaja TIDAK memakai
+	// laba.beban_akun: akun itu hanya memuat tipe beban/hpp, sehingga pembelian
+	// persediaan (1301, tipe aset) hilang padahal uangnya keluar.
+	const beban = pengeluaranPeriode(usahaId, awalBulan(tanggal), akhirBulan(tanggal))
 		.slice(0, 5)
 		.map((b) => ({ label: b.nama, nilai: b.jumlah }));
 

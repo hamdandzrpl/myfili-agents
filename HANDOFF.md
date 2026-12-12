@@ -52,7 +52,21 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > - Kalau `.env` panel masih memuat `KIRIM_JEDA_MS=5000`, **hapus baris itu** (atau jadikan komentar);
 >   env mengalahkan bawaan kode, jadi angka 5000 akan tetap memperlambat semua kiriman.
 >
-> **Pembaruan terakhir: 2026-12-12 (ketujuh) — BACA INI DULU.** **Boot mati diam-diam diperbaiki.**
+> **Pembaruan terakhir: 2026-12-12 (kesembilan) — BACA INI DULU.** **Dashboard "Belum ada
+> pengeluaran bulan ini" diperbaiki.** Gambar dashboard bilang belum ada pengeluaran padahal
+> 5 transaksi kategori Pembelian (Persediaan 1301, tipe **aset**) total Rp2.977.000 tercatat dan
+> kartu kas minus. Akarnya: blok pengeluaran memakai `labaRugi().beban_akun` yang hanya memuat
+> beban/hpp. Fungsi baru **`pengeluaranPeriode()`** (`src/buku/laporan.ts`) memakai akun lawan kas
+> yang uangnya benar-benar keluar; dipakai `dashboard.ts` **dan** `rekapPeriode()` (baris
+> "Pengeluaran terbesar" punya bug yang sama). Uji `test/uji-dashboard.mjs` +8 cek, suite
+> **2646 LULUS / 0 GAGAL**, build sukses. Rincian:
+> `artifacts/2026-12-12-dashboard-pengeluaran-persediaan.md`.
+>
+> **Pembaruan terakhir: 2026-12-12 (kedelapan).** **Berkas ekspor tidak sampai diperbaiki**
+> (satu alamat kirim untuk teks + berkas lewat tabel `alamat_kirim`). Rincian:
+> `artifacts/2026-12-12-alamat-kirim-berkas.md`.
+>
+> **Pembaruan terakhir: 2026-12-12 (ketujuh).** **Boot mati diam-diam diperbaiki.**
 > Di panel, setelah `[pulih] selesai` server langsung "marked as offline" tanpa pesan. Diagnosis
 > lengkap: `artifacts/2026-12-12-boot-mati-diam-diam.md`. Ringkas:
 > - **Penukaran DB bukan penyebab.** Direproduksi lokal dengan kondisi panel (DB lama ada tapi

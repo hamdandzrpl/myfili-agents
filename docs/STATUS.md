@@ -11,6 +11,16 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Dashboard "Belum ada pengeluaran bulan ini" diperbaiki (2026-12-12, kesembilan):** gambar
+  dashboard menampilkan "Belum ada pengeluaran bulan ini" padahal 5 transaksi kategori Pembelian
+  (Persediaan 1301, tipe **aset**) total Rp2.977.000 sudah tercatat; kartu kas malah minus.
+  Akar masalah: blok pengeluaran mengambil `labaRugi().beban_akun` yang hanya memuat tipe
+  beban/hpp, jadi pembelian persediaan tidak pernah muncul. Jendela waktunya sudah benar, yang
+  salah sumber datanya. Fungsi baru `pengeluaranPeriode()` di `src/buku/laporan.ts` memakai
+  **akun lawan kas** yang uangnya benar-benar keluar; dipakai `dashboard.ts` dan juga
+  `rekapPeriode()` (baris "Pengeluaran terbesar" punya bug yang sama). Uji baru di
+  `test/uji-dashboard.mjs` (+8 cek), suite **2646 LULUS / 0 GAGAL**, build sukses.
+  Laporan: `artifacts/2026-12-12-dashboard-pengeluaran-persediaan.md`. **Belum diuji di panel.**
 - **Berkas ekspor tidak sampai diperbaiki (2026-12-12, kedelapan):** keluhan panel "teks
   'sedang dikirim sebagai XLSX/PNG' masuk, berkasnya tidak". Log panel menunjukkan
   `[kirim] gagal kirim teks, dicoba lagi nanti: bad-request data=400` berulang dengan jeda
