@@ -72,12 +72,17 @@ function cariJob(nama: JenisJobBackup): KonfigurasiJob | undefined {
 }
 
 // Frekuensi paket ringkas. Tanpa env (atau nilai di luar 1..23) default-nya
-// SEKARANG 1 = dicek tiap jam (slot 00:00, 01:00, 02:00, ...). Paket tetap
-// hanya dibuat kalau data berubah (lihat sidik.ts), jadi tiap jam tidak berarti
-// satu paket tiap jam. Nilai 1..23 memakai mekanisme `setiapJam` yang sudah ada.
+// 1 = dicek tiap jam (slot 00:00, 01:00, ...); paket tetap hanya dibuat kalau
+// data berubah (lihat sidik.ts). `BACKUP_JAM` diterima sebagai alias baru yang
+// lebih gampang diingat; `BACKUP_JAM_PAKET` tetap dibaca supaya .env lama utuh.
 export function jamPaketBackup(): number {
-	const n = Number(process.env.BACKUP_JAM_PAKET?.trim());
-	return Number.isInteger(n) && n >= 1 && n <= 23 ? n : 1;
+	for (const nama of ['BACKUP_JAM', 'BACKUP_JAM_PAKET']) {
+		const teks = process.env[nama]?.trim();
+		if (!teks) continue;
+		const n = Number(teks);
+		if (Number.isInteger(n) && n >= 1 && n <= 23) return n;
+	}
+	return 1;
 }
 
 // Retensi paket ringkas. Default 24 (satu hari riwayat kalau dicek tiap jam).
@@ -121,10 +126,13 @@ export function konfigurasiJobBackup(): KonfigurasiJob[] {
 // Satu baris log saat boot. Hanya angka konfigurasi, tanpa nilai rahasia.
 export function logKonfigurasiBackup(): void {
 	const jam = jamPaketBackup();
-	const waktu = `${String(jam % 24).padStart(2, '0')}:00`;
 	const kirim = jamKirimBackup();
+	// Jangan tulis "01:00": dengan setiapJam, paket DIPERIKSA tiap N jam mulai
+	// 00:00, bukan dibuat pada satu jam tertentu. Format lama menyesatkan.
+	const cek = jam === 1 ? 'tiap jam' : `tiap ${jam} jam`;
+	const jadwalKirim = kirim === 1 ? 'tiap jam' : `tiap ${kirim} jam`;
 	console.log(
-		`[backup] paket tiap ${jam} jam (${waktu}), simpan ${simpanRingkasBackup()}, kirim tiap ${kirim} jam, ` +
+		`[backup] paket dicek ${cek}, simpan ${simpanRingkasBackup()}, kirim ${jadwalKirim}, ` +
 			`hanya-jika-berubah=${hanyaJikaBerubah() ? 'ya' : 'tidak'}, paksa tiap ${paksaJam()} jam`,
 	);
 }

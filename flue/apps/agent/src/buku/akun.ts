@@ -139,7 +139,7 @@ type SeedKategori = {
 
 export const KATEGORI_SEED: SeedKategori[] = [
 	// Uang masuk
-	{ nama: 'Penjualan', jenis: 'masuk', akun: '4101', aliases: ['jual', 'omzet', 'omset'] },
+	{ nama: 'Penjualan', jenis: 'masuk', akun: '4101', aliases: ['jual', 'omzet', 'omset', 'panen', 'hasil panen', 'gabah', 'hasil kebun', 'setoran penjualan'] },
 	{
 		nama: 'Pendapatan Jasa',
 		jenis: 'masuk',
@@ -239,7 +239,35 @@ export const KATEGORI_SEED: SeedKategori[] = [
 		nama: 'Pembelian',
 		jenis: 'keluar',
 		akun: '1301',
-		aliases: ['beli barang', 'kulakan', 'stok', 'persediaan', 'belanja barang'],
+		aliases: [
+			'beli barang',
+			'kulakan',
+			'stok',
+			'persediaan',
+			'belanja barang',
+			// Saprodi pertanian/peternakan. Semuanya diperlakukan sebagai
+			// persediaan (1301) supaya laporan jenis usaha apa pun tetap masuk
+			// akal tanpa perlu daftar kategori terpisah per jenis usaha.
+			'pupuk',
+			'bibit',
+			'benih',
+			'pakan',
+			'pakan ternak',
+			'pestisida',
+			'obat hama',
+			'obat ternak',
+			'saprodi',
+			'anakan',
+			// Ternak/ikan yang dibeli untuk dijual atau digemukkan.
+			'ayam',
+			'sapi',
+			'kambing',
+			'ikan',
+			'lele',
+			'nila',
+			'bibit ayam',
+			'bibit ikan',
+		],
 	},
 	{
 		nama: 'Peralatan',
@@ -512,10 +540,22 @@ function barisKategori(usahaId: number, jenis: string): Array<Kategori & { akun:
 		} catch {
 			aliases = [];
 		}
+		// Buku yang dibuat sebelum alias baru ditambahkan tetap mengenali kata
+		// baru: alias bawaan untuk nama kategori yang sama ikut digabung saat
+		// dibaca. Dengan begitu kata seperti "pupuk" atau "panen" langsung
+		// dikenali di buku lama tanpa migrasi skema dan tanpa menimpa alias
+		// yang mungkin sudah diubah pemilik.
+		const nama = String(r.nama);
+		const bawaan = KATEGORI_SEED.find((s) => s.nama === nama);
+		if (bawaan) {
+			for (const a of bawaan.aliases) {
+				if (!aliases.some((x) => normalisasi(x) === normalisasi(a))) aliases.push(a);
+			}
+		}
 		return {
 			id: Number(r.id),
 			usaha_id: Number(r.usaha_id),
-			nama: String(r.nama),
+			nama,
 			jenis: String(r.jenis) as Kategori['jenis'],
 			akun_id: Number(r.akun_id),
 			aliases,

@@ -32,7 +32,8 @@ export function validasiPaket(namaAsli: string, data: Buffer): string | undefine
 	if (!POLA_NAMA.test(nama)) {
 		return (
 			'Nama berkas harus berbentuk backup-ringkas-YYYYMMDD-HHMMSS.abk ' +
-			'(atau lengkap/folder). Nama lain ditolak supaya paket asli tidak tertimpa.'
+			'(atau lengkap/folder). JANGAN mengubah nama berkas; kirim apa adanya seperti yang diterima. ' +
+			'Nama lain ditolak supaya paket asli tidak tertimpa dan paket berisi kredensial tidak tersamar.'
 		);
 	}
 	if (!data || data.length === 0) return 'Berkas kosong.';
@@ -78,6 +79,7 @@ export function keteranganPaketMasuk(hasil: HasilImporAbk): string {
 	return (
 		`(paket backup diterima: ${hasil.nama}, ${ukuranTeks(hasil.ukuran)}, ` +
 		'tersimpan di data/backup/ pada server. ' +
-		`Sampaikan ke dev bahwa paket diterima dan minta rencana_pulihkan dengan nama ${hasil.nama} untuk memulihkan.)`
+		`Kalau dev minta dipulihkan, panggil rencana_pulihkan dengan nama ${hasil.nama}, ` +
+		'sebutkan pratinjaunya, lalu terapkan_pulihkan memakai kode dari hasilnya tanpa meminta dev mengetik kode.)'
 	);
 }

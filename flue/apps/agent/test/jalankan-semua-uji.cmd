@@ -13,6 +13,7 @@ cd /d "%~dp0.."
 set GAGAL=0
 
 call :jalankan uji-buku.mjs
+call :jalankan uji-kategori-usaha.mjs
 call :jalankan uji-periksa-buku.mjs
 call :jalankan uji-buku-sesi2.mjs
 call :jalankan uji-setup-satu-langkah.mjs
@@ -47,11 +48,15 @@ call :jalankan uji-absensi-massal.mjs
 call :jalankan uji-batch-karyawan.mjs
 call :jalankan uji-multibuku.mjs
 call :jalankan uji-antrean-kirim.mjs
+call :jalankan uji-antrean-ulang.mjs
+call :jalankan uji-antrean-adaptif.mjs
 call :jalankan uji-antrean-blokir.mjs
+call :jalankan uji-memori.mjs
 call :jalankan uji-gabung-masuk.mjs
 call :jalankan uji-jid-lid.mjs
 call :jalankan uji-izin-chat.mjs
 call :jalankan uji-versi-wa.mjs
+call :jalankan uji-log-wa.mjs
 call :jalankan uji-suara.mjs
 call :jalankan uji-nametag.mjs
 call :jalankan uji-pemakaian.mjs

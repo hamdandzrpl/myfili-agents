@@ -7,6 +7,72 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **Pembaruan terakhir: 2026-12-12.** Sesi ini: **kirim berkas & backup diperbaiki** setelah
+> laporan panel "data berubah, autobackup jalan, tapi tidak ada berkas yang sampai". Tiga akar
+> masalah: (1) `src/kirim/antrean.ts` dulu hanya mencatat jeda setelah kirim sukses → 5 percobaan
+> habis dalam ~1,5 detik lalu berkas dibuang; sekarang ada `tungguUlang` + jeda tumbuh 15s→5m
+> (`jedaUlangMs`, `KIRIM_ULANG_JEDA_MS` untuk uji), batas percobaan tetap 5. (2) Kegagalan
+> permanen kini `catatGalat({sumber:'kirim:gagal_permanen'})` untuk teks DAN berkas, dan kabar ke
+> dev tidak boleh memicu kabar baru (`PENANDA_LAPOR` + `sudahPemberitahuan`) — dulu berputar tanpa
+> henti. (3) `jamKirimBackup()` dulu `jam % 24 === 0` (hanya 00:00); sekarang `jatuhTempoKirim()`
+> = "sudah lewat N jam sejak kiriman sukses terakhir". Juga: log boot `paket dicek tiap jam` (bukan
+> `(01:00)`), `pesan(error)` menyertakan `data`/`kode`/`status` Boom, dan **jeda 5 dtk diganti
+> adaptif** (dasar 1,2 dtk; berlipat sampai 5 dtk hanya kalau >3 kiriman/menit ke nomor yang sama;
+> `KIRIM_JEDA_ADAPTIF=0` mematikan). Bukti: suite **2442 LULUS / 0 GAGAL / 7 DILEWATI** (exit 0),
+> uji baru `uji-antrean-ulang.mjs` (11) + `uji-antrean-adaptif.mjs` (11), `uji-memori.mjs`
+> diperbaiki (terbukti sudah gagal pada kode lama) dan didaftarkan ke `jalankan-semua-uji.cmd`,
+> `npx vite build` sukses, boot nyata `/healthz` 200. Paket upload siap:
+> `artifacts/pterodactyl-upload-2026-12-12.zip` (868,5 KB, 92 entry, `cmd /c pack.cmd` exit 0).
+> Laporan: `artifacts/2026-12-12-perbaikan-kirim-backup.md`. **Belum diuji di panel.**
+>
+> **Yang MASIH TERBUKA:** sesi WhatsApp di panel tidak sehat (`bad-request` dari server, `init
+> queries` gagal tiap menit, `Over 2000 messages into the future`). Itu bukan kode kita; perlu
+> pairing ulang: pastikan hanya **satu container** jalan, hapus `auth_state/`, restart, scan QR.
+> `auth_state/` jangan di-zip/dipulihkan (sesi hidup, terus maju). Setelah itu baru uji ulang
+> kiriman berkas nyata. Kalau mau paket terkirim tiap jam di panel, set `BACKUP_KIRIM_JAM=1`.
+>
+> **Pembaruan terakhir: 2026-12-11 (keempat).** Sesi ini: **paket zip coba**
+> `artifacts/pterodactyl-upload-2026-12-11.zip` (860 KB, 92 entry) dibuat lewat `cmd /c pack.cmd`
+> (exit 0). Berisi `dist/` baru, `src/` (termasuk `format-wa.ts`, `log-wa.ts`, `akun.ts`), dan
+> `BACA-INI.txt`. Istilah "bot" diganti "agent" di `BACA-INI.txt`, log `[izin]`/`[fitur]`, dan
+> komentar `izin.ts`, supaya tidak salah menggambarkan arsitektur (semua balasan tetap dari model;
+> channel cuma transport). Bukti: suite **2393 LULUS / 0 GAGAL / 7 DILEWATI** sesudah perubahan,
+> build sukses, boot nyata `/healthz` ok, `POST /agents/agent/uji-zip` menjawab **202**.
+>
+> **Pembaruan terakhir: 2026-12-11 (ketiga).** Sesi ini: **kategori pertanian/peternakan dikenali**.
+> Pertanyaan user "klien pertanian ga bakal ribet?" dijawab dengan **alias pada kategori bawaan**,
+> bukan kategori baru: `src/buku/akun.ts` Penjualan dapat `panen`/`gabah`/`hasil kebun`, Pembelian
+> dapat `pupuk`/`bibit`/`benih`/`pakan`/`pestisida`/`saprodi`/`ayam`/`lele` dll. Sebelumnya uji
+> nyata `cariKategori` membuktikan "beli pupuk", "pakan ternak", "beli ayam", "panen padi" TIDAK
+> dikenali (bot akan bolak-balik tanya kategori). `barisKategori()` menggabung alias bawaan saat
+> dibaca, jadi buku lama ikut mengenali tanpa migrasi dan alias pemilik tidak hilang. Kategori
+> tetap 23, skema tidak berubah, tanpa dependency baru. Bukti: uji baru
+> `test/uji-kategori-usaha.mjs` (40 cek), suite **2393 LULUS / 0 GAGAL / 7 DILEWATI**, build
+> sukses, boot nyata `/healthz` 200. Laporan: `artifacts/2026-12-11-kategori-pertanian.md`.
+> **Belum diuji di panel / chat nyata.**
+>
+> **Pembaruan terakhir: 2026-12-11 (kedua).** Sesi ini: **console rapi — log WhatsApp disaring**.
+> Modul baru `src/channels/log-wa.ts` dipasang lewat opsi `logger` di `makeWASocket`: kebisingan
+> normal Baileys (failed to decrypt, no matching sessions, messages into the future, retry receipt,
+> pergantian sesi) tidak lagi mencetak JSON mentah satu per satu, hanya diringkas satu baris tiap
+> 5 menit dengan kalimat manusia; galat baru tetap tampil satu baris tanpa `pid`/`hostname`. Env
+> baru `WA_LOG_LEVEL` (default `warn`). Tanpa dependency baru, skema DB tidak berubah. Uji baru
+> `test/uji-log-wa.mjs` (20 cek). Bukti: suite **2353 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses,
+> boot nyata `/healthz` 200. Laporan: `artifacts/2026-12-11-log-wa-dan-format-chat.md`. **Belum
+> diuji di panel.**
+>
+> **Pembaruan terakhir: 2026-12-11.** Sesi ini: **feel pencatatan + format chat WhatsApp**.
+> Keluhan user dari screenshot (Rp50.000 muncul dua kali di satu pesan; balasan datar tanpa
+> penekanan) dijawab tanpa menyentuh data: modul baru `src/agents/format-wa.ts` jadi satu sumber
+> aturan bentuk balasan WhatsApp (dipakai blok pembukuan **dan** percakapan umum lewat
+> `agent.ts`), `ATURAN_UMUM` dapat aturan **JANGAN MENEBAK MODAL** (HPP hanya dari angka yang
+> user sebut/benarkan) dan **URUTAN PENCATATAN** (beli dulu, baru jual; alarm stok tanpa kata
+> "sistem"). Skema DB tidak berubah, tanpa dependency baru. Bukti: suite **2333 LULUS / 0 GAGAL /
+> 7 DILEWATI**, build sukses, boot nyata `/healthz` 200. Uji rapuh tanggal `uji-sesuaikan-saldo.mjs`
+> (gagal tiap tanggal 1–10, terbukti gagal juga sebelum perubahan ini lewat `git stash`) diperbaiki
+> jadi 34/0. Laporan: `artifacts/2026-12-11-feel-pencatatan-format-wa.md`. **Belum diuji di panel.**
+> Paragraf kembar di screenshot **belum dijelaskan** (butuh log).
+>
 > **Pembaruan terakhir: 2026-12-10 (kedua).** Sesi ini: **backup dua jalur — otomatis tiap jam
 > + manual**. `konfigurasiJobBackup()` sekarang 3 job berurutan (`backup-harian` tiap jam →
 > `rawat-backup` 04:00 → `backup-kirim` tiap 1 jam **paling akhir**), `backup-mingguan`/

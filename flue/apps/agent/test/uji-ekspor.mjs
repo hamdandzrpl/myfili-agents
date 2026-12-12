@@ -19,6 +19,9 @@ process.env.BUKU_DB = 'data/uji-ekspor.db';
 process.env.BUKU_ENABLED = 'true';
 process.env.BUKU_GAJI = 'true';
 process.env.MEMORI_DB = 'data/uji-ekspor-agent.db';
+// Retry setelah gagal tidak perlu ditunggu di uji ini: yang diuji adalah
+// penandaan percobaan, pemulihan, dan kabar gagal permanen.
+process.env.KIRIM_ULANG_JEDA_MS = '0';
 
 mkdirSync('data', { recursive: true });
 for (const akhiran of ['', '-wal', '-shm']) {

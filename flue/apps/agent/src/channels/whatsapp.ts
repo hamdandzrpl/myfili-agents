@@ -18,6 +18,7 @@ import { gajiAktif } from '../buku/db.ts';
 import { BATAS_BERKAS_MASUK, simpanBerkasMasuk } from '../buku/impor.ts';
 import { simpanPaketMasuk, keteranganPaketMasuk } from '../backup/impor-abk.ts';
 import { versiWhatsApp } from './versi-wa.ts';
+import { buatLoggerWa } from './log-wa.ts';
 import { pesanSuaraKeBody, suaraAktif, transkripSuara } from './suara.ts';
 import {
 	mulaiAntrean,
@@ -90,6 +91,10 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 		auth: state,
 		syncFullHistory: false,
 		markOnlineOnConnect: false,
+		// Tanpa logger sendiri, Baileys mencetak JSON mentah satu baris per pesan
+		// lama yang tidak bisa didekripsi, sehingga console panel penuh dan galat
+		// sungguhan tenggelam. log-wa.ts meringkas kebisingan itu.
+		logger: buatLoggerWa(),
 	});
 
 	sock.ev.on('creds.update', saveCreds);

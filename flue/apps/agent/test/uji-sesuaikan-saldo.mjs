@@ -65,6 +65,15 @@ function hari(n) {
 	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+// Bulan (YYYY-MM) dari n hari ke belakang yang DIJAMIN berbeda dari bulan ini.
+// Dipakai untuk uji "periode tertutup" supaya tidak ikut menutup bulan berjalan.
+function hariBulan(n) {
+	const d = new Date();
+	d.setDate(d.getDate() + n);
+	const p = (x) => String(x).padStart(2, '0');
+	return `${d.getFullYear()}-${p(d.getMonth() + 1)}`;
+}
+
 // ---------------------------------------------------------------------------
 const setup = await jalankan(aturUsahaTool(OWNER), {
 	nama: 'Warung Sesuai',
@@ -81,7 +90,10 @@ cek('kas awal 1.000.000', saldoKode('1101', akhir) === 1_000_000, saldoKode('110
 cek('modal awal 1.000.000', saldoKode('3101', akhir) === 1_000_000, saldoKode('3101', akhir));
 
 // Rekap bulan lalu dicatat SEBELUM penyesuaian, untuk dibandingkan nanti.
-const bulanLalu = hari(-10).slice(0, 7);
+// Bulan sumber diambil dari 40 hari ke belakang, BUKAN 10 hari: pada tanggal
+// 1-10, "10 hari lalu" masih jatuh di bulan yang sama, sehingga bulan yang
+// "ditutup" ikut memuat transaksi uji lain dan pemeriksaannya gagal.
+const bulanLalu = hariBulan(-40);
 await jalankan(catatTransaksiTool(OWNER), {
 	jenis: 'masuk',
 	jumlah: 300_000,

@@ -9,7 +9,7 @@ Kalau hasilnya berbeda dari kolom "Harapan", jangan langsung menganggap bot rusa
 
 Status jujur di depan: semua yang ada di sini **belum pernah dijalankan di panel Pterodactyl
 dan belum pernah lewat WhatsApp sungguhan**. Yang sudah terbukti hanya uji otomatis di komputer
-Anda (1607 cek lolos). Bagian 3–9 adalah yang pertama harus Anda buktikan sendiri.
+Anda (2442 cek lolos). Bagian 3–9 adalah yang pertama harus Anda buktikan sendiri.
 
 ---
 
@@ -24,7 +24,7 @@ Anda (1607 cek lolos). Bagian 3–9 adalah yang pertama harus Anda buktikan send
 | 4 | Uji C: backup manual ringkas → berkas masuk | ya |
 | 5 | Uji D: berkas `.abk` dibuka & isinya diperiksa | tidak (setelah dapat berkas) |
 | 6 | Uji E: mode lengkap tidak pernah keluar | ya |
-| 7 | Uji F: jadwal otomatis 02:00 | ya |
+| 7 | Uji F: jadwal otomatis | ya |
 | 8 | Uji G: `BACKUP_TUJUAN` salah ketik tidak merusak | ya |
 | 9 | Uji H: yang seharusnya ditolak | ya |
 
@@ -35,10 +35,11 @@ Anda (1607 cek lolos). Bagian 3–9 adalah yang pertama harus Anda buktikan send
 | Kejadian | Yang masuk WhatsApp Anda |
 |---|---|
 | Setiap paket backup selesai dan terverifikasi | **teks** saja: nama paket + ukuran + lokasi di server |
-| Paket **ringkas** yang jatuh pada **hari Minggu** (job 02:00) | **berkas** `.abk` (maks 20 MB) + teks penjelasan |
-| Paket mode **lengkap** (job 02:30 Minggu & 03:00 tgl 1) | **tidak pernah** dikirim, kapan pun, siapa pun yang minta |
+| Paket **ringkas** terbaru, kalau sudah lewat `BACKUP_KIRIM_JAM` jam sejak kiriman sukses terakhir | **berkas** `.abk` (maks 20 MB) + teks penjelasan |
+| Paket yang isinya sama dengan kiriman sukses terakhir | dilewati (tidak dikirim ulang) |
+| Paket mode **lengkap** | **tidak pernah** dikirim, kapan pun, siapa pun yang minta |
 | Paket mode **folder** | tidak dikirim (tanpa enkripsi) |
-| Anda minta backup manual (`backup_paket` mode ringkas) | **berkas** `.abk` saja, hari apa pun |
+| Anda minta backup manual (`backup_paket`) | **berkas** `.abk` saja, hari apa pun |
 
 Kunci: **berkas hanya dikirim kalau `BACKUP_PASSPHRASE` diisi.** Kalau kosong, paket tetap
 dibuat di server dan tetap terenkripsi, tetapi kuncinya ikut tinggal di server
@@ -49,9 +50,9 @@ itu pengiriman sengaja **ditolak** dengan alasan yang jelas, bukan gagal diam-di
 
 1. `cd sandbox` → `node test/uji-backup-kirim-wa.mjs` → harus `SEMUA UJI KIRIM BACKUP WA LULUS`.
 2. Isi env di bagian 1, restart server, sambungkan WhatsApp.
-3. Kirim ke bot: *buat backup sekarang, mode ringkas* → harus muncul **berkas `.abk`** di chat.
+3. Kirim ke bot: *buat backup sekarang* → harus muncul **berkas `.abk`** di chat.
 4. Buka berkas itu dengan skrip di bagian 5 → harus jadi `hasil.zip` berisi 3 database.
-5. Kirim ke bot: *buat backup mode lengkap* → **tidak boleh** ada berkas yang masuk.
+5. Kirim ke bot: *buat backup mode lengkap* → **tidak boleh** ada berkas yang masuk (mode lengkap tidak pernah dikirim).
 
 Sisanya (bagian 2, 6, 7) untuk memastikan perilaku otomatis dan pagar-pagarnya.
 
@@ -68,10 +69,11 @@ Di panel Pterodactyl (atau `.env` di server), pastikan baris ini benar:
 | `BACKUP_PASSPHRASE` | kalimat panjang, mis. `kopi-hitam-2026-jangan-lupa` | kunci enkripsi **dan** syarat boleh kirim berkas |
 | `BACKUP_TUJUAN` | `lokal` | biarkan. Nilai lain tidak punya pengirim dan hanya memunculkan pemberitahuan |
 | `WA_ENABLED` | `true` | tanpa WhatsApp tidak ada yang bisa dikirim |
-| `JADWAL_ENABLED` | bukan `false` | kalau `false`, backup otomatis 02:00/02:30/03:00 tidak pernah jalan |
+| `JADWAL_ENABLED` | bukan `false` | kalau `false`, job backup otomatis dan rekap harian tidak pernah jalan |
+| `BACKUP_KIRIM_JAM` | `1` kalau ingin tiap paket baru langsung dikirim; `24` = sekali sehari | berkas hanya dikirim kalau sudah lewat N jam sejak kiriman sukses terakhir |
 
 Opsional: `DEVTOOLS_ENABLED=true`, supaya tool `jalan_job` bisa memicu backup tanpa menunggu
-jam 02:00 (dipakai di bagian 7).
+jadwal berikutnya (dipakai di bagian 7).
 
 Catatan penting soal passphrase: **jangan ganti setelah backup pertama dibuat.** Paket lama
 dienkripsi dengan passphrase lama dan tidak akan bisa dibuka dengan yang baru. Simpan passphrase
@@ -109,7 +111,7 @@ Seluruh aplikasi sekaligus:
 test\jalankan-semua-uji.cmd
 ```
 
-**Harapan:** `LULUS` **1607**, `GAGAL` **0**, `DILEWATI` **6**, di **26 berkas**. Angka ini harus
+**Harapan:** `LULUS` **2442**, `GAGAL` **0**, `DILEWATI` **7**, di **54 berkas**. Angka ini harus
 persis; kalau meleset, ada perubahan kode yang belum teruji.
 
 ---
@@ -133,13 +135,13 @@ Di console panel, **harapan** muncul baris seperti:
 
 ---
 
-## 4. Uji C — backup manual mode ringkas (berkas masuk WhatsApp)
+## 4. Uji C — backup manual (berkas masuk WhatsApp)
 
 Tujuan: membuktikan jalur berkas hidup, hari apa pun.
 
 Dari WhatsApp **nomor Anda sendiri** (`WA_DEV_NUMBER`), kirim pesan biasa ke bot:
 
-> buat backup paket ringkas sekarang
+> buat backup sekarang
 
 (Kalau `DEVTOOLS_ENABLED=true`, alternatifnya: *jalankan job backup-harian sekarang*.)
 
@@ -147,12 +149,12 @@ Dari WhatsApp **nomor Anda sendiri** (`WA_DEV_NUMBER`), kirim pesan biasa ke bot
 ukurannya, dan bahwa paket tersimpan di `data/backup/` pada server. Bot **tidak** boleh mengaku
 sudah "mengirim file" kalau passphrase kosong.
 
-**Harapan 2 — di WhatsApp Anda** muncul **berkas** `.abk` (untuk mode ringkas dengan passphrase
-terisi). Backup manual datang **tanpa teks keterangan**; yang otomatis hari Minggu datang dengan
+**Harapan 2 — di WhatsApp Anda** muncul **berkas** `.abk` (untuk paket ringkas dengan passphrase
+terisi). Backup manual datang **tanpa teks keterangan**; yang otomatis datang dengan
 keterangan:
 
 ```
-Backup mingguan (2.3 MB). Simpan berkas ini di luar server. Dibuka dengan BACKUP_PASSPHRASE yang Anda isi di .env.
+Backup otomatis (2.3 MB). Simpan berkas ini di luar server. Dibuka dengan BACKUP_PASSPHRASE yang Anda isi di .env.
 ```
 
 **Harapan 3 — paket juga tercatat di server.** Minta bot:
@@ -180,8 +182,8 @@ artinya salah satu syarat belum terpenuhi:
 |---|---|---|
 | `BACKUP_PASSPHRASE belum diisi, …` | passphrase kosong | isi `BACKUP_PASSPHRASE`, restart |
 | `WA_DEV_NUMBER kosong; tidak ada tujuan kirim.` | nomor dev kosong | isi `WA_DEV_NUMBER`, restart |
-| `Paket 24.1 MB melebihi batas 20 MB untuk WhatsApp.` | paket kegedean | pakai mode `ringkas` tanpa `media`; paket besar tetap aman di server |
-| `Hanya paket mode ringkas yang boleh dikirim ke WhatsApp.` | Anda minta `lengkap`/`folder` | memang disengaja; minta mode `ringkas` |
+| `Paket 24.1 MB melebihi batas 20 MB untuk WhatsApp.` | paket kegedean | kirim tanpa `media`; paket besar tetap aman di server |
+| `Hanya paket mode ringkas yang boleh dikirim ke WhatsApp.` | ada yang meminta `lengkap`/`folder` | memang disengaja; `backup_paket` biasa selalu ringkas |
 | `Backup dimatikan. Nyalakan BACKUP_ENABLED …` | flag mati | nyalakan `BACKUP_ENABLED`, restart |
 | `Batas laju: Batas 20x per jam untuk "backup" tercapai. Coba lagi dalam N menit.` | >20 backup dalam 1 jam | tunggu |
 
@@ -259,13 +261,14 @@ dengan passphrase server.
 
 ## 6. Uji E — paket mode lengkap tidak pernah keluar
 
-Ini uji keamanan, bukan fitur. Dari WhatsApp Anda, minta:
+Ini uji keamanan, bukan fitur. `backup_paket` sekarang **tidak punya pilihan mode** (selalu
+ringkas). Paket `lengkap` hanya bisa dibuat lewat job manual, jadi minta:
 
-> buat backup mode lengkap
+> jalankan job backup-mingguan sekarang
 
 **Harapan:**
 
-- `backup_paket` mengembalikan `ok: true`, `mode: "lengkap"`, **tanpa** `dikirim_ke_wa`.
+- Job melaporkan paket `lengkap` dibuat dan tersimpan di server, **tanpa** `dikirim_ke_wa`.
 - Bot menjelaskan bahwa paket mode lengkap hanya tersimpan di server dan **tidak pernah** dikirim
   ke chat, karena memuat kredensial sesi WhatsApp bot.
 - **Tidak ada berkas** masuk ke WhatsApp Anda.
@@ -279,15 +282,14 @@ laporkan.
 
 Backup berjalan sendiri tanpa diminta:
 
-| Job | Jam WIB | Mode | Yang sampai ke WhatsApp |
+| Job | Jadwal | Mode | Yang sampai ke WhatsApp |
 |---|---|---|---|
-| `backup-harian` | 02:00 tiap hari | ringkas | teks tiap hari; **berkas hanya kalau hari itu Minggu** |
-| `backup-mingguan` | 02:30 hari Minggu | lengkap | teks saja |
-| `backup-bulanan` | 03:00 tanggal 1 | lengkap | teks saja |
-| `rawat-backup` | 04:00 tiap hari | — | tidak ada (hanya membuang paket lama) |
+| `backup-harian` | dicek tiap `BACKUP_JAM_PAKET` jam (default 1) | ringkas | teks saat paket dibuat; **berkas** kalau sudah lewat `BACKUP_KIRIM_JAM` jam sejak kiriman sukses terakhir |
+| `backup-kirim` | dicek tiap jam | ringkas | mengirim satu paket terverifikasi yang belum pernah terkirim |
+| `rawat-backup` | 04:00 tiap hari | — | tidak ada (hanya membuang paket lama; paket yang belum terkirim tidak dihapus) |
 
-Jadi berkas mingguan yang Anda terima berasal dari **job 02:00 ringkas pada hari Minggu**, bukan
-dari job 02:30 (yang mode lengkap).
+Jadi berkas yang Anda terima **tidak lagi terikat hari Minggu atau pukul 00:00**. Kalau
+`BACKUP_KIRIM_JAM=1`, setiap paket baru yang berbeda isinya langsung dikirim di jam berikutnya.
 
 **Harapan di pagi hari:** satu pesan
 
@@ -339,10 +341,10 @@ Ini disengaja: salah ketik di `.env` tidak boleh menggagalkan backup lokal.
 
 | Gejala | Kemungkinan penyebab | Cek |
 |---|---|---|
-| Teks `[BACKUP] …` sampai, berkas tidak pernah | bukan hari Minggu; berkas otomatis hanya hari Minggu | minta `backup_paket` mode ringkas manual — harus langsung dikirim |
+| Teks `[BACKUP] …` sampai, berkas tidak pernah | belum lewat `BACKUP_KIRIM_JAM` jam, atau isi paket sama dengan kiriman sukses terakhir | set `BACKUP_KIRIM_JAM=1` agar tiap paket baru langsung dikirim; cek `daftar_backup` |
 | Berkas tidak sampai, bot bilang `BACKUP_PASSPHRASE belum diisi` | env kosong di server | isi, restart, minta backup baru (paket lama tetap tidak dikirim) |
 | Berkas tidak sampai tanpa penjelasan | `WA_DEV_NUMBER` beda dari nomor yang Anda pakai | harus persis `628…`, tanpa `+`/spasi |
-| Berkas telat 10–30 detik dari teks | normal: antrean memberi jeda 5 detik per tujuan | tunggu |
+| Berkas telat beberapa detik dari teks | normal: antrean mengirim berurutan dengan jeda 1,2–5 detik per tujuan | tunggu |
 | Bot menjawab `Backup dimatikan` | `BACKUP_ENABLED` bukan `true` | nyalakan, restart |
 | Bot menjawab `Batas laju` | >20 backup/jam | tunggu jendela 1 jam lewat |
 | `Unsupported state or unable to authenticate data` | passphrase beda / berkas terpotong | pakai passphrase saat paket dibuat |
@@ -353,11 +355,11 @@ Ini disengaja: salah ketik di `.env` tidak boleh menggagalkan backup lokal.
 
 ## 11. Batas kejujuran
 
-- **Sudah terbukti di komputer Anda:** 1607 cek otomatis lolos / 0 gagal / 6 dilewati (26
-  berkas), `vite build` sukses, `node boot.mjs` + `/healthz` = `ok` tanpa baris `[tg]`,
-  `pack.cmd` menghasilkan zip 500,6 KB / 15 entry.
+- **Sudah terbukti di komputer Anda:** 2442 cek otomatis lolos / 0 gagal / 7 dilewati (54
+  berkas), `npx vite build` sukses, `node boot.mjs` + `/healthz` = `ok`.
 - **Belum terbukti:** seluruh langkah di panduan ini di panel Pterodactyl dan lewat WhatsApp
-  sungguhan.
+  sungguhan. Khususnya: sesi `auth_state/` di panel pernah tidak sehat (galat `bad-request`),
+  jadi pairing ulang sekali sebelum menyimpulkan apa pun soal pengiriman berkas.
 
 Kalau ada langkah yang hasilnya berbeda dari "Harapan", kirimkan: (a) nomor bagiannya, (b) apa
 yang muncul di WhatsApp, (c) 20 baris terakhir console panel. Itu cukup untuk menelusuri tanpa

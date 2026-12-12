@@ -77,7 +77,7 @@ export function logFitur(): void {
 		].join(' '),
 	);
 	if (nomorIzin().jid.length === 0) {
-		console.warn('[fitur] WA_IZIN_1, WA_IZIN_2, dan WA_DEV_NUMBER kosong: bot melayani SEMUA nomor.');
+		console.warn('[fitur] WA_IZIN_1, WA_IZIN_2, dan WA_DEV_NUMBER kosong: agent melayani SEMUA nomor.');
 	}
 	if (!/^(1|true|ya)$/i.test(process.env.BUKU_ENABLED?.trim() ?? '')) {
 		console.warn('[fitur] BUKU_ENABLED tidak nyala: tool pembukuan dan gaji tidak dipasang.');

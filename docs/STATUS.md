@@ -1,6 +1,6 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-10 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-12 (Asia/Jakarta)**.
 
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang
 relevan; jangan biarkan status basi.
@@ -10,6 +10,85 @@ relevan; jangan biarkan status basi.
 > notifikasi backup, 405 WhatsApp belum diuji panel).
 
 ## Ringkas
+
+- **Kirim berkas & backup diperbaiki (2026-12-12):** keluhan "data berubah, autobackup jalan, tapi
+  tidak ada berkas yang sampai" ternyata **tiga masalah terpisah**. (1) `src/kirim/antrean.ts` dulu
+  hanya mencatat jeda setelah kirim sukses, jadi 5 percobaan habis dalam ~1,5 detik lalu berkasnya
+  dibuang; sekarang ada `tungguUlang` + jeda tumbuh 15s→5m (batas percobaan tetap 5). (2) Kegagalan
+  permanen kini dicatat ke tabel `galat` untuk **teks maupun berkas**, dan pemberitahuan ke dev
+  **tidak** boleh memicu pemberitahuan baru (dulu antrean berputar tanpa henti). (3)
+  `jamKirimBackup()` dulu `jam % 24 === 0` sehingga paket hanya terkirim pukul 00:00; sekarang
+  `jatuhTempoKirim()` menghitung "sudah lewat N jam sejak kiriman sukses terakhir". Bonus: log boot
+  `paket tiap 1 jam (01:00)` diganti `paket dicek tiap jam`; `pesan(error)` kini menyertakan
+  `data`/`kode`/`status` dari Boom sehingga `bad-request` punya sebab. **Jeda 5 detik diganti
+  adaptif**: dasar 1,2 dtk, berlipat sampai 5 dtk hanya kalau satu nomor dibanjiri (>3 kiriman/menit);
+  pagar global 1/dt & 30/menit tetap. `KIRIM_JEDA_ADAPTIF=0` untuk perilaku lama. Bukti: suite
+  **2442 LULUS / 0 GAGAL / 7 DILEWATI**, uji baru `uji-antrean-ulang.mjs` (11) +
+  `uji-antrean-adaptif.mjs` (11), `uji-memori.mjs` diperbaiki (sudah gagal pada kode lama) dan
+  didaftarkan, `npx vite build` sukses, boot nyata `/healthz` 200. Laporan:
+  `artifacts/2026-12-12-perbaikan-kirim-backup.md`. Paket upload:
+  `artifacts/pterodactyl-upload-2026-12-12.zip` (868,5 KB, 92 entry). **Belum diuji di panel.**
+  Catatan penting: `bad-request` adalah galat mentah server WhatsApp, bukan kode kita — penyebabnya
+  `auth_state/` tidak sehat; perbaikannya pairing ulang di panel (hapus `auth_state/`, jangan
+  di-zip/dipulihkan).
+
+- **Backup dipermudah (2026-12-11 keempat):** keluhan "buat backup data aja ribet" dijawab dengan
+  merapikan lapisan yang dilihat user, **tanpa** membongkar mesin yang sudah terbukti. `backup_paket`
+  kini **satu perintah tanpa pilihan mode** (selalu ringkas, langsung masuk antrean kirim WA kalau
+  `BACKUP_PASSPHRASE` diisi; tanpa passphrase paket tetap dibuat di server tapi tidak dikirim, dengan
+  alasan jelas). Instruksi model dirapikan: "jangan tanya mode", dan kalau dev baru mengirim `.abk`
+  lalu minta dipulihkan, model merangkai `rencana_pulihkan` + `terapkan_pulihkan` **sendiri tanpa
+  meminta dev mengetik kode**. `impor-abk.ts` menyuruh kirim berkas apa adanya dan menyebut alasan
+  keamanan; aturan nama TIDAK dilonggarkan (pagar keamanan). Env `BACKUP_JAM` diterima sebagai alias
+  `BACKUP_JAM_PAKET`; default tetap tiap jam dicek + saring "hanya jika berubah". Mesin paket,
+  enkripsi BKP1, verifikasi sha256+quick_check, sidik, `pulihkan.ts`, `pulihkan-boot.mjs`,
+  `impor-folder.ts`, retensi, dan anti-kirim-ulang **tidak diubah**. Skema DB tidak berubah, tanpa
+  dependency baru. Bukti: 10 uji `uji-backup*.mjs` LULUS, suite **2392 LULUS / 0 GAGAL / 37
+  DILEWATI** (exit 0), `npx vite build` sukses, boot nyata `/healthz` **200**. Laporan:
+  `artifacts/2026-12-11-backup-lebih-simple.md`. **Belum diuji di panel / chat nyata.**
+- **Kategori pertanian/peternakan dikenali (2026-12-11 ketiga):** pertanyaan user "kelas pertanian
+  ga bakal ribet?" dijawab dengan **alias**, bukan kategori baru. `src/buku/akun.ts`: Penjualan
+  bertambah `panen`/`gabah`/`hasil kebun`, Pembelian bertambah `pupuk`/`bibit`/`benih`/`pakan`/
+  `pestisida`/`obat hama`/`saprodi`/`ayam`/`sapi`/`lele` dll. Sebelum perubahan, uji nyata
+  `cariKategori` menunjukkan "beli pupuk", "pakan ternak", "beli ayam", "panen padi" **tidak
+  dikenali** (bot akan bolak-balik tanya kategori). `barisKategori` sekarang **menggabung alias
+  bawaan saat dibaca**, jadi buku lama tetap mengenali kata baru tanpa migrasi skema dan alias
+  tambahan pemilik tidak hilang. **Jumlah kategori tetap 23**, akun standar sama; tidak ada
+  kategori per jenis usaha. Bukti: uji baru `test/uji-kategori-usaha.mjs` (40 cek), suite
+  **2393 LULUS / 0 GAGAL / 7 DILEWATI** (baseline 2353), `npx vite build` sukses, boot nyata
+  `/healthz` 200. Laporan: `artifacts/2026-12-11-kategori-pertanian.md`. **Belum diuji di panel
+  atau lewat chat WhatsApp nyata.**
+
+- **Console rapi: log WhatsApp disaring (2026-12-11 kedua):** keluhan user "console gaseberantakan,
+  error lebih jelas terlihat" dijawab dengan modul baru `src/channels/log-wa.ts` yang dipasang
+  lewat opsi resmi `logger` di `makeWASocket`. Kebisingan normal Baileys (`Failed to decrypt`,
+  `No matching sessions`, `Over 2000 messages into the future`, `retry receipt`, pergantian sesi)
+  tidak lagi dicetak JSON mentah satu per satu; hanya dihitung lalu diringkas satu baris tiap 5
+  menit dengan kalimat manusia ("... wajar. Ini bukan kegagalan bot"). Galat yang benar-benar baru
+  tetap muncul satu baris tanpa `pid`/`hostname`. Env **`WA_LOG_LEVEL`** (default `warn`;
+  `silent`/`error`/`warn`/`info`/`debug`). Tanpa dependency baru, skema DB tidak berubah, isi pesan
+  bot tidak berubah. Uji baru `test/uji-log-wa.mjs` (20 cek). Bukti: suite **2353 LULUS / 0 GAGAL /
+  7 DILEWATI** (baseline 2333), `npx vite build` sukses, boot nyata `/healthz` 200 + log boot rapi.
+  Laporan: `artifacts/2026-12-11-log-wa-dan-format-chat.md`. **Belum diuji di panel.**
+
+- **Feel pencatatan + format chat WhatsApp (2026-12-11):** keluhan user dari screenshot ("kenapa
+  ada 50rb lagi di pesan terakhir?") dijawab dengan tiga hal yang **hanya menyentuh teks
+  instruksi** (skema DB tidak berubah, tidak ada dependency baru): (1) modul baru
+  `src/agents/format-wa.ts` berisi satu sumber aturan bentuk balasan WhatsApp (tebal satu bintang,
+  larangan dua bintang/pagar/tabel, maks 5 poin, satu ide per baris, nominal disebut sekali) yang
+  sekarang dipakai blok pembukuan **dan** percakapan umum lewat `agent.ts` (percakapan pembukuan
+  tidak dihitung dua kali, hemat token); (2) `ATURAN_UMUM` bertambah **JANGAN MENEBAK MODAL DARI
+  TRANSAKSI LAIN** — HPP hanya boleh diisi kalau user menyebutkannya di pesan itu, usulan angka
+  dari pembelian sebelumnya wajib disebut sumbernya dan menunggu jawaban, kalau tidak dibenarkan
+  dicatat `hpp: 0`; (3) **URUTAN PENCATATAN** — beberapa transaksi dicatat sesuai urutan user
+  (beli dulu, baru jual), peringatan stok minus tidak memakai emoji dan tidak dibuka dengan kata
+  "sistem". `ATURAN_BALASAN` disusun ulang dari `ATURAN_FORMAT_WA` supaya tidak ada dua versi
+  aturan. Bukti: suite **2333 LULUS / 0 GAGAL / 7 DILEWATI** (baseline 2326; +7 cek), `npx vite
+  build` sukses, boot nyata `/healthz` 200 + `[fitur] ... BUKU=nyala`. Uji rapuh tanggal
+  `uji-sesuaikan-saldo.mjs` ikut diperbaiki (gagal setiap tanggal 1–10 **sebelum** sesi ini —
+  dibuktikan dengan `git stash`; sekarang 34/0). Laporan:
+  `artifacts/2026-12-11-feel-pencatatan-format-wa.md`. **Belum diuji di panel.** Paragraf kembar
+  di screenshot **belum dijelaskan** (butuh log).
 
 - **Sidik di manifest + `cocokkan_paket` + kirim dijarangkan (2026-12-10 ketiga):** `buatPaket`
   menyimpan `manifest.sidik_data` (hash isi tabel data usaha, dihitung dari **folder salinan DB**

@@ -2,7 +2,7 @@ import { defineTool } from '@flue/runtime';
 import * as v from 'valibot';
 import { basename, resolve } from 'node:path';
 import { devJid } from '../notifikasi.ts';
-import { buatPaket, daftarPaket, ukuranTeks, type ModePaket } from '../backup/paket.ts';
+import { buatPaket, daftarPaket, ukuranTeks } from '../backup/paket.ts';
 import { PulihError, rencanaPulihkan, terapkanPulihkan } from '../backup/pulihkan.ts';
 import { jamPaketBackup, simpanRingkasBackup } from '../backup/jadwal.ts';
 import { bacaSidik, paksaJam } from '../backup/sidik.ts';
@@ -33,18 +33,13 @@ function galatPulih(error: unknown) {
 	throw error;
 }
 
-const MODE = v.picklist(['ringkas', 'lengkap', 'folder']);
-
 export function backupPaketTool(jid: string) {
 	return defineTool({
 		name: 'backup_paket',
 		description:
-			'Buat paket backup seluruh aplikasi sekarang dan kembalikan lokasinya di server. Mode ringkas = 3 database saja (dikirim juga ke WhatsApp Anda kalau BACKUP_PASSPHRASE diisi); lengkap = ikut kredensial WhatsApp (butuh BACKUP_PASSPHRASE, TIDAK pernah dikirim ke chat); folder = berkas terpisah tanpa enkripsi. Pakai saat dev minta backup segera atau sebelum tindakan berisiko.',
-		input: v.object({
-			mode: v.optional(MODE),
-			media: v.optional(v.boolean()),
-		}),
-		async run({ data }) {
+			'Buat backup seluruh aplikasi sekarang dan kirim berkasnya ke WhatsApp Anda. Satu perintah, tanpa pilihan mode: paket selalu berisi 3 database utama, terenkripsi, dan langsung masuk antrean kirim kalau BACKUP_PASSPHRASE diisi. Pakai saat dev minta backup segera atau sebelum tindakan berisiko.',
+		input: v.object({}),
+		async run() {
 			if (!devJid(jid)) return bukanDev(jid);
 			if (!backupAktif()) {
 				return {
@@ -57,29 +52,30 @@ export function backupPaketTool(jid: string) {
 			}
 			try {
 				catatLaju('backup');
-				const hasil = buatPaket({ mode: (data.mode ?? 'ringkas') as ModePaket, media: data.media });
-				// Paket dibuat lokal. Berkas ke WhatsApp hanya untuk mode ringkas,
-				// hanya kalau BACKUP_PASSPHRASE ada, dan hanya lewat periksaPaketBackup
-				// (lihat src/backup/kirim-wa.ts). Kegagalan kirim bukan kegagalan backup.
-				const kirim = hasil.mode === 'ringkas' ? antrePaketBackupWa(hasil.jalur) : undefined;
-				// Catat 'antre' supaya job `backup-kirim` tidak mengirim paket yang
+				const hasil = buatPaket({ mode: 'ringkas' });
+				// Paket dibuat lokal. Berkas ke WhatsApp hanya kalau BACKUP_PASSPHRASE
+				// ada (lihat src/backup/kirim-wa.ts). Kegagalan kirim bukan kegagalan
+				// backup: berkas tetap tersimpan di server.
+				const kirim = antrePaketBackupWa(
+					hasil.jalur,
+					`Backup sekarang (${ukuranTeks(hasil.ukuran)}). Simpan berkas ini di luar server/HP. ` +
+						'Dibuka dengan BACKUP_PASSPHRASE yang Anda isi di .env.',
+				);
+				// Catat 'antre' supaya job otomatis tidak mengirim paket yang
 				// sama sekali lagi. Hanya kalau benar-benar masuk antrean: kegagalan
 				// kirim tidak boleh tampak seperti sudah terkirim.
 				if (kirim?.ok) catatBackup(kirim.nama, 'antre');
 				return {
 					output: {
 						ok: true,
-						mode: hasil.mode,
 						berkas: `data/backup/${basename(hasil.jalur)}`,
 						ukuran: hasil.ukuran,
 						ukuran_teks: ukuranTeks(hasil.ukuran),
 						terverifikasi: hasil.terverifikasi,
 						ringkas_db: hasil.manifest.ringkas_db,
-						...(kirim
-							? kirim.ok
-								? { dikirim_ke_wa: true, catatan: 'Paket masuk antrean WhatsApp dan dikirim ke nomor dev.' }
-								: { dikirim_ke_wa: false, alasan_tidak_dikirim: kirim.alasan }
-							: {}),
+						...(kirim.ok
+							? { dikirim_ke_wa: true, catatan: 'Paket masuk antrean WhatsApp dan dikirim ke nomor dev.' }
+							: { dikirim_ke_wa: false, alasan_tidak_dikirim: kirim.alasan }),
 					},
 				};
 			} catch (error) {

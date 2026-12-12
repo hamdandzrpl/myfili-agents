@@ -56,7 +56,7 @@ export function bolehChat(jid: string): boolean {
 // Satu baris log boot. Hanya jumlah dan slot; nomor utuh tidak pernah keluar.
 export function ringkasIzin(): string {
 	const { jid, slot } = nomorIzin();
-	if (jid.length === 0) return '[izin] tidak ada nomor izin; bot melayani semua nomor';
+	if (jid.length === 0) return '[izin] tidak ada nomor izin; agent melayani semua nomor';
 	return `[izin] ${jid.length} nomor diizinkan (${slot.join(', ')})`;
 }
 

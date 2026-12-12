@@ -85,6 +85,41 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Kirim berkas & backup diperbaiki + jeda adaptif (2026-12-12)**: `src/kirim/antrean.ts` kini
+  menahan baris yang gagal (`tungguUlang` + `jedaUlangMs` tumbuh 15s→5m; batas percobaan tetap 5),
+  mencatat kegagalan permanen ke tabel `galat` untuk teks **dan** berkas, dan tidak membuat
+  pemberitahuan baru kalau pemberitahuan itu sendiri gagal (dulu berputar tanpa henti).
+  `pesan(error)` ikut mencatat `data`/`kode`/`status` dari Boom. `src/backup/kirim-berkala.ts`:
+  `jatuhTempoKirim()` = "sudah lewat N jam sejak kiriman sukses terakhir" (bukan `jam % 24 === 0`
+  yang hanya jalan pukul 00:00). Log boot jadi `paket dicek tiap jam`. **Jeda per tujuan adaptif**:
+  dasar `KIRIM_JEDA_MS` 1200 ms, berlipat sampai 5 dtk hanya kalau >3 kiriman/menit ke nomor yang
+  sama; `KIRIM_JEDA_ADAPTIF=0` mematikan pelipatan. Pagar global 1/dt & 30/menit tidak berubah.
+  Uji baru `test/uji-antrean-ulang.mjs` (11) + `test/uji-antrean-adaptif.mjs` (11);
+  `test/uji-memori.mjs` diperbaiki (sudah gagal pada kode lama) dan didaftarkan. Suite
+  **2442 LULUS / 0 GAGAL / 7 DILEWATI**. Laporan: `artifacts/2026-12-12-perbaikan-kirim-backup.md`.
+  **Belum diuji di panel.** Catatan: `bad-request` di panel adalah galat server WhatsApp (sesi
+  `auth_state/` tidak sehat), bukan kode kita — perlu pairing ulang, jangan zip/pulihkan `auth_state/`.
+- **Kategori usaha fleksibel (2026-12-11)**: `src/buku/akun.ts` mendapat alias pertanian/peternakan
+  pada kategori **bawaan** (Penjualan: `panen`/`gabah`/`hasil kebun`; Pembelian: `pupuk`/`bibit`/
+  `benih`/`pakan`/`pestisida`/`obat hama`/`saprodi`/`ayam`/`sapi`/`kambing`/`ikan`/`lele` dll),
+  **tanpa kategori baru** (tetap 23) dan tanpa skema baru. `barisKategori()` menggabung alias
+  bawaan saat dibaca, jadi buku lama ikut mengenali kata baru tanpa migrasi dan alias tambahan
+  pemilik tidak hilang. Uji baru `test/uji-kategori-usaha.mjs` (40 cek). Suite penuh
+  **2393 LULUS / 0 GAGAL / 7 DILEWATI**. Laporan: `artifacts/2026-12-11-kategori-pertanian.md`.
+  **Belum diuji di panel / chat nyata.**
+- **Log WhatsApp rapi + format chat (2026-12-11)**: `src/channels/log-wa.ts` (baru) menjadi
+  penyaring log Baileys lewat opsi `logger` di `makeWASocket`; kebisingan normal (`failed to
+  decrypt`, `No matching sessions`, `Over 2000 messages into the future`, `retry receipt`,
+  pergantian sesi) tidak dicetak satu per satu, hanya dihitung lalu diringkas tiap 5 menit
+  dengan kalimat manusia ("bukan kegagalan bot"); galat yang benar-benar baru tetap muncul satu
+  baris tanpa JSON. `WA_LOG_LEVEL` (default `warn`; `silent`/`error`/`warn`/`info`/`debug`).
+  Sebelumnya console panel penuh JSON mentah sehingga galat sungguhan tenggelam. Uji baru
+  `test/uji-log-wa.mjs` (20 cek). Pada sesi yang sama: `src/agents/format-wa.ts` (baru) satu
+  sumber aturan bentuk balasan WhatsApp (dipakai blok pembukuan **dan** percakapan umum),
+  `ATURAN_UMUM` dapat **JANGAN MENEBAK MODAL** + **URUTAN PENCATATAN**. Skema DB tidak berubah,
+  tanpa dependency baru. Bukti: suite **2353 LULUS / 0 GAGAL / 7 DILEWATI**, `npx vite build`
+  sukses, boot nyata `/healthz` 200. Laporan: `artifacts/2026-12-11-log-wa-dan-format-chat.md`.
+  **Belum diuji di panel.**
 - **Sidik di manifest + `cocokkan_paket` + kirim dijarangkan (2026-12-10 ketiga)**: `buatPaket`
   menghitung `manifest.sidik_data` dari **folder salinan DB** (bukan dari DB live, bukan dari ZIP);
   `verifikasiPaket` TIDAK menghitung ulang, paket lama tanpa field = sah ("tanpa sidik"). Fungsi
@@ -287,7 +322,8 @@ sudah ada.
   `jalankan-semua-uji.cmd` **1239 cek lolos / 0 gagal / 6 dilewati**, migrasi diuji pada salinan
   database v3 asli tanpa kehilangan baris: `artifacts/2026-12-05-sesi-e-multibuku.md`.
 - Antrean kirim + gabung pesan masuk (Sesi 3 devtools, 2026-12-05): satu jalur kirim keluar di
-  `src/kirim/` (`antrean.ts` jeda per tujuan `KIRIM_JEDA_MS` default 5 dtk + gabung teks `\n\n`
+  `src/kirim/` (`antrean.ts` jeda adaptif per tujuan `KIRIM_JEDA_MS` dasar 1,2 dtk yang berlipat
+  sampai 5 dtk bila nomor dibanjiri + gabung teks `\n\n`
   maks 4000 char + berkas tidak digabung + batas global 1/dt & 30/menit + tabel `kirim` di
   `agent.db` supaya restart tidak burst; `transport.ts` registry per awalan JID). `notifikasi.ts`
   jadi pembungkus tipis dengan API sama + `devJid()`. `whatsapp.ts` menggabung
@@ -330,13 +366,16 @@ sudah ada.
   Semua import runtime hanya dependency produksi.
 - Env baru: `WA_DEV_NUMBER` (wajib untuk fitur dev), `AGENT_TOKEN` (opsional, kunci route
   `/agents/*`), `WA_WEB_VERSION` (opsional, `2.3000.<angka>`; jalan darurat kalau WhatsApp
-  menolak versi klien dengan kode 405), `JADWAL_ENABLED`, `JADWAL_UJI` (uji satu job), `MEMORI_DB` (opsional, path DB memori),
+  menolak versi klien dengan kode 405), `WA_LOG_LEVEL` (default `warn`; `silent`/`error`/`warn`/
+  `info`/`debug` — mengatur kerapian log Baileys lewat `src/channels/log-wa.ts`: kebisingan
+  normal diringkas tiap 5 menit, galat baru tetap muncul satu baris), `JADWAL_ENABLED`, `JADWAL_UJI` (uji satu job), `MEMORI_DB` (opsional, path DB memori),
   `BUKU_ENABLED` (default false; menyalakan role pembukuan), `BUKU_DB` (opsional, path DB pembukuan),
   `BUKU_GAJI` (default false; menyalakan gaji, hanya berlaku kalau `BUKU_ENABLED` juga nyala),
   `BACKUP_ENABLED` (default false; menyalakan autobackup + tool backup dev), `BACKUP_PASSPHRASE`
   (wajib untuk paket mode `lengkap` **dan** untuk mengirim paket ringkas ke WhatsApp),
   `BACKUP_TUJUAN` (default `lokal`; tujuan luar sudah dihapus),
-  `BACKUP_JAM_PAKET` (default **1** = dicek tiap jam; 1..23 = diperiksa tiap N jam),
+  `BACKUP_JAM_PAKET` (default **1** = dicek tiap jam; 1..23 = diperiksa tiap N jam;
+  alias baru yang lebih mudah: **`BACKUP_JAM`**, dibaca lebih dulu),
   `BACKUP_KIRIM_JAM` (default **24** = kirim berkas sekali sehari; 1..24; nilai tidak sah -> 24 +
   peringatan; paket tetap dibuat tiap `BACKUP_JAM_PAKET`, yang dijarangkan hanya pengiriman),
   `BACKUP_SIMPAN_RINGKAS` (default **24**, batas 3..72; retensi paket ringkas),
@@ -345,9 +384,11 @@ sudah ada.
   perubahan), `WA_IZIN_1` + `WA_IZIN_2` (opsional; nomor yang boleh chat; ketiganya kosong
   bersama `WA_DEV_NUMBER` = bot melayani semua),
   `DEVTOOLS_ENABLED` (default false; menyalakan 9 tool devtools untuk nomor dev), `KIRIM_JEDA_MS`
-  (default 5000; jeda minimum per tujuan), `KIRIM_GABUNG_MS` (default 4000; jendela gabung pesan
-  masuk WhatsApp), `CUSTOM_KOMPAKSI_RESERVE` + `CUSTOM_KOMPAKSI_SIMPAN` (opsional; token sisa
-  sebelum meringkas / token riwayat terbaru yang utuh; kosong = perilaku lama persis),
+  (default **1200**; jeda dasar per tujuan — berlipat otomatis sampai 5 dtk kalau satu nomor
+  dibanjiri), `KIRIM_JEDA_ADAPTIF` (`0` mematikan pelipatan; kosong = aktif), `KIRIM_ULANG_JEDA_MS`
+  (khusus uji; jeda dasar percobaan ulang setelah gagal), `KIRIM_GABUNG_MS` (default 4000; jendela
+  gabung pesan masuk WhatsApp), `CUSTOM_KOMPAKSI_RESERVE` + `CUSTOM_KOMPAKSI_SIMPAN` (opsional; token
+  sisa sebelum meringkas / token riwayat terbaru yang utuh; kosong = perilaku lama persis),
   `CUSTOM_KOMPAKSI_MODEL` (opsional; model peringkas `provider/model`).
 - Kontrak API Flue yang dipakai: `docs/FLUE-CONTRACT.md`.
 

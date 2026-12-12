@@ -1,4 +1,4 @@
-﻿# pack-upload.ps1 â€” build app lalu buat zip upload Pterodactyl dengan path "/" (bukan "\").
+﻿# pack-upload.ps1 - build app lalu buat zip upload Pterodactyl dengan path "/" (bukan "\").
 # Jalankan dari root workspace: .\pack.cmd   (atau: powershell -File .\pack-upload.ps1)
 #
 # Kenapa tidak pakai Compress-Archive: di Windows, entry-nya memakai backslash. Extract
@@ -156,8 +156,10 @@ PAKET UPLOAD PTERODACTYL
    OPSIONAL tapi penting untuk backup (baris sudah terisi di contoh):
      BACKUP_JAM_PAKET=1        1..23 = paket ringkas dibuat tiap N jam.
                                Kosong/tidak sah = 1.
-     BACKUP_KIRIM_JAM=24       berapa jam sekali berkas DIKIRIM ke WhatsApp.
-                               1..24, default 24 = sekali sehari. Isi 1 untuk uji.
+     BACKUP_KIRIM_JAM=24       berapa jam sekali berkas dikirim ke WhatsApp (1..24,
+                               default 24 = sekali sehari). Dihitung dari kiriman
+                               sukses terakhir, jadi jam berapa pun boleh. Set 1
+                               kalau ingin tiap paket baru langsung dikirim.
      BACKUP_SIMPAN_RINGKAS=24  berapa paket ringkas disimpan (3..72).
      BACKUP_PAKSA_JAM=24       walau data tidak berubah, paket tetap dibuat tiap N jam.
    Ini hanya mengatur seberapa sering PAKET DIBUAT dan DIKIRIM. Paket yang isinya

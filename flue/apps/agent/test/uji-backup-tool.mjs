@@ -56,9 +56,24 @@ function buatDb(jalur, tabel) {
 	db.close();
 }
 
-buatDb(resolve(DIR_DATA, 'agent.db'), { profil: 2, arsip: 1, outbox: 0, tugas: 0, job: 0 });
-buatDb(resolve(DIR_DATA, 'pembukuan.db'), { usaha: 1, akun: 2, jurnal: 4, jurnal_baris: 9, pengguna: 1 });
+// agent.db: tabel milik memori.ts harus memakai skema ASLINYA. Kalau dibuat
+// manual dengan kolom palsu, migrasi memori.ts gagal ("no such column: jid").
+// Jadi: nyalakan memori dulu supaya skema dibuat, tutup, baru isi baris.
 buatDb(resolve(DIR_DATA, 'flue.db'), { percakapan: 1 });
+buatDb(resolve(DIR_DATA, 'pembukuan.db'), { usaha: 1, akun: 2, jurnal: 4, jurnal_baris: 9, pengguna: 1 });
+
+const memoriAwal = await import('../src/memori.ts');
+memoriAwal.bacaFakta('pemanas@s.whatsapp.net');
+memoriAwal.closeMemori();
+{
+	const db = new DatabaseSync(resolve(DIR_DATA, 'agent.db'));
+	db.exec("INSERT INTO profil (jid, isi, diperbarui) VALUES ('a@s.whatsapp.net', '[]', '2026-01-01')");
+	db.exec("INSERT INTO profil (jid, isi, diperbarui) VALUES ('b@s.whatsapp.net', '[]', '2026-01-01')");
+	db.exec(
+		"INSERT INTO arsip (jid, arah, teks, waktu) VALUES ('a@s.whatsapp.net', 'masuk', 'halo', '2026-01-01')",
+	);
+	db.close();
+}
 
 const { backupPaketTool, daftarBackupTool, rencanaPulihkanTool, terapkanPulihkanTool } = await import(
 	'../src/tools/backup.ts'
@@ -81,40 +96,40 @@ bagian('gerbang dev');
 }
 
 // ---------------------------------------------------------------------------
-bagian('backup_paket');
+bagian('backup_paket (satu perintah, tanpa mode)');
 let namaPaket;
 try {
-	const hasil = await jalankan(backupPaketTool(DEV), { mode: 'ringkas' });
+	const hasil = await jalankan(backupPaketTool(DEV));
 	cek('backup ok', hasil.output.ok === true, hasil.output);
 	cek('lokasi di data/backup', String(hasil.output.berkas).startsWith('data/backup/backup-ringkas-'), hasil.output.berkas);
 	cek('terverifikasi', hasil.output.terverifikasi === true);
 	cek('ukuran > 0', hasil.output.ukuran > 0, hasil.output.ukuran);
 	cek('memakai database uji (4 jurnal)', hasil.output.ringkas_db?.pembukuan?.jurnal === 4, hasil.output.ringkas_db);
 	cek('memakai database uji (2 profil)', hasil.output.ringkas_db?.agent?.profil === 2, hasil.output.ringkas_db);
+	cek('tool tidak lagi menawarkan mode', hasil.output.mode === undefined);
 
 	const jalur = resolve(hasil.output.berkas);
 	cek('berkas benar-benar ada', existsSync(jalur));
 	namaPaket = hasil.output.berkas.split('/').pop();
 
-	// Mode lengkap tanpa passphrase harus gagal dengan pesan jelas, bukan
-	// diam-diam membuat paket tanpa enkripsi.
-	const lengkap = await jalankan(backupPaketTool(DEV), { mode: 'lengkap' });
-	cek('lengkap tanpa passphrase gagal', lengkap.output.ok === false && lengkap.output.kode === 'backup_gagal', lengkap.output);
-	cek('pesan menyebut BACKUP_PASSPHRASE', String(lengkap.output.alasan).includes('BACKUP_PASSPHRASE'));
+	// Tanpa passphrase: paket tetap dibuat, tetapi TIDAK dikirim, dengan alasan
+	// yang jelas supaya dev tahu kenapa berkas tidak sampai.
+	cek('tanpa passphrase: tidak dikirim', hasil.output.dikirim_ke_wa === false, hasil.output);
+	cek(
+		'pesan menyebut BACKUP_PASSPHRASE',
+		String(hasil.output.alasan_tidak_dikirim).includes('BACKUP_PASSPHRASE'),
+		hasil.output.alasan_tidak_dikirim,
+	);
 
 	process.env.BACKUP_PASSPHRASE = 'tool-uji';
-	const ok = await jalankan(backupPaketTool(DEV), { mode: 'lengkap', media: true });
-	cek('lengkap dengan passphrase ok', ok.output.ok === true, ok.output);
+	const kirim = await jalankan(backupPaketTool(DEV));
+	cek('dengan passphrase: masuk antrean WA', kirim.output.dikirim_ke_wa === true, kirim.output);
 	delete process.env.BACKUP_PASSPHRASE;
-
-	const folder = await jalankan(backupPaketTool(DEV), { mode: 'folder' });
-	cek('mode folder ok', folder.output.ok === true, folder.output);
-	cek('folder ada', existsSync(resolve(folder.output.berkas)));
 
 	// -------------------------------------------------------------------------
 	bagian('BACKUP_ENABLED=false');
 	process.env.BACKUP_ENABLED = 'false';
-	const mati = await jalankan(backupPaketTool(DEV), { mode: 'ringkas' });
+	const mati = await jalankan(backupPaketTool(DEV));
 	cek('ditolak saat mati', mati.output.ok === false && mati.output.kode === 'backup_mati', mati.output);
 	process.env.BACKUP_ENABLED = 'true';
 

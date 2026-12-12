@@ -9,7 +9,6 @@ import {
 	type BarisBackupTerkirim,
 } from '../memori.ts';
 import { antreKeDev } from '../notifikasi.ts';
-import { jamMenitWib } from '../waktu.ts';
 import { akarBackup, bacaManifest, daftarPaket, ukuranTeks, type PaketLokal } from './paket.ts';
 import { antrePaketBackupWa, passphraseAda, siapKirimBackupWa } from './kirim-wa.ts';
 import { hitungSidik } from './sidik.ts';
@@ -51,6 +50,36 @@ export function jamKirimBackup(): number {
 		return 24;
 	}
 	return n;
+}
+
+// Apakah sudah waktunya mengirim lagi?
+//
+// Aturan lama salah: `jam % BACKUP_KIRIM_JAM === 0` membuat default 24 hanya
+// cocok saat pukul 00:00, jadi paket dibuat tiap jam tetapi tidak pernah
+// terkirim di tick lain. Sekarang dihitung dari WAKTU kiriman sukses terakhir:
+// "sudah lewat N jam sejak kiriman terakhir". Jam berapa pun boleh, asal
+// jaraknya cukup.
+//
+// Belum pernah ada kiriman sukses -> langsung boleh (jangan menunggu 24 jam
+// hanya karena server baru dipasang).
+// Diekspor supaya uji bisa memeriksa keputusannya tanpa menyentuh berkas.
+export function jatuhTempoKirim(
+	sekarangMs: number,
+	catatan: BarisBackupTerkirim[],
+	jamKirim = jamKirimBackup(),
+): boolean {
+	if (jamKirim <= 1) return true;
+	let terakhir = 0;
+	for (const baris of catatan) {
+		if (baris.status !== 'terkirim') continue;
+		const waktu = Date.parse(baris.terakhir);
+		if (Number.isFinite(waktu) && waktu > terakhir) terakhir = waktu;
+	}
+	if (!terakhir) return true;
+	// Toleransi 1 menit: job berjalan tiap jam pada menit yang sama, jadi jarak
+	// persis N jam bisa meleset beberapa detik karena jitter penjadwal.
+	const batas = jamKirim * 3_600_000 - 60_000;
+	return sekarangMs - terakhir >= batas;
 }
 
 // Catatan sidik paket yang terakhir BENAR-BENAR terkirim (bukan antre). Tanpa
@@ -169,13 +198,6 @@ export function kirimBerkala(opsi: { sekarang?: Date; dirTujuan?: string } = {})
 
 	const sekarangMs = (opsi.sekarang ?? new Date()).getTime();
 
-	// Jendela kirim: paket tetap dibuat tiap BACKUP_JAM_PAKET; hanya pengiriman
-	// yang dijarangkan. Keluar diam-diam di tick yang bukan jadwalnya.
-	const jamKirim = jamKirimBackup();
-	if (jamKirim > 1 && jamMenitWib(opsi.sekarang ?? new Date()).jam % jamKirim !== 0) {
-		return { dikirim: false, alasan: 'bukan_jadwal_kirim' };
-	}
-
 	const semua = daftarPaket(opsi.dirTujuan);
 
 	// Hanya ringkas yang utuh. Mode lengkap memuat auth_state/ dan tidak pernah
@@ -186,6 +208,14 @@ export function kirimBerkala(opsi: { sekarang?: Date; dirTujuan?: string } = {})
 	// Catatan dibaca ulang dari DB tiap putaran: restart tidak boleh mengulang.
 	const catatan = new Map(daftarBackupTercatat().map((b) => [b.nama, b]));
 	bersihkanAntreBasi(sekarangMs, [...catatan.values()]);
+
+	// Jendela kirim: paket tetap dibuat tiap BACKUP_JAM_PAKET; hanya pengiriman
+	// yang dijarangkan, dihitung dari kiriman sukses TERAKHIR (bukan dari jam
+	// bulat). Dengan begitu BACKUP_KIRIM_JAM=24 benar-benar "sekali sehari",
+	// bukan "hanya pukul 00:00".
+	if (!jatuhTempoKirim(sekarangMs, [...catatan.values()])) {
+		return { dikirim: false, alasan: 'bukan_jadwal_kirim' };
+	}
 
 	// `ringkas` sudah terurut terbaru-dulu dari daftarPaket().
 	let kandidat: PaketLokal[];

@@ -121,12 +121,32 @@ cek('temperature tidak valid jatuh ke 0.9', suhu() === 0.9, suhu());
 delete process.env.CUSTOM_TEMPERATURE;
 
 const { ATURAN_BALASAN_UJI, ATURAN_UMUM_UJI } = await import('../src/agents/instruksi-buku.ts');
+const { ATURAN_FORMAT_WA } = await import('../src/agents/format-wa.ts');
 const teksAturan = String(ATURAN_BALASAN_UJI) + String(ATURAN_UMUM_UJI);
 cek('aturan masih melarang emoji di angka', /emoji di angka/i.test(teksAturan));
 cek('aturan masih melarang emoji saat galat serius', /galat serius/i.test(teksAturan));
 cek('daftar emoji yang boleh dipakai ada', /Emoji yang boleh dipakai/.test(teksAturan));
 cek('contoh nada ditandai sebagai pola', /Contoh nada/.test(teksAturan) && /POLA/.test(teksAturan));
 cek('aturan lama tidak dihapus (satu bintang)', /SATU bintang/.test(teksAturan));
+
+// Aturan format dipakai bersama blok pembukuan DAN percakapan umum. Kalau blok
+// itu dihapus dari salah satunya, larangan dua bintang bisa hilang diam-diam.
+cek('format WA dimuat oleh blok pembukuan', teksAturan.includes(ATURAN_FORMAT_WA));
+cek('format WA melarang dua bintang', /dua bintang/.test(ATURAN_FORMAT_WA));
+cek('format WA menyebut satu ide per baris', /Satu ide per baris/.test(ATURAN_FORMAT_WA));
+cek('format WA membatasi poin daftar', /5 poin/.test(ATURAN_FORMAT_WA));
+cek(
+	'aturan HPP: modal dari transaksi lain wajib disebut sumbernya',
+	/MENYEBUTKANNYA di pesan itu/.test(teksAturan) && /dari pembelian tadi/.test(teksAturan),
+);
+cek(
+	'aturan urutan: pembelian dicatat sebelum penjualan',
+	/catat pembeliannya DULU/i.test(teksAturan),
+);
+cek(
+	'peringatan stok tidak menyebut kata sistem',
+	/tidak dibuka dengan kata "sistem"/i.test(teksAturan),
+);
 
 // ---------------------------------------------------------------------------
 console.log(`\n${lulus} cek lulus, ${gagal} gagal`);

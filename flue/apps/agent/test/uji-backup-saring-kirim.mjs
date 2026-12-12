@@ -100,21 +100,57 @@ bagian('BACKUP_KIRIM_JAM: default 24, nilai tidak sah -> 24');
 }
 
 // ---------------------------------------------------------------------------
-bagian('BACKUP_KIRIM_JAM=24 melewati tick yang bukan jadwalnya');
+bagian('BACKUP_KIRIM_JAM=24 TIDAK lagi hanya pukul 00:00');
 {
+	// Regresi nyata: aturan lama `jam % 24 === 0` membuat paket dibuat tiap jam
+	// tetapi hanya terkirim pukul 00:00. Sekarang dihitung dari kiriman terakhir.
+	// Waktu memakai selisih dari jam sekarang supaya uji tidak bergantung tanggal.
 	process.env.BACKUP_KIRIM_JAM = '24';
+	const SEKARANG = Date.now();
 	const paket = namaDari(buat());
-	// WIB 13:00 bukan kelipatan 24 -> tidak dikirim, tidak diantre.
-	const jam13 = new Date('2026-12-10T13:00:00+07:00');
-	const hasil = kirimBerkala({ sekarang: jam13, dirTujuan: DIR_TUJUAN });
-	cek('tick 13:00 dilewati', hasil.dikirim === false && hasil.alasan === 'bukan_jadwal_kirim', hasil);
-	cek('tidak ada antrean berkas', barisBackup().length === 0, barisBackup().length);
-	cek('paket tidak tercatat', bacaBackupTerkirim(paket) === undefined);
 
-	// WIB 00:00 = kelipatan 24 -> boleh kirim.
-	const jam0 = new Date('2026-12-10T00:00:00+07:00');
-	const hasil0 = kirimBerkala({ sekarang: jam0, dirTujuan: DIR_TUJUAN });
-	cek('tick 00:00 dikirim', hasil0.dikirim === true, hasil0);
+	// Belum pernah ada kiriman sukses -> langsung boleh, jam berapa pun.
+	const hasil = kirimBerkala({ sekarang: new Date(SEKARANG), dirTujuan: DIR_TUJUAN });
+	cek('tanpa riwayat kirim: langsung dikirim', hasil.dikirim === true, hasil);
+	bersihkanAntrean();
+
+	// Catat kiriman sukses "baru saja", ubah data, buat paket baru.
+	catatKirimSukses(resolve(DIR_TUJUAN, paket), DIR_TUJUAN);
+	catatBackup(paket, 'terkirim');
+	eksekusi(AGENT, "INSERT INTO profil (jid, isi, diperbarui) VALUES ('6299@s.whatsapp.net', 'Eka', '2026-12-10T13:30:00Z')");
+	const paketBaru = namaDari(buat());
+
+	// 1 jam kemudian: belum 24 jam -> ditahan.
+	const ditahan = kirimBerkala({ sekarang: new Date(SEKARANG + 3_600_000), dirTujuan: DIR_TUJUAN });
+	cek('1 jam kemudian ditahan', ditahan.dikirim === false && ditahan.alasan === 'bukan_jadwal_kirim', ditahan);
+	cek('paket baru belum diantre', !barisBackup().some((b) => String(b.berkas).includes(paketBaru)));
+	cek('paket baru belum tercatat', bacaBackupTerkirim(paketBaru) === undefined);
+
+	// 25 jam kemudian -> boleh lagi, walaupun bukan pukul 00:00.
+	const hasil2 = kirimBerkala({ sekarang: new Date(SEKARANG + 25 * 3_600_000), dirTujuan: DIR_TUJUAN });
+	cek('25 jam kemudian dikirim lagi', hasil2.dikirim === true, hasil2);
+	bersihkanAntrean();
+	process.env.BACKUP_KIRIM_JAM = '1';
+}
+
+// ---------------------------------------------------------------------------
+bagian('BACKUP_KIRIM_JAM=6: jarak 6 jam, bukan kelipatan jam bulat');
+{
+	process.env.BACKUP_KIRIM_JAM = '6';
+	const SEKARANG = Date.now();
+	const paket = namaDari(buat());
+	catatKirimSukses(resolve(DIR_TUJUAN, paket), DIR_TUJUAN);
+	catatBackup(paket, 'terkirim');
+	// Ubah data supaya paket berikutnya punya sidik berbeda (tidak dilewati
+	// oleh aturan "isi sama dengan kiriman terakhir").
+	eksekusi(AGENT, "INSERT INTO profil (jid, isi, diperbarui) VALUES ('6286@s.whatsapp.net', 'Fani', '2026-12-10T13:30:00Z')");
+	buat();
+
+	const ditahan = kirimBerkala({ sekarang: new Date(SEKARANG + 3 * 3_600_000), dirTujuan: DIR_TUJUAN });
+	cek('setelah 3 jam ditahan', ditahan.dikirim === false && ditahan.alasan === 'bukan_jadwal_kirim', ditahan);
+
+	const hasil = kirimBerkala({ sekarang: new Date(SEKARANG + 6 * 3_600_000), dirTujuan: DIR_TUJUAN });
+	cek('setelah 6 jam dikirim', hasil.dikirim === true, hasil);
 	bersihkanAntrean();
 	process.env.BACKUP_KIRIM_JAM = '1';
 }

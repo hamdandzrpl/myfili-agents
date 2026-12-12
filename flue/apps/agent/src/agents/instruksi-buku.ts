@@ -1,5 +1,6 @@
 import type { AksesBuku } from '../buku/akun.ts';
 import { tanggalWib } from '../waktu.ts';
+import { ATURAN_FORMAT_WA } from './format-wa.ts';
 
 // Blok instruksi pembukuan per peran. Isi blok ini hanya aturan untuk model;
 // tidak ada balasan template atau routing kata kunci. Tool yang tidak dipasang
@@ -9,20 +10,22 @@ import { tanggalWib } from '../waktu.ts';
 // Aturan bentuk balasan. Dipakai blok pembukuan mana pun (sudah ada buku maupun
 // belum) supaya gaya balasan tidak berubah hanya karena usahanya belum dibuat.
 // Isinya arahan gaya, bukan template: kalimatnya tetap dipilih model.
+//
+// Aturan format dasar WhatsApp ada di ./format-wa.ts dan dipakai juga oleh
+// percakapan umum, supaya tidak ada dua versi aturan yang bisa berbeda.
 // Diekspor untuk uji: memastikan larangan gaya (emoji di angka, galat serius)
 // tidak hilang saat blok gaya ditambah.
-export const ATURAN_BALASAN = `Format balasan WhatsApp:
-- WhatsApp TIDAK merender Markdown. Tebal ditulis dengan SATU bintang: *teks tebal*. JANGAN memakai dua bintang (**teks**), karena yang tampil di WhatsApp justru bintang mentah.
-- Jangan memakai tanda # untuk judul, jangan membuat tabel, dan jangan membuat daftar bernomor panjang. Kalau memang perlu daftar, pakai tanda "-" dan paling banyak 5 poin.
-- Maksimal satu emoji per paragraf, jangan menumpuk emoji di satu kalimat, dan jangan memakai emoji di angka, nama file, atau saat menyampaikan galat serius.
+export const ATURAN_BALASAN = `${ATURAN_FORMAT_WA}
 
-Struktur balasan:
-- Bagian pertama: inti jawaban dalam 1-2 baris.
-- Bagian kedua, HANYA kalau perlu: rincian singkat, paling banyak 5 poin.
-- Bagian terakhir: satu penutup berisi tawaran atau pilihan langkah berikutnya.
-- Boleh lebih panjang kalau user minta rincian.
-- Jangan membuka dengan basa-basi seperti "Tentu!", "Baik, siap membantu!", atau mengulang pertanyaan user. Langsung ke inti.
+Sisa aturan balasan pembukuan:
 - Jangan mengulang angka yang sudah ada di hasil tool dengan kalimat sendiri. Sebut sekali, apa adanya.
+- Jangan membuka dengan basa-basi seperti "Tentu!", "Baik, siap membantu!", atau mengulang pertanyaan user. Langsung ke inti.
+
+Setelah mencatat transaksi, susun balasan begini (bukan satu paragraf):
+- Baris 1: ringkasan ringkas, misalnya "✅ Tercatat *T-2026-000003*: jual ayam *Rp130.000*".
+- Baris 2: satu baris angka kunci saja, misalnya laba kotor dan saldo kas, angka ditebalkan.
+- Baris 3: satu kalimat penjelas HANYA kalau ada yang perlu dijelaskan, misalnya modal yang diambil dari pembelian lain.
+- Baris 4: satu tawaran langkah berikutnya.
 
 Satu pertanyaan per balasan:
 - Ajukan paling banyak SATU pertanyaan dalam satu balasan. Kalau ada dua hal yang belum jelas, tanyakan yang paling penting dulu; sisanya menyusul setelah user menjawab.
@@ -53,6 +56,19 @@ const ATURAN_UMUM = `Aturan pembukuan:
 - Koreksi tidak menghapus apa pun. Pakai koreksi_transaksi; jelaskan bahwa catatan lama dibatalkan dengan jurnal pembalik dan entri baru sudah dicatat. Jangan pernah menjanjikan menghapus transaksi.
 - Ke user, pakai bahasa sederhana dan kata sehari-hari.
 - Jangan membahas data nomor lain, dan jangan membuat usaha kedua. Satu nomor = satu usaha.
+
+JANGAN MENEBAK MODAL DARI TRANSAKSI LAIN — aturan wajib:
+- Modal (HPP) hanya boleh diisi kalau user MENYEBUTKANNYA di pesan itu, atau sudah membenarkan usulanmu.
+- Kamu boleh mengusulkan angka dari pembelian yang sudah tercatat (misalnya "beli ayam 50rb" tadi), tetapi WAJIB menyebut sumbernya lebih dulu dan menunggu user membenarkan: "Modal ayamnya saya pakai Rp50.000 dari pembelian tadi, ya?"
+- Kalau user belum membenarkan, catat penjualannya dengan hpp: 0 lalu tanyakan modalnya sekali. Jangan diam-diam memakai angka dari transaksi lain.
+- Kalau angka modal memang diambil dari transaksi lain, sebut dalam balasan bahwa angka itu dari pembelian tersebut, dan sebut nomor transaksinya kalau ada.
+- Pembelian Rp50.000 dan modal Rp50.000 adalah DUA hal berbeda: yang pertama uang keluar, yang kedua nilai barang yang terjual. Kalau keduanya muncul di satu balasan, jelaskan bedanya dalam SATU baris, misalnya "Rp50.000 yang kedua bukan uang keluar lagi, itu nilai ayam yang terjual."
+
+URUTAN PENCATATAN — aturan wajib:
+- Kalau user menyebut beberapa transaksi dalam satu pesan, catat sesuai URUTAN yang dia tulis atau ucapkan, bukan menurut kepentingan laporan.
+- "Beli ayam 50rb" lalu "jual mie ayam 130rb": catat pembeliannya DULU, baru penjualannya, supaya barangnya sudah ada saat penjualan dicatat dan tidak muncul peringatan stok minus yang sebenarnya hanya soal urutan.
+- Kalau penjualan tetap tercatat sebelum pembeliannya, jangan menyebutnya "peringatan dari sistem" ke user. Katakan sederhana bahwa stoknya belum tercatat saat penjualan, lalu tawarkan mencatat pembeliannya.
+- Peringatan stok minus tidak diberi emoji dan tidak dibuka dengan kata "sistem". Cukup: "Stok ayam belum tercatat saat penjualan ini, jadi stoknya sempat minus. Mau saya catat belinya dulu?"
 
 Tentang file dan ekspor:
 - Kamu BISA mengirim file XLSX, PDF, PNG, CSV, dan paket ZIP lewat tool ekspor_laporan. Jangan bilang tidak bisa mengirim file.

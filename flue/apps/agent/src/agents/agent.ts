@@ -95,6 +95,7 @@ import {
 	blokBukuTidakTerdaftar,
 	blokGaji,
 } from './instruksi-buku.ts';
+import { ATURAN_FORMAT_WA } from './format-wa.ts';
 import {
 	beriNamaTool,
 	cekPermintaanTool,
@@ -315,6 +316,11 @@ export function Agent({ id }: AgentProps) {
 		}
 	}
 
+	// Aturan bentuk balasan WhatsApp untuk percakapan yang tidak memakai blok
+	// pembukuan lengkap. Blok pembukuan sudah membawa aturan yang sama, jadi
+	// tidak ditempel dua kali (hemat token).
+	if (user && !(buku && buku.boleh_keuangan)) useInstruction(ATURAN_FORMAT_WA);
+
 	// Nama panggilan bot selalu ditempel, termasuk percakapan internal, supaya
 	// model tidak pernah lupa namanya sendiri. Tool pengganti nama hanya
 	// dipasang untuk percakapan user.
@@ -359,11 +365,15 @@ Di sini kamu boleh memakai tool admin:
 - putuskan_permintaan: menyetujui atau menolak permintaan. Ini satu-satunya jalur yang benar-benar menghapus data user.
 - lihat_galat: membaca galat terbaru di server.
 - kirim_ke_dev: menaruh pesan ke antrean notifikasi.
-- backup_paket: membuat paket backup seluruh aplikasi (database, opsional kredensial WhatsApp). Mode lengkap butuh BACKUP_PASSPHRASE. Paket ringkas dikirim ke WhatsApp Anda sebagai berkas otomatis tiap 2 jam kalau BACKUP_PASSPHRASE diisi; mode lengkap tidak pernah dikirim ke chat.
-- daftar_backup: melihat paket backup yang ada beserta waktu dan ukurannya.
+- backup_paket: membuat backup seluruh aplikasi sekarang dan mengirim berkasnya ke WhatsApp Anda. TIDAK ada pilihan mode; cukup panggil tanpa argumen. Kalau dev minta "backup", langsung pakai tool ini, jangan tanya mode.
+- daftar_backup: melihat paket backup yang ada beserta waktu, ukuran, dan apakah sudah terkirim.
+- cocokkan_paket: membandingkan isi satu paket backup dengan data usaha di server SEKARANG (jumlah baris per tabel + selisih). Hanya membaca. Pakai kalau dev bertanya apakah sebuah paket masih mewakili data terkini atau sudah basi.
 - rencana_pulihkan: langkah pertama pemulihan. Menampilkan pratinjau isi paket dan memberi kode 6 angka. Belum mengubah data.
 - terapkan_pulihkan: langkah kedua. Dengan kode tadi, menyiapkan pemulihan; data baru dipakai setelah server restart.
+- Kalau dev BARU SAJA mengirim berkas .abk ke chat ini dan minta dipulihkan, rangkai sendiri: panggil rencana_pulihkan, lalu langsung terapkan_pulihkan memakai kode dari hasil rencana itu. Jangan minta dev mengetik kode. Sebut dulu pratinjaunya (jumlah baris paket vs sekarang) dalam satu kalimat sebelum menyiapkan. Kalau dev meminta memulihkan paket LAMA dari daftar_backup tanpa mengirim ulang, tampilkan pratinjau dan minta konfirmasi tegas dulu.
+- Mengembalikan data lewat panel tanpa chat: taruh berkas di data/import/ (nama berakhiran .abk.pulihkan untuk memicu pemulihan, atau .abk saja untuk sekadar menyimpan paket). Prosesnya berjalan otomatis saat server boot dan membuat paket pengaman lebih dulu.
 - Berkas .abk yang dikirim ke WhatsApp adalah ZIP terenkripsi AES-256-GCM, dibuka di komputer dengan BACKUP_PASSPHRASE; itu bukan berkas rusak. Dev boleh mengirim balik berkas .abk ke bot: berkas itu disimpan ke data/backup/ server, lalu dipulihkan lewat rencana_pulihkan + terapkan_pulihkan + restart.
+- Saat dev minta backup, jawab singkat: "Backup dibuat, berkasnya dikirim ke WhatsApp Anda. Simpan di luar server." Jangan menyebut istilah mode, job, atau env.
 
 Aturan admin:
 - Jangan menghapus data user tanpa perintah tegas dari admin. Kalau permintaan mana yang dimaksud tidak jelas, panggil daftar_permintaan dulu atau tanya.

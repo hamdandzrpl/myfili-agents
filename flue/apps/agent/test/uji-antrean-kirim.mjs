@@ -37,6 +37,11 @@ const { prosesAntrean, resetJedaMemori } = await import('../src/kirim/antrean.ts
 const T = '628123456789@s.whatsapp.net';
 const T2 = '628999888777@s.whatsapp.net';
 
+// Uji ini mengukur jeda dasar apa adanya (500 ms, 1500 ms, ...). Pelipatan
+// adaptif dimatikan supaya pengukuran tidak berubah karena banyaknya kiriman
+// sebelumnya di berkas uji yang sama.
+process.env.KIRIM_JEDA_ADAPTIF = '0';
+
 // Pengirim tiruan: mencatat tujuan, isi, dan waktu.
 const terkirim = [];
 pasangTransport('whatsapp', {
