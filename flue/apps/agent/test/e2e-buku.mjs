@@ -278,7 +278,10 @@ try {
 	cek('admin baru dapat tool pembukuan', adminProbe.includes('catat_transaksi') && adminProbe.includes('sistem_buku=terdaftar'), adminProbe.slice(0, 160));
 	cek('admin TIDAK dapat tool pemilik', !adminProbe.includes('tutup_buku'), 'tutup_buku hanya pemilik');
 	cek('admin TIDAK dapat tambah_pengguna', !adminProbe.includes('tambah_pengguna'), 'tambah_pengguna hanya pemilik');
-	cek('admin TIDAK dapat atur_usaha', !adminProbe.includes('atur_usaha'), 'atur_usaha hanya pemilik');
+	// admin dapat atur_usaha HANYA untuk membuat buku sendiri (boleh_buat_buku),
+	// bukan untuk mengubah profil buku bersama. Sebelumnya admin tidak dapat
+	// tool ini sama sekali, sehingga tidak bisa punya buku sendiri.
+	cek('admin dapat atur_usaha untuk buku sendiri', adminProbe.includes('atur_usaha'), 'atur_usaha dengan baru: true');
 
 	// 9. Tutup buku lewat model.
 	const tutup = await kirim(OWNER, 'TUTUP');

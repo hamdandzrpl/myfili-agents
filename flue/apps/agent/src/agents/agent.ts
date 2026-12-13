@@ -177,7 +177,7 @@ export function Agent({ id }: AgentProps) {
 	useTool(webSearch);
 	useTool(webFetch);
 
-	if (buku?.boleh_atur) {
+	if (buku?.boleh_atur || buku?.boleh_buat_buku) {
 		useTool(aturUsahaTool(jid));
 	}
 

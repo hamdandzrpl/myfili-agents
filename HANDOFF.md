@@ -15,7 +15,20 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `Branch kerja` di bagian 0 dan blok STATUS BRANCH di `AGENTS.md`, `docs/STATUS.md`,
 > `docs/RULES.md`, `docs/NEXT-SESSION.md` menjadi "BEBAS — boleh commit ke main lagi".
 
-> **Pembaruan terakhir: 2026-12-13 (keduabelas).** **Klien terdaftar tetap hanya dapat chat biasa
+> **Pembaruan terakhir: 2026-12-13 (ketigabelas).** **Admin di buku orang lain bisa punya buku
+> sendiri.** Nomor yang didaftarkan sebagai **admin** di buku "Pertanian" terkunci total dan bot
+> menjawab "buku baru belum bisa saya buat dari sini". Sebabnya satu bendera dipakai untuk dua
+> hak: `boleh_atur = !ada_usaha || peran === 'pemilik'`, dan `atur_usaha` hanya dipasang kalau
+> `boleh_atur`. Perbaikan: bendera baru **`boleh_buat_buku`** (`src/buku/akun.ts`),
+> `agent.ts` memasang `atur_usaha` kalau `boleh_atur || boleh_buat_buku`, dan `aturUsahaTool`
+> hanya menggerbang cabang **ubah profil** dengan `peran === 'pemilik'` — `baru: true` selalu
+> boleh untuk nomor terdaftar. Admin tetap tidak bisa mengubah profil buku bersama dan tetap
+> tidak dapat `tambah_pengguna`/`tutup_buku`. Uji baru `test/uji-buku-admin-sendiri.mjs`
+> (**28 cek**); `e2e-buku.mjs` diperbaiki (dulu memeriksa "admin TIDAK dapat atur_usaha").
+> Suite penuh **0 gagal**, build sukses, boot nyata `/healthz` 200. Laporan:
+> `artifacts/2026-12-13-admin-buku-sendiri.md`. **Belum diuji di panel.**
+>
+> **Pembaruan 2026-12-13 (keduabelas).** **Klien terdaftar tetap hanya dapat chat biasa
 > (`@lid`).** Sebabnya: WhatsApp kadang mengirim `remoteJid "<angka>@lid"` **tanpa**
 > `key.senderPn`, jadi identitas jatuh ke `@lid` sementara tabel `pengguna` menyimpan nomor
 > telepon — nomor yang SUDAH didaftarkan tetap dianggap asing. Perbaikan: `jidDariAlamat()` di

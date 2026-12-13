@@ -443,6 +443,12 @@ export type AksesBuku = {
 	peran?: string;
 	pengguna?: KonteksPengguna;
 	boleh_atur: boolean;
+	// Boleh MEMBUAT buku baru miliknya sendiri. Dipisah dari boleh_atur:
+	// membuat buku baru selalu sah untuk nomor terdaftar (pembuatnya langsung
+	// jadi pemilik buku itu), sedangkan mengubah PROFIL buku yang sudah ada
+	// tetap hanya pemiliknya. Dulu keduanya satu bendera, akibatnya admin
+	// terkunci dan tidak bisa punya buku sendiri.
+	boleh_buat_buku: boolean;
 	boleh_keuangan: boolean;
 	jumlah_buku: number;
 	boleh_pindah: boolean;
@@ -459,6 +465,7 @@ export function aksesBuku(jid: string): AksesBuku {
 		peran: pengguna?.peran,
 		pengguna,
 		boleh_atur: !ada || pengguna?.peran === 'pemilik',
+		boleh_buat_buku: !ada || Boolean(pengguna),
 		boleh_keuangan: Boolean(pengguna && PERAN_KEUANGAN.has(pengguna.peran)),
 		jumlah_buku: pengguna ? daftarBukuMilik(jid).length : 0,
 		// Nomor yang perannya karyawan di semua bukunya tidak boleh berpindah

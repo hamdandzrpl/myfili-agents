@@ -18,6 +18,20 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Admin di buku orang lain bisa punya buku sendiri (2026-12-13, ketigabelas):** nomor yang
+  didaftarkan sebagai **admin** di buku orang lain ("Pertanian") sebelumnya **terkunci total** —
+  bot menjawab "buku baru belum bisa saya buat dari sini". Sebabnya satu bendera dipakai untuk
+  dua hak: `boleh_atur = !ada_usaha || peran === 'pemilik'`, dan `atur_usaha` hanya dipasang
+  kalau `boleh_atur`. Perbaikan: bendera baru **`boleh_buat_buku`** di `AksesBuku`
+  (`src/buku/akun.ts`) = `!ada_usaha || Boolean(pengguna)`; `agent.ts` memasang `atur_usaha`
+  kalau `boleh_atur || boleh_buat_buku`; `aturUsahaTool` menggerbang **hanya cabang ubah-profil**
+  dengan `peran === 'pemilik'`, sedangkan `baru: true` selalu boleh untuk nomor terdaftar
+  (pembuatnya langsung jadi pemilik buku itu). Pesan galat menyebut jalan keluarnya; instruksi
+  `blokBuku` punya cabang untuk admin. Admin tetap tidak bisa mengubah profil buku bersama dan
+  tetap tidak dapat `tambah_pengguna`/`tutup_buku`. Uji baru
+  `test/uji-buku-admin-sendiri.mjs` (**28 cek**), `e2e-buku.mjs` diperbaiki, suite penuh
+  **0 gagal**, build sukses, boot nyata `/healthz` 200. Laporan:
+  `artifacts/2026-12-13-admin-buku-sendiri.md`. **Belum diuji di panel.**
 - **Klien terdaftar tetap hanya dapat chat biasa — identitas `@lid` (2026-12-13, keduabelas):**
   klien yang **sudah** didaftarkan lewat `tambah_pengguna` tetap tidak mendapat tool pembukuan
   karena WhatsApp kadang mengirim `remoteJid "<angka>@lid"` **tanpa** `key.senderPn`; identitas

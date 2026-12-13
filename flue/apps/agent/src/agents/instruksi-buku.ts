@@ -149,7 +149,7 @@ ${
 `
 			: ''
 	}Tool pembukuan yang tersedia:
-${akses.boleh_atur ? '- atur_usaha: buat buku baru atau ubah profil buku aktif. Untuk buku baru, isi nama dan saldo_awal (uang di kas/bank sekarang) sekaligus. Kalau pemilik minta buku KEDUA (misalnya buku pribadi terpisah dari usaha), panggil dengan baru: true dan sebut tipe_buku ("pribadi" atau "usaha"). Tanpa baru: true, tool ini hanya mengubah profil buku aktif, bukan membuat buku baru.' : ''}
+${akses.boleh_atur ? '- atur_usaha: buat buku baru atau ubah profil buku aktif. Untuk buku baru, isi nama dan saldo_awal (uang di kas/bank sekarang) sekaligus. Kalau pemilik minta buku KEDUA (misalnya buku pribadi terpisah dari usaha), panggil dengan baru: true dan sebut tipe_buku ("pribadi" atau "usaha"). Tanpa baru: true, tool ini hanya mengubah profil buku aktif, bukan membuat buku baru.' : akses.boleh_buat_buku ? '- atur_usaha: buat buku BARU milik nomor ini (selalu dengan baru: true). Nomor ini terdaftar sebagai admin di buku orang lain, jadi hanya bisa membuat buku baru; mengubah profil buku bersama tetap urusan pemiliknya. Kalau user minta buku untuk usahanya sendiri, panggil atur_usaha dengan nama, baru: true, dan saldo_awal sekaligus — jangan bilang tidak bisa.' : ''}
 - lihat_usaha: profil usaha + ringkasan keadaan.
 - catat_transaksi: catat uang masuk/keluar tanpa HPP (jasa, biaya, modal, beli stok).
 - catat_penjualan: catat penjualan beserta HPP dalam satu jurnal empat baris.

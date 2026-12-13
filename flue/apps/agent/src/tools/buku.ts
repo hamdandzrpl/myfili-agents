@@ -122,7 +122,7 @@ export function aturUsahaTool(jid: string) {
 	return defineTool({
 		name: 'atur_usaha',
 		description:
-			'Buat buku baru atau perbarui profil buku yang sedang aktif untuk nomor ini, lalu siapkan daftar akun dan kategori pembukuan. Panggil saat pemilik meminta mengaktifkan pembukuan atau menyebut nama buku pertama kali. Nomor yang membuat pertama kali menjadi pemilik. Satu nomor boleh punya beberapa buku terpisah (misalnya buku usaha dan buku pribadi): kalau pemilik minta buku KEDUA, panggil dengan "baru" = true dan sebut "tipe_buku". Tanpa "baru", tool ini hanya mengubah profil buku yang sedang aktif. Cukup tanyakan nama bukunya dan berapa uang di kas/bank sekarang; isi "saldo_awal" dengan angka itu supaya buku langsung siap dipakai. Jangan menanyakan jenis usaha, PKP, atau NPWP. Kalau saldo_awal kosong, buku tetap dibuat dan saldo bisa dicatat belakangan lewat saldo_awal.',
+			'Buat buku baru atau perbarui profil buku yang sedang aktif untuk nomor ini, lalu siapkan daftar akun dan kategori pembukuan. Panggil saat user meminta mengaktifkan pembukuan atau menyebut nama buku pertama kali. Nomor yang membuat buku menjadi pemilik buku itu. Satu nomor boleh punya beberapa buku terpisah (misalnya buku usaha dan buku pribadi): kalau user minta buku BARU, panggil dengan "baru" = true dan sebut "tipe_buku". Nomor yang terdaftar sebagai admin/akuntan di buku orang lain JUGA boleh membuat buku sendiri dengan "baru" = true; yang tidak boleh bagi mereka hanya mengubah profil buku bersama. Tanpa "baru", tool ini hanya mengubah profil buku yang sedang aktif dan itu hanya untuk pemiliknya. Cukup tanyakan nama bukunya dan berapa uang di kas/bank sekarang; isi "saldo_awal" dengan angka itu supaya buku langsung siap dipakai. Jangan menanyakan jenis usaha, PKP, atau NPWP. Kalau saldo_awal kosong, buku tetap dibuat dan saldo bisa dicatat belakangan lewat saldo_awal.',
 		input: v.object({
 			nama: v.pipe(v.string(), v.minLength(2), v.maxLength(120)),
 			saldo_awal: v.optional(
@@ -236,10 +236,16 @@ export function aturUsahaTool(jid: string) {
 						'Buku sudah terdaftar untuk nomor lain. Hanya pemilik yang bisa mengubah profilnya.',
 					);
 				}
-				if (akses.peran !== 'pemilik') {
+				// Membuat buku baru selalu boleh untuk nomor terdaftar: pembuatnya
+				// langsung jadi pemilik buku itu. Yang tetap hanya-pemilik adalah
+				// mengubah profil buku yang SUDAH ada, karena itu menyentuh buku
+				// bersama. Dulu keduanya digerbang sama, sehingga admin yang
+				// didaftarkan di buku orang lain terkunci dan tidak bisa punya
+				// buku sendiri.
+				if (!data.baru && akses.peran !== 'pemilik') {
 					throw new BukuError(
 						'usaha_sudah_ada',
-						'Hanya pemilik yang bisa mengubah profil buku atau membuat buku baru.',
+						'Hanya pemilik yang bisa mengubah profil buku. Untuk membuat buku BARU milik Anda sendiri, panggil lagi dengan baru: true.',
 					);
 				}
 
