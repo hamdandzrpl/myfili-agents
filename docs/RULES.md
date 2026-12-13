@@ -1,8 +1,28 @@
 # ATURAN KERJA
 
+## 0. Branch kerja git (WAJIB sejak 2026-12-13)
+
+> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.**
+> Commit dan push **hanya** ke branch `batas-expired`
+> (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`).
+> **`main` terkunci** — jangan commit/push ke `main` sampai user menyuruh merge.
+
+- Cek dulu: `git branch --show-current`. Harus `batas-expired`. Kalau `main`, jalankan
+  `git switch batas-expired` sebelum mengubah berkas.
+- Simpan hasil kerja: `git add ...` -> `git commit -m "..."` -> `git push -u origin batas-expired`.
+- Dilarang tanpa perintah user: `git push origin main`, merge ke `main`, rebase/reset
+  `batas-expired` ke `main`, atau memindahkan commit yang sudah ada di `batas-expired`.
+- **Setelah user menyuruh merge ke `main`:** `git switch main` -> `git merge batas-expired` ->
+  `git push origin main`. Sesudah itu ubah **STATUS BRANCH** di `AGENTS.md`, `HANDOFF.md`
+  bagian 0, `docs/STATUS.md`, `docs/NEXT-SESSION.md`, dan file ini menjadi
+  `STATUS BRANCH (<tanggal>): BEBAS — boleh commit ke main lagi.`
+  Selama teks itu belum berubah, `main` tetap dianggap terkunci.
+- Satu branch = satu rangkaian pekerjaan. Jangan membuat branch baru lain tanpa perintah user.
+
 ## 1. Wilayah edit
 
-- `flue/` = **satu-satunya tempat menulis kode**. Git sendiri, tanpa remote. Semua agent, tool,
+- `flue/` = **satu-satunya tempat menulis kode**. Repo root workspace yang memegang git
+  (riwayat upstream di `.git-upstream/`, tidak ikut commit). Semua agent, tool,
   channel, `boot.mjs`, dan `package.json` ditulis di sini.
 - `flue/apps/agent/` = app yang dipakai.
 - `flue/packages/` = framework. Perubahan di sini tidak otomatis masuk ke app, karena app
@@ -25,6 +45,7 @@
    `WA_ENABLED=false` untuk uji tanpa WhatsApp.
 6. Test pakai data uji, bukan data klien.
 7. Sebelum dianggap selesai: review `git -C flue diff`; typecheck kalau ada TypeScript.
+8. Commit + push ke branch kerja **`batas-expired`** (lihat bagian 0), bukan `main`.
 
 ## 3. LARANGAN: logika bot yang menggantikan agent
 
@@ -195,6 +216,8 @@ Syarat minimal sebelum naik:
 ## 9. Batasan
 
 - PR ke upstream tidak diterima (maintainer auto-close). Ini fork pribadi.
+- **Branch kerja wajib `batas-expired`** (lihat bagian 0); `main` terkunci sampai user
+  menyuruh merge.
 - Satu perubahan = satu tujuan. Jangan campur refactor dengan fitur.
 - Jangan menambah fitur bisnis sebelum diminta; app masih skeleton.
 - Kalau macet, tulis yang sudah dicoba di `artifacts/` sebelum tanya.

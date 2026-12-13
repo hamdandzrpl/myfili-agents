@@ -7,6 +7,14 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
+> **ATURAN GIT MULAI 2026-12-13 — BACA DULU SEBELUM COMMIT.**
+> Kerja sekarang di branch **`batas-expired`**, **bukan** `main`.
+> Commit/push hanya ke `batas-expired` (`git push -u origin batas-expired`).
+> **Jangan commit/push ke `main`** sampai user menyuruh merge. Kalau user menyuruh merge:
+> `git switch main` -> `git merge batas-expired` -> `git push origin main`, lalu ganti baris
+> `Branch kerja` di bagian 0 dan blok STATUS BRANCH di `AGENTS.md`, `docs/STATUS.md`,
+> `docs/RULES.md`, `docs/NEXT-SESSION.md` menjadi "BEBAS — boleh commit ke main lagi".
+
 > **Pembaruan terakhir: 2026-12-13 (kesembilan).** **Backup memori menggantikan `.abk` tiap jam.**
 > Pembukuan sudah punya cermin Google Sheets, jadi paket `.abk` tiap jam hanya menduplikasi
 > `pembukuan.db` + `flue.db` + seluruh arsip chat. Mode paket baru **`memori`**
@@ -412,6 +420,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 |---|---|
 | HEAD ter-push | `8775b66` "feat(buku): salinan pembukuan .xlsx dari spreadsheet cermin ke WhatsApp pemilik tiap 2 hari" |
 | Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` |
+| **Branch kerja** | **`batas-expired`** (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`). **Commit/push HANYA ke branch ini. `main` terkunci sampai user menyuruh merge.** Setelah merge, ubah baris ini menjadi "BEBAS — boleh commit ke main lagi". |
 | Working tree | **bersih** (2026-12-13, sesudah commit `8775b66`). Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-13.zip` (1.007,5 KB, 105 entry). |
 | Uji terakhir | **2835 cek / 0 gagal / 1 dilewati** (2026-12-13, sesudah salinan `.xlsx`) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |

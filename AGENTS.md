@@ -39,6 +39,28 @@ sudah ada.
 
 `node_modules` hanya ada di `sandbox/` dan tidak pernah ikut tersalin ke `flue/`.
 
+## Aturan git: branch kerja (WAJIB, dibaca sebelum commit)
+
+> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.**
+> Commit/push **hanya ke branch `batas-expired`**
+> (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`).
+> **JANGAN commit atau push ke `main`** sampai user secara eksplisit menyuruh merge.
+
+- Sebelum kerja, pastikan branch benar: `git branch --show-current` harus `batas-expired`.
+  Kalau masih `main`, pindah dulu: `git switch batas-expired`.
+- Selesai kerja: `git add` -> `git commit` -> `git push -u origin batas-expired`.
+  Jangan `git push origin main`.
+- Jangan merge sendiri, jangan `git checkout main` lalu commit, jangan rebase/reset branch
+  ini ke `main` tanpa perintah user.
+- Kalau user bilang "merge ke main" / "sudah boleh ke main": **baru** lakukan merge
+  (`git switch main`, `git merge batas-expired`, `git push origin main`), lalu ubah
+  **STATUS BRANCH** di blok ini dan di `HANDOFF.md`, `docs/STATUS.md`, `docs/RULES.md`,
+  dan `docs/NEXT-SESSION.md` menjadi:
+  `STATUS BRANCH (tanggal): BEBAS — boleh commit ke main lagi.`
+  Sampai teks itu diubah, anggap `main` masih terkunci.
+- Kalau ragu status branch, baca `HANDOFF.md` bagian **0** — di situ selalu ada baris
+  `Branch kerja` yang paling baru.
+
 ## Alur setiap perubahan
 
 1. Edit di `flue/apps/agent/`.
@@ -49,7 +71,9 @@ sudah ada.
 5. Jalankan hasil produksi: `node boot.mjs` dengan `PORT` dan `WA_ENABLED=false`.
 6. Uji `/healthz` lalu endpoint agent. Pakai data uji, bukan data klien.
 7. Review `git diff -- flue/apps/agent` dari root workspace. Satu perubahan = satu tujuan.
-8. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
+8. Commit ke branch kerja **`batas-expired`**, bukan `main` (lihat bagian "Aturan git: branch
+   kerja" di atas).
+9. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
 
 ## Larangan
 

@@ -2,6 +2,13 @@
 
 Terakhir diperbarui: **2026-12-13 (Asia/Jakarta)**.
 
+> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.**
+> Commit/push hanya ke branch **`batas-expired`**
+> (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`). **Jangan commit/push ke
+> `main`** sampai user menyuruh merge. Setelah merge, ubah blok ini menjadi
+> `STATUS BRANCH (<tanggal>): BEBAS — boleh commit ke main lagi.` Aturan lengkap:
+> `AGENTS.md` bagian "Aturan git: branch kerja" dan `docs/RULES.md` bagian 0.
+
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang
 relevan; jangan biarkan status basi.
 

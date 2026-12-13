@@ -1,5 +1,11 @@
 # MULAI SESI BARU
 
+> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.** Commit/push hanya ke branch
+> `batas-expired` (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`).
+> **Jangan commit/push ke `main`** sampai user menyuruh merge. Setelah merge, ubah blok ini
+> menjadi `STATUS BRANCH (<tanggal>): BEBAS — boleh commit ke main lagi.`
+> Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch kerja".
+
 > **2026-12-08 — dokumen ini sebagian besar SUDAH USANG.** Semua sesi 1-8 di bawah sudah
 > dikerjakan. Untuk memulai sesi baru sekarang: baca `HANDOFF.md` bagian **0** dan **3.001**,
 > lalu `docs/STATUS.md` bagian "Ringkas". `pembahasan1.md` sudah ditutup (bagian 18).
@@ -647,6 +653,8 @@ Aturan kerja:
 - Jangan tambah fitur bisnis tanpa saya minta.
 - Jangan bikin bot logic: parsing command, keyword routing, balasan template.
 - Satu perubahan satu tujuan; review git -C flue diff sebelum upload.
+- Commit/push HANYA ke branch `batas-expired`, JANGAN ke `main` (main terkunci sampai saya
+  menyuruh merge). Cek `git branch --show-current` dulu.
 - Sebelum mengubah file, jelaskan dampaknya dalam 1-2 kalimat.
 
 Status terakhir ada di docs/STATUS.md. Lanjutkan dari bagian "Langkah berikut" di sana, atau
@@ -657,7 +665,8 @@ tugas baru yang saya berikan.
 
 1. Baca 6 dokumen di atas. Jangan mulai dari source.
 2. `git -C flue status --short` dan `git -C flue log --oneline -5` — pastikan tidak ada
-   perubahan tak dikenal.
+   perubahan tak dikenal. Lalu `git branch --show-current` dari root workspace: harus
+   **`batas-expired`**, bukan `main`.
 3. Cek keberadaan (jangan baca isi `.env`):
    - `sandbox/node_modules/` ada?
    - `sandbox/dist/server.mjs` ada?
@@ -699,4 +708,5 @@ ditiru, dan checklist agar tidak kacau. Ganti nama agent/package; jangan bawa `.
 1. Perbarui `docs/STATUS.md` (yang terbukti, yang belum, langkah berikut).
 2. Tulis laporan bertanggal di `artifacts/` kalau ada perubahan besar.
 3. Kalau perlu paket deploy: `cmd /c pack.cmd`.
-4. Tinggalkan catatan singkat: apa yang berubah, apa yang belum, apa risiko berikutnya.
+4. Commit + push ke branch kerja (`batas-expired`), **bukan** `main`.
+5. Tinggalkan catatan singkat: apa yang berubah, apa yang belum, apa risiko berikutnya.
