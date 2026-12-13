@@ -410,9 +410,9 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 | Hal | Nilai |
 |---|---|
-| HEAD ter-push | `7044218` "feat(backup): paket memori (agent.db tanpa arsip) tiap 2 hari, ganti .abk tiap jam" (sesudah commit salinan `.xlsx` yang masih lokal) |
+| HEAD ter-push | `8775b66` "feat(buku): salinan pembukuan .xlsx dari spreadsheet cermin ke WhatsApp pemilik tiap 2 hari" |
 | Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` |
-| Working tree | salinan pembukuan `.xlsx` (2026-12-13 kesepuluh) belum di-commit saat HANDOFF ini ditulis. |
+| Working tree | **bersih** (2026-12-13, sesudah commit `8775b66`). Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-13.zip` (1.007,5 KB, 105 entry). |
 | Uji terakhir | **2835 cek / 0 gagal / 1 dilewati** (2026-12-13, sesudah salinan `.xlsx`) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
 | Skema DB | **tidak berubah** oleh backup memori maupun salinan `.xlsx` — tidak perlu migrasi |
