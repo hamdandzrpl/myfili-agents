@@ -267,15 +267,17 @@ cek('jangan-pulih.json -> kode jangan_pulih', r.kode === 'jangan_pulih', r.kode)
 cek('jangan-pulih.json -> tidak ada rencana', !adaRencana());
 rmSync(resolve(AKAR, 'data', 'ctl', 'jangan-pulih.json'), { force: true });
 
-// 4d. Multi-buku di penanda
+// 4d. Dua buku menunjuk spreadsheet BERBEDA: satu database tidak bisa
+// digabung dari dua sumber, jadi pemulihan otomatis menolak. (Dua buku di
+// SATU spreadsheet justru didukung — lihat bagian 6.)
 const simpanPenanda = readFileSync(resolve(AKAR, 'data', 'sheets.json'), 'utf8');
 writeFileSync(
 	resolve(AKAR, 'data', 'sheets.json'),
 	JSON.stringify({ ...JSON.parse(simpanPenanda), 2: { id: 'sheet-lain' } }),
 );
 r = await auto.autoPulihSheets();
-cek('penanda dua buku -> kode multi_buku', r.kode === 'multi_buku', r.kode);
-cek('multi_buku -> tidak ada rencana', !adaRencana());
+cek('penanda menunjuk dua spreadsheet -> kode spreadsheet_ganda', r.kode === 'spreadsheet_ganda', r.kode);
+cek('spreadsheet_ganda -> tidak ada rencana', !adaRencana());
 writeFileSync(resolve(AKAR, 'data', 'sheets.json'), simpanPenanda);
 
 // 4e. Nomor dev bukan pemilik
@@ -287,13 +289,13 @@ process.env.WA_DEV_NUMBER = '08111222333';
 
 // 4f. Status tanpa sidik
 {
-	const status = sheet.get(sheetId).tab.get('Status');
+	const status = sheet.get(sheetId).tab.get(`Status#${usahaId}`);
 	const tanpaSidik = status.filter((row) => String(row[0] ?? '').trim() !== 'sidik');
-	sheet.get(sheetId).tab.set('Status', tanpaSidik);
+	sheet.get(sheetId).tab.set(`Status#${usahaId}`, tanpaSidik);
 	r = await auto.autoPulihSheets();
 	cek('Status tanpa sidik -> kode tanpa_sidik', r.kode === 'tanpa_sidik', r.kode);
 	cek('tanpa_sidik -> tidak ada rencana', !adaRencana());
-	sheet.get(sheetId).tab.set('Status', status);
+	sheet.get(sheetId).tab.set(`Status#${usahaId}`, status);
 }
 
 // 4g. Tanpa penanda sama sekali

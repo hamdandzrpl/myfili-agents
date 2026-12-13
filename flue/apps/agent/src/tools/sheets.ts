@@ -18,12 +18,14 @@ import {
 	spreadsheetTersimpan,
 	tautanSpreadsheet,
 	terakhirSinkron,
+	bukuDiSpreadsheet,
 } from '../buku/sheets/sinkron.ts';
 import {
 	adaRencanaPulihSheet,
 	pratinjauPulihSheet,
 	terapkanPulihSheet,
 } from '../buku/sheets/pulihkan.ts';
+import { tabData, tabStatus } from '../buku/sheets/tab.ts';
 
 // Tool Google Sheets: sinkron cermin, cek status, dan pemulihan dari sheet.
 // Hanya untuk pemilik: sheet berisi seluruh buku usaha, dan pemulihan menukar
@@ -91,12 +93,17 @@ export function statusSheetsTool(jid: string) {
 						? `folder Drive Anda (BUKU_SHEETS_FOLDER_ID)`
 						: 'Drive akun robot — biasanya DITOLAK Google; isi BUKU_SHEETS_ID';
 
+				// Satu spreadsheet boleh memuat beberapa buku. Tab milik buku ini
+				// disebut namanya supaya pemilik tahu baris mana yang ia lihat.
+				const tab = `${tabData(usahaId)}, ${tabStatus(usahaId)}`;
+
 				const baris = [
 					`Sinkron Sheets: ${aktif ? 'menyala' : 'mati (BUKU_SHEETS=false)'}`,
 					`Jeda sinkron otomatis: ${jedaMenitSheets() === 0 ? 'tidak otomatis' : `tiap ${jedaMenitSheets()} menit`}`,
 					`Kredensial Google: ${kredensial.ok ? `terbaca (${kredensial.email})` : `belum siap — ${kredensial.alasan ?? '-'}`}`,
 					`Tujuan spreadsheet: ${tujuan}`,
 					`Spreadsheet: ${url ?? 'belum ada (jalankan sinkron_sheets)'}`,
+					`Tab buku ini: ${tab} (tab Daftar memuat semua buku di spreadsheet)`,
 					`Sinkron terakhir: ${terakhir ?? 'belum pernah'}`,
 				];
 
@@ -108,6 +115,7 @@ export function statusSheetsTool(jid: string) {
 						terakhir_sinkron: terakhir ?? null,
 						jeda_menit: jedaMenitSheets(),
 						kredensial,
+						tab_buku: { data: tabData(usahaId), status: tabStatus(usahaId) },
 						tujuan_spreadsheet: {
 							id_pemilik: idPemilik ?? null,
 							folder_id: folder ?? null,
@@ -233,20 +241,35 @@ export function pulihkanDariSheetsTool(jid: string) {
 					};
 				}
 
-				const hasil = await terapkanPulihSheet(pengguna.usaha_id, { paksa: data.paksa === true });
+				const hasil = await terapkanPulihSheet(await bukuDiSpreadsheet(pengguna.usaha_id), {
+					paksa: data.paksa === true,
+				});
 				if (!hasil.ok) return { output: hasil };
+				const jumlahBuku = hasil.usaha_ids?.length ?? 1;
+				const catatanBuku =
+					jumlahBuku > 1
+						? ` Spreadsheet ini memuat ${jumlahBuku} buku (${hasil.usaha_ids?.join(', ')}), semuanya ikut dipulihkan.`
+						: '';
 				const catatanDibuang =
 					hasil.dibuang && hasil.dibuang.length > 0
 						? ` Sebanyak ${hasil.dibuang.reduce((n, d) => n + d.jumlah, 0)} baris sisa cermin lama ` +
 							`(${hasil.dibuang.map((d) => `${d.tabel}: ${d.jumlah}`).join(', ')}) dibuang karena induknya ` +
 							'tidak ada di sheet — baris itu bukan milik buku ini.'
 						: '';
+				const catatanDilewati =
+					hasil.dilewati && hasil.dilewati.length > 0
+						? ` Buku ${hasil.dilewati.map((d) => d.usaha_id).join(', ')} dilewati: ${hasil.dilewati
+								.map((d) => `${d.usaha_id} (${d.kode})`)
+								.join(', ')}.`
+						: '';
 				return {
 					output: {
 						...hasil,
 						catatan:
 							'Database baru sudah disiapkan dan sidiknya cocok. Belum ada data yang ditukar. Minta pemilik me-restart server; saat boot, database lama disimpan ke pembukuan.sebelum-pulih-<waktu>.db dan yang baru dipakai.' +
-							catatanDibuang,
+							catatanBuku +
+							catatanDibuang +
+							catatanDilewati,
 					},
 				};
 			} catch (error) {

@@ -10,13 +10,20 @@ import { dirname, resolve } from 'node:path';
 // membuat database tetap sama persis dengan yang dicerminkan.
 //
 // Isi: satu objek per usaha_id.
-//   { "1": { "id": "spreadsheet-id", "url": "...", "terakhir": "ISO", "sidik": "sha256" } }
+//   { "1": { "id": "spreadsheet-id", "url": "...", "terakhir": "ISO", "sidik": "sha256",
+//            "pemilik_jid": "628...", "tipe_buku": "usaha", "nama": "Toko" } }
+//
+// `pemilik_jid`/`tipe_buku`/`nama` hanya dipakai tab `Daftar` dan pagar
+// pemulihan otomatis saat boot; tidak memengaruhi sidik.
 
 export type PenandaSheets = {
 	id?: string;
 	url?: string;
 	terakhir?: string;
 	sidik?: string;
+	pemilik_jid?: string;
+	tipe_buku?: string;
+	nama?: string;
 };
 
 type Isi = Record<string, PenandaSheets>;

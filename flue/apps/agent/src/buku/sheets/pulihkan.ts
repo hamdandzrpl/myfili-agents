@@ -4,8 +4,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { buatDbKosong, koneksiBuku, kolomTabel } from '../db.ts';
 import { jalurDb } from '../../backup/salinan.ts';
 import { stempel } from '../../backup/paket.ts';
-import { SheetsError, bacaTab, sheetsAktif } from './google.ts';
-import { TAB_DATA, TAB_STATUS, URUTAN_PULIH, sidikCermin, spreadsheetTersimpan, susunDataCermin, tabelCermin } from './sinkron.ts';
+import { SheetsError, bacaTab, infoSpreadsheet, sheetsAktif } from './google.ts';
+import { URUTAN_PULIH, sidikCermin, spreadsheetTersimpan, susunDataCermin, tabelCermin, tabelGlobal } from './sinkron.ts';
+import { TAB_DATA_LAMA, TAB_STATUS_LAMA, tabData, tabStatus } from './tab.ts';
+import { uraiData, type BarisData } from './data-tab.ts';
+
+export { uraiData, type BarisData };
 
 // Pemulihan pembukuan dari Google Sheets.
 //
@@ -63,37 +67,12 @@ function jumlahJurnalSekarang(usahaId: number): number {
 	return angka(b?.n);
 }
 
-export type BarisData = { tabel: string; id: string; data: Record<string, unknown> };
-
-// Tab _data: kolom tabel, id, json. Baris pertama adalah judul.
-export function uraiData(baris: Array<Array<unknown>>): { perTabel: Map<string, BarisData[]>; rusak: number } {
-	const perTabel = new Map<string, BarisData[]>();
-	let rusak = 0;
-	for (let i = 1; i < baris.length; i += 1) {
-		const r = baris[i] ?? [];
-		const tabel = String(r[0] ?? '').trim();
-		const json = String(r[2] ?? '').trim();
-		if (!tabel || !json) {
-			rusak += 1;
-			continue;
-		}
-		let data: Record<string, unknown>;
-		try {
-			data = JSON.parse(json) as Record<string, unknown>;
-		} catch {
-			rusak += 1;
-			continue;
-		}
-		if (!perTabel.has(tabel)) perTabel.set(tabel, []);
-		perTabel.get(tabel)!.push({ tabel, id: String(r[1] ?? ''), data });
-	}
-	return { perTabel, rusak };
-}
-
 export type HasilPratinjau = {
 	ok: boolean;
 	usaha_id: number;
 	spreadsheet_id?: string;
+	/** Nama tab `_data` yang dibaca (`_data#1`, atau `_data` untuk sheet versi lama). */
+	tab?: string;
 	sheet?: {
 		terakhir_sinkron: string | null;
 		jumlah_jurnal: number;
@@ -106,6 +85,25 @@ export type HasilPratinjau = {
 	alasan?: string;
 	kode?: string;
 };
+
+// Tab mana yang dibaca untuk buku ini.
+//
+// Sheet versi baru punya `_data#<id>` per buku. Sheet versi lama hanya punya
+// `_data` tanpa akhiran (satu spreadsheet = satu buku). Keduanya harus bisa
+// dipulihkan: pemilik yang memperbarui aplikasi tetapi belum sempat sinkron
+// tetap punya salinan lama yang sah.
+async function pilihTab(id: string, usahaId: number): Promise<{ data: string; status: string }> {
+	const info = await infoSpreadsheet(id);
+	const baru = { data: tabData(usahaId), status: tabStatus(usahaId) };
+	if (info.tab.includes(baru.data) && info.tab.includes(baru.status)) return baru;
+	// Cadangan: nama tanpa akhiran. Hanya dipakai kalau tab per buku tidak ada.
+	if (info.tab.includes(TAB_DATA_LAMA) && info.tab.includes(TAB_STATUS_LAMA)) {
+		return { data: TAB_DATA_LAMA, status: TAB_STATUS_LAMA };
+	}
+	// Sebagian ada: tetap pilih tab per buku supaya galatnya menyebut tab yang
+	// memang dicari, bukan "sheet tidak ditemukan" yang membingungkan.
+	return baru;
+}
 
 // Pratinjau: baca sheet, bandingkan dengan database sekarang. Tidak menulis apa
 // pun. Dipakai model untuk menjelaskan sebelum memulihkan.
@@ -133,8 +131,10 @@ export async function pratinjauPulihSheet(
 
 	let status: Array<Array<unknown>>;
 	let data: Array<Array<unknown>>;
+	let tab: { data: string; status: string };
 	try {
-		[status, data] = await Promise.all([bacaTab(id, TAB_STATUS), bacaTab(id, TAB_DATA)]);
+		tab = await pilihTab(id, usahaId);
+		[status, data] = await Promise.all([bacaTab(id, tab.status), bacaTab(id, tab.data)]);
 	} catch (error) {
 		if (error instanceof SheetsError) return { ok: false, usaha_id: usahaId, kode: error.kode, alasan: error.message };
 		throw error;
@@ -150,6 +150,7 @@ export async function pratinjauPulihSheet(
 		ok: true,
 		usaha_id: usahaId,
 		spreadsheet_id: id,
+		tab: tab.data,
 		sheet: {
 			terakhir_sinkron: s.terakhir_sinkron || null,
 			jumlah_jurnal: sheetJurnal,
@@ -165,26 +166,35 @@ export async function pratinjauPulihSheet(
 export type HasilTerapkanSheet = {
 	ok: boolean;
 	usaha_id: number;
+	/** Semua buku yang ikut dipulihkan (multi-buku dalam satu spreadsheet). */
+	usaha_ids?: number[];
 	stamp?: string;
 	direktori?: string;
 	per_tabel?: Array<{ tabel: string; baris: number }>;
 	sidik?: string;
+	/** Sidik per buku: { "1": "sha256", "2": "..." }. */
+	sidik_per_buku?: Record<string, string>;
 	/** Baris anak yang induknya tidak ada di sheet dan dibuang (bukan hilang diam-diam). */
 	dibuang?: Dibuang[];
+	/** Buku yang dilewati karena sheetnya tidak lengkap; buku lain tetap dipulihkan. */
+	dilewati?: Array<{ usaha_id: number; kode: string; alasan: string }>;
 	alasan?: string;
 	kode?: string;
 };
 
-export type Dibuang = { tabel: string; induk: string; jumlah: number };
+export type Dibuang = { tabel: string; induk: string; jumlah: number; usaha_id?: number };
 
 // Buang baris anak yang induknya tidak ada di sheet.
 //
-// Kenapa aman: satu spreadsheet hanya memuat SATU buku, dan setiap tabel induk
-// yang punya `usaha_id` selalu ikut tercermin. Jadi baris anak tanpa induk di
-// sheet ini pasti bukan milik buku ini — sisa cermin versi lama yang menulis
-// baris semua buku ke satu sheet (lihat LEWAT_INDUK di sinkron.ts). Dulu
-// baris-baris itu membuat PRAGMA foreign_key_check menolak SELURUH pemulihan,
-// sehingga database kosong tidak pernah bisa dipulihkan sama sekali.
+// Kenapa aman: setiap tabel induk yang punya `usaha_id` selalu ikut tercermin di
+// tab buku itu. Jadi baris anak tanpa induk di `_data#<id>` pasti bukan milik
+// buku tersebut — sisa cermin versi lama yang menulis baris semua buku ke satu
+// sheet (lihat LEWAT_INDUK di sinkron.ts). Dulu baris-baris itu membuat PRAGMA
+// foreign_key_check menolak SELURUH pemulihan, sehingga database kosong tidak
+// pernah bisa dipulihkan sama sekali.
+//
+// Dijalankan per buku, atas `perTabel` buku itu saja: baris buku lain tidak
+// pernah dianggap induk, jadi buku 1 tidak "menyelamatkan" baris yatim buku 2.
 //
 // Yang dibuang selalu dicatat dan dilaporkan ke pemanggil; tidak pernah
 // diam-diam. Induk dibaca dari PRAGMA foreign_key_list, jadi tabel baru ikut
@@ -255,17 +265,18 @@ function buangAnakYatim(k: DatabaseSync, perTabel: Map<string, BarisData[]>): Di
 function periksaHitungan(
 	sebelum: { jumlah_baris: number; jumlah_jurnal: number },
 	status: { jumlah_baris_data: number; jumlah_jurnal: number },
+	tab = '_data',
 ): string | null {
 	if (status.jumlah_baris_data > 0 && sebelum.jumlah_baris !== status.jumlah_baris_data) {
 		return (
-			`Jumlah baris di tab _data (${sebelum.jumlah_baris}) tidak sama dengan catatan tab Status ` +
+			`Jumlah baris di tab ${tab} (${sebelum.jumlah_baris}) tidak sama dengan catatan tab Status ` +
 			`(${status.jumlah_baris_data}). Ada baris yang hilang atau bertambah setelah sinkron ` +
 			'terakhir. Pemulihan dibatalkan.'
 		);
 	}
 	if (status.jumlah_jurnal > 0 && sebelum.jumlah_jurnal !== status.jumlah_jurnal) {
 		return (
-			`Jumlah jurnal di tab _data (${sebelum.jumlah_jurnal}) tidak sama dengan catatan tab Status ` +
+			`Jumlah jurnal di tab ${tab} (${sebelum.jumlah_jurnal}) tidak sama dengan catatan tab Status ` +
 			`(${status.jumlah_jurnal}). Pemulihan dibatalkan supaya tidak memulihkan data yang tidak lengkap.`
 		);
 	}
@@ -277,6 +288,11 @@ function sisipTabel(k: DatabaseSync, tabel: string, baris: BarisData[]): number 
 	const kolomDb = kolomTabel(k, tabel);
 	if (kolomDb.length === 0) return 0;
 
+	// Tabel global (`kunci_job`) tercermin di SETIAP buku. Saat beberapa buku
+	// dipulihkan ke satu database, baris yang sama akan datang lebih dari sekali.
+	// OR IGNORE membuat salinan kedua tidak menjadi galat; baris yang benar-benar
+	// berbeda tetap masuk karena kuncinya berbeda.
+	const abaikan = tabelGlobal().has(tabel) ? 'OR IGNORE ' : '';
 	let jumlah = 0;
 	for (const b of baris) {
 		// Hanya kolom yang dikenal skema sekarang. Kolom baru yang belum ada di
@@ -290,28 +306,38 @@ function sisipTabel(k: DatabaseSync, tabel: string, baris: BarisData[]): number 
 			if (typeof v === 'boolean') return v ? 1 : 0;
 			return v as string | number;
 		});
-		k.prepare(`INSERT INTO ${tabel} (${dipakai.join(', ')}) VALUES (${tanda})`).run(...nilai);
-		jumlah += 1;
+		const hasil = k.prepare(`INSERT ${abaikan}INTO ${tabel} (${dipakai.join(', ')}) VALUES (${tanda})`).run(...nilai);
+		jumlah += Number(hasil.changes ?? 0);
 	}
 	return jumlah;
 }
 
-// Bangun database baru dari sheet di folder staging. Tidak menukar data.
-export async function terapkanPulihSheet(
-	usahaId: number,
-	opsi: { paksa?: boolean; sheetId?: string } = {},
-): Promise<HasilTerapkanSheet> {
-	const pratinjau = await pratinjauPulihSheet(usahaId, { sheetId: opsi.sheetId });
-	if (!pratinjau.ok) {
-		return { ok: false, usaha_id: usahaId, kode: pratinjau.kode, alasan: pratinjau.alasan };
-	}
+// Satu buku yang sheetnya sudah dibaca dan lolos pagar.
+type BukuSiap = {
+	usahaId: number;
+	tab: string;
+	perTabel: Map<string, BarisData[]>;
+	sebelum: { jumlah_baris: number; jumlah_jurnal: number };
+	status: { jumlah_baris_data: number; jumlah_jurnal: number; sidik: string | null };
+};
 
-	// Pagar monoton: menolak memulihkan salinan yang lebih tua, karena itulah
-	// yang membuat data terbaru hilang tanpa disadari.
+// Baca + periksa satu buku dari sheet. Tidak menulis ke database mana pun.
+//
+// Dipisah supaya beberapa buku bisa dipulihkan bersama-sama: satu buku yang
+// sheetnya tidak lengkap hanya DILEWATI, buku lain tetap jalan. Kalau digabung,
+// satu tab rusak akan menggagalkan seluruh pemulihan.
+async function siapkanBuku(
+	usahaId: number,
+	sheetId: string,
+	opsi: { paksa?: boolean },
+): Promise<{ ok: true; buku: BukuSiap } | { ok: false; kode: string; alasan: string }> {
+	const pratinjau = await pratinjauPulihSheet(usahaId, { sheetId });
+	if (!pratinjau.ok) {
+		return { ok: false, kode: pratinjau.kode ?? 'gagal', alasan: pratinjau.alasan ?? 'Pratinjau gagal.' };
+	}
 	if (pratinjau.lebih_tua && !opsi.paksa) {
 		return {
 			ok: false,
-			usaha_id: usahaId,
 			kode: 'lebih_tua',
 			alasan:
 				`Sheet berisi ${pratinjau.sheet?.jumlah_jurnal ?? 0} jurnal, sedangkan database sekarang ` +
@@ -320,11 +346,12 @@ export async function terapkanPulihSheet(
 		};
 	}
 
+	const tab = pratinjau.tab ?? tabData(usahaId);
 	let data: Array<Array<unknown>>;
 	try {
-		data = await bacaTab(pratinjau.spreadsheet_id!, TAB_DATA);
+		data = await bacaTab(sheetId, tab);
 	} catch (error) {
-		if (error instanceof SheetsError) return { ok: false, usaha_id: usahaId, kode: error.kode, alasan: error.message };
+		if (error instanceof SheetsError) return { ok: false, kode: error.kode, alasan: error.message };
 		throw error;
 	}
 
@@ -332,11 +359,81 @@ export async function terapkanPulihSheet(
 	if (rusak > 0) {
 		return {
 			ok: false,
-			usaha_id: usahaId,
 			kode: 'data_rusak',
 			alasan:
-				`${rusak} baris di tab _data tidak bisa dibaca (JSON rusak atau kolom kosong). ` +
+				`${rusak} baris di tab ${tab} tidak bisa dibaca (JSON rusak atau kolom kosong). ` +
 				'Pemulihan dibatalkan supaya tidak menghasilkan data setengah.',
+		};
+	}
+
+	return {
+		ok: true,
+		buku: {
+			usahaId,
+			tab,
+			perTabel,
+			// Hitung dulu SEBELUM membersihkan: Status versi lama ikut menghitung
+			// baris yatim, jadi pembandingnya adalah isi sheet apa adanya.
+			sebelum: {
+				jumlah_baris: [...perTabel.values()].reduce((n, b) => n + b.length, 0),
+				jumlah_jurnal: (perTabel.get('jurnal') ?? []).length,
+			},
+			status: {
+				jumlah_baris_data: angka(pratinjau.sheet?.jumlah_baris_data),
+				jumlah_jurnal: angka(pratinjau.sheet?.jumlah_jurnal),
+				sidik: pratinjau.sheet?.sidik ?? null,
+			},
+		},
+	};
+}
+
+// Bangun database baru dari sheet di folder staging. Tidak menukar data.
+//
+// Menerima SATU atau BEBERAPA buku. Beberapa buku dipulihkan bersama karena satu
+// spreadsheet boleh memuat semuanya (tab `_data#1`, `_data#2`, ...). Satu buku
+// yang sheetnya tidak lengkap hanya dilewati dan dilaporkan; buku lain tetap
+// dipulihkan, karena kehilangan buku kedua hanya karena buku pertama rusak
+// adalah kegagalan yang lebih besar.
+export async function terapkanPulihSheet(
+	usahaIds: number | number[],
+	opsi: { paksa?: boolean; sheetId?: string } = {},
+): Promise<HasilTerapkanSheet> {
+	const daftarId = (Array.isArray(usahaIds) ? usahaIds : [usahaIds]).filter(
+		(n, i, a) => Number.isInteger(n) && n > 0 && a.indexOf(n) === i,
+	);
+	if (daftarId.length === 0) {
+		return { ok: false, usaha_id: 0, kode: 'tanpa_buku', alasan: 'Tidak ada buku yang diminta dipulihkan.' };
+	}
+	const utama = daftarId[0]!;
+
+	// Sheet mana yang dipakai: penanda buku pertama, atau BUKU_SHEETS_ID.
+	const sheetId = opsi.sheetId?.trim() || spreadsheetTersimpan(utama);
+	if (!sheetId) {
+		return {
+			ok: false,
+			usaha_id: utama,
+			kode: 'belum_pernah_sinkron',
+			alasan: 'Buku ini belum pernah disinkronkan ke Google Sheets, jadi tidak ada salinan yang bisa dipulihkan.',
+		};
+	}
+
+	const siap: BukuSiap[] = [];
+	const dilewati: Array<{ usaha_id: number; kode: string; alasan: string }> = [];
+	for (const id of daftarId) {
+		const hasil = await siapkanBuku(id, sheetId, opsi);
+		if (hasil.ok) siap.push(hasil.buku);
+		else dilewati.push({ usaha_id: id, kode: hasil.kode, alasan: hasil.alasan });
+	}
+
+	if (siap.length === 0) {
+		const pertama = dilewati[0]!;
+		return {
+			ok: false,
+			usaha_id: utama,
+			usaha_ids: daftarId,
+			kode: pertama.kode,
+			alasan: pertama.alasan,
+			dilewati,
 		};
 	}
 
@@ -349,33 +446,29 @@ export async function terapkanPulihSheet(
 		buatDbKosong(jalurDb);
 
 		const per_tabel: Array<{ tabel: string; baris: number }> = [];
+		const dibuang: Dibuang[] = [];
+		const alasanHitungan: string[] = [];
 		const k = new DatabaseSync(jalurDb);
-		let dibuang: Dibuang[] = [];
-		let alasanHitungan: string | null = null;
 		try {
-			// Hitung dulu SEBELUM membersihkan: Status versi lama ikut menghitung
-			// baris yatim, jadi pembandingnya adalah isi sheet apa adanya.
-			const sebelum = {
-				jumlah_baris: [...perTabel.values()].reduce((n, b) => n + b.length, 0),
-				jumlah_jurnal: (perTabel.get('jurnal') ?? []).length,
-			};
+			k.exec('PRAGMA foreign_keys = OFF');
 
-			// Buang baris anak yang induknya tidak ada di sheet (sisa cermin versi
-			// lama). Dilakukan SEBELUM menyisip supaya foreign_key_check tidak
-			// menolak seluruh pemulihan karena baris yang bukan milik buku ini.
-			dibuang = buangAnakYatim(k, perTabel);
-			if (dibuang.length > 0) {
-				alasanHitungan = periksaHitungan(sebelum, {
-					jumlah_baris_data: angka(pratinjau.sheet?.jumlah_baris_data),
-					jumlah_jurnal: angka(pratinjau.sheet?.jumlah_jurnal),
-				});
+			// Buang baris anak yatim per buku SEBELUM menyisip, supaya
+			// foreign_key_check tidak menolak seluruh pemulihan karena baris yang
+			// bukan milik buku mana pun di sheet ini.
+			for (const buku of siap) {
+				const dibuangBuku = buangAnakYatim(k, buku.perTabel);
+				if (dibuangBuku.length === 0) continue;
+				dibuang.push(...dibuangBuku.map((d) => ({ ...d, usaha_id: buku.usahaId })));
+				const alasan = periksaHitungan(buku.sebelum, buku.status, buku.tab);
+				if (alasan) alasanHitungan.push(`Buku ${buku.usahaId}: ${alasan}`);
 			}
 
-			k.exec('PRAGMA foreign_keys = OFF');
 			k.exec('BEGIN IMMEDIATE');
 			try {
 				for (const tabel of URUTAN_PULIH) {
-					per_tabel.push({ tabel, baris: sisipTabel(k, tabel, perTabel.get(tabel) ?? []) });
+					let jumlah = 0;
+					for (const buku of siap) jumlah += sisipTabel(k, tabel, buku.perTabel.get(tabel) ?? []);
+					per_tabel.push({ tabel, baris: jumlah });
 				}
 				k.exec('COMMIT');
 			} catch (error) {
@@ -414,33 +507,37 @@ export async function terapkanPulihSheet(
 		}
 
 		// Verifikasi isi: sidik database hasil harus sama dengan sidik di tab
-		// Status. Kalau beda, ada baris yang hilang atau berubah setelah sinkron
-		// terakhir (mis. sheet terpotong) — jangan pernah dipakai.
+		// Status buku itu. Kalau beda, ada baris yang hilang atau berubah setelah
+		// sinkron terakhir (mis. sheet terpotong) — jangan pernah dipakai.
 		//
 		// Dihitung dari DATABASE HASIL, bukan dari teks sheet, supaya kolom baru
 		// dari aplikasi versi lebih baru tidak membuat pemulihan gagal.
-		let sidikBaru: string;
+		const sidik_per_buku: Record<string, string> = {};
 		{
 			const cek = new DatabaseSync(jalurDb, { readOnly: true });
 			try {
-				sidikBaru = sidikDariDb(cek, usahaId);
+				for (const buku of siap) {
+					const sidikBaru = sidikDariDb(cek, buku.usahaId);
+					sidik_per_buku[String(buku.usahaId)] = sidikBaru;
+					if (buku.status.sidik && sidikBaru !== buku.status.sidik) {
+						// Kalau ada baris yatim yang dibuang, sidik Status memang
+						// tidak akan cocok lagi (Status ditulis cermin versi lama).
+						// Gantinya dipakai pemeriksaan hitungan, yang tetap
+						// menangkap baris sah yang hilang.
+						const adaDibuang = dibuang.some((d) => d.usaha_id === buku.usahaId);
+						if (!adaDibuang) {
+							throw new Error(
+								`Sidik data sheet buku ${buku.usahaId} tidak cocok dengan tab Status. Ada baris yang hilang ` +
+									'atau berubah setelah sinkron terakhir. Pemulihan dibatalkan.',
+							);
+						}
+					}
+				}
 			} finally {
 				cek.close();
 			}
 		}
-		if (pratinjau.sheet?.sidik && sidikBaru !== pratinjau.sheet.sidik) {
-			// Kalau ada baris yatim yang dibuang, sidik Status memang tidak akan
-			// cocok lagi (Status ditulis dari sheet versi lama). Gantinya dipakai
-			// pemeriksaan hitungan di atas, yang tetap menangkap baris sah yang
-			// hilang. Selain kasus itu, pagar sidik berlaku persis seperti dulu.
-			if (dibuang.length === 0) {
-				throw new Error(
-					'Sidik data sheet tidak cocok dengan tab Status. Ada baris yang hilang atau berubah setelah ' +
-						'sinkron terakhir. Pemulihan dibatalkan.',
-				);
-			}
-		}
-		if (alasanHitungan) throw new Error(alasanHitungan);
+		if (alasanHitungan.length > 0) throw new Error(alasanHitungan.join(' '));
 
 		// Penanda yang dibaca pulihkan-boot.mjs. Ditulis paling akhir, setelah
 		// seluruh staging lengkap dan terverifikasi.
@@ -449,12 +546,15 @@ export async function terapkanPulihSheet(
 			JSON.stringify(
 				{
 					stamp,
-					usaha_id: usahaId,
+					usaha_id: utama,
+					usaha_ids: siap.map((b) => b.usahaId),
 					dibuat: new Date().toISOString(),
 					berkas: 'pembukuan.db',
 					per_tabel,
-					sidik: sidikBaru,
+					sidik: sidik_per_buku[String(utama)] ?? null,
+					sidik_per_buku,
 					dibuang,
+					dilewati,
 					sumber: 'google-sheets',
 				},
 				null,
@@ -465,21 +565,26 @@ export async function terapkanPulihSheet(
 
 		return {
 			ok: true,
-			usaha_id: usahaId,
+			usaha_id: utama,
+			usaha_ids: siap.map((b) => b.usahaId),
 			stamp,
 			direktori: `data/restore-sheets/${stamp}`,
 			per_tabel,
-			sidik: sidikBaru,
+			sidik: sidik_per_buku[String(utama)] ?? undefined,
+			sidik_per_buku,
 			dibuang,
+			dilewati,
 		};
 	} catch (error) {
 		rmSync(resolve(akarRestoreSheets(), 'rencana.json'), { force: true });
 		rmSync(dir, { recursive: true, force: true });
 		return {
 			ok: false,
-			usaha_id: usahaId,
+			usaha_id: utama,
+			usaha_ids: daftarId,
 			kode: 'gagal_bangun',
 			alasan: error instanceof Error ? error.message : String(error),
+			dilewati,
 		};
 	}
 }

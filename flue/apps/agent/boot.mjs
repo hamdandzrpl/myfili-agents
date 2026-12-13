@@ -72,10 +72,15 @@ try {
 	if (hasil.ok) {
 		const dibuang = hasil.dibuang ?? [];
 		const jumlah = dibuang.reduce((n, d) => n + d.jumlah, 0);
+		const buku = hasil.usaha_ids ?? (hasil.usaha_id ? [hasil.usaha_id] : []);
+		const dilewati = hasil.dilewati ?? [];
 		console.log(
-			`[sheets] database kosong; pemulihan disiapkan dari sheet (usaha ${hasil.usaha_id}, ${hasil.stamp})` +
+			`[sheets] database kosong; pemulihan disiapkan dari sheet (buku ${buku.join(', ')}, ${hasil.stamp})` +
 				(jumlah > 0
 					? `; ${jumlah} baris sisa cermin lama dibuang (${dibuang.map((d) => `${d.tabel}: ${d.jumlah}`).join(', ')})`
+					: '') +
+				(dilewati.length > 0
+					? `; dilewati: ${dilewati.map((d) => `buku ${d.usaha_id} (${d.kode})`).join(', ')}`
 					: ''),
 		);
 	} else if (hasil.kode !== 'mati' && hasil.kode !== 'tidak_kosong') {

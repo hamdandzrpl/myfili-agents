@@ -168,11 +168,11 @@ globalThis.fetch = async (url, init = {}) => {
 			spreadsheetId: id,
 			spreadsheetUrl: s.url,
 			properties: { title: s.judul },
-			sheets: [...s.tab.keys()].map((t) => ({ properties: { title: t } })),
+			sheets: [...s.tab.keys()].map((t, i) => ({ properties: { sheetId: i, title: t } })),
 		});
 	}
 
-	// Sheets: batchUpdate (tambah tab)
+	// Sheets: batchUpdate (tambah tab / ganti nama tab)
 	if (u.includes(':batchUpdate')) {
 		const id = /\/v4\/spreadsheets\/([^/]+):batchUpdate/.exec(u)?.[1];
 		const s = sheet.get(id);
@@ -180,6 +180,18 @@ globalThis.fetch = async (url, init = {}) => {
 		for (const r of body.requests ?? []) {
 			const judul = r.addSheet?.properties?.title;
 			if (judul && !s.tab.has(judul)) s.tab.set(judul, []);
+			const ganti = r.updateSheetProperties;
+			if (ganti) {
+				// Google memakai sheetId numerik; tiruan ini memakai urutan judul.
+				const urut = [...s.tab.keys()];
+				const dari = urut[Number(ganti.properties?.sheetId)];
+				const ke = ganti.properties?.title;
+				if (dari !== undefined && ke && !s.tab.has(ke)) {
+					const isi = s.tab.get(dari) ?? [];
+					s.tab.delete(dari);
+					s.tab.set(ke, isi);
+				}
+			}
 		}
 		return json({});
 	}
@@ -329,13 +341,19 @@ const s1 = await sinkron.sinkronUsaha(usahaId);
 cek('sinkron berhasil', s1.ok === true, s1.kode ?? s1.alasan);
 cek('spreadsheet dibuat', Boolean(s1.spreadsheet_id), s1.spreadsheet_id);
 cek('URL spreadsheet ada', String(s1.url ?? '').startsWith('https://docs.google.com/spreadsheets'), s1.url);
-cek('tab _data/Buku/Rekap/Status ada', [...sinkron.TAB_CERMIN].every((t) => sheet.get(s1.spreadsheet_id).tab.has(t)));
+cek(
+	'tab Daftar + tab per buku ada',
+	['Daftar', `_data#${usahaId}`, `Buku#${usahaId}`, `Rekap#${usahaId}`, `Status#${usahaId}`].every((t) =>
+		sheet.get(s1.spreadsheet_id).tab.has(t),
+	),
+	[...sheet.get(s1.spreadsheet_id).tab.keys()],
+);
 cek('sidik sheet = sidik lokal', s1.sidik === sidikLokal, { sheet: s1.sidik, lokal: sidikLokal });
 cek('jumlah baris data > 0', (s1.baris_data ?? 0) > 0, s1.baris_data);
 
 {
 	const tab = sheet.get(s1.spreadsheet_id).tab;
-	const data = tab.get('_data');
+	const data = tab.get(`_data#${usahaId}`);
 	cek('_data punya judul tabel/id/json', JSON.stringify(data[0]) === JSON.stringify(['tabel', 'id', 'json']), data[0]);
 	const adaJurnal = data.some((r) => r[0] === 'jurnal');
 	const adaUsaha = data.some((r) => r[0] === 'usaha');
@@ -344,16 +362,25 @@ cek('jumlah baris data > 0', (s1.baris_data ?? 0) > 0, s1.baris_data);
 	cek('_data memuat usaha', adaUsaha);
 	cek('_data memuat nomor_urut (penomoran tidak reset setelah pulih)', adaNomorUrut);
 
-	const status = tab.get('Status');
+	const status = tab.get(`Status#${usahaId}`);
 	const peta = Object.fromEntries(status.slice(1).map((r) => [r[0], r[1]]));
 	cek('Status memuat sidik', peta.sidik === sidikLokal, peta.sidik);
 	cek('Status memuat jumlah_jurnal', Number(peta.jumlah_jurnal) > 0, peta.jumlah_jurnal);
-	cek('Status memuat versi_sheets', peta.versi_sheets === '1', peta.versi_sheets);
+	cek('Status memuat versi_sheets = 2', peta.versi_sheets === '2', peta.versi_sheets);
+	cek('Status menyebut usaha_id', peta.usaha_id === String(usahaId), peta.usaha_id);
 
-	const buku = tab.get('Buku');
+	const buku = tab.get(`Buku#${usahaId}`);
 	cek('tab Buku punya baris jurnal', buku.length > 1, buku.length);
-	const rekap = tab.get('Rekap');
+	const rekap = tab.get(`Rekap#${usahaId}`);
 	cek('tab Rekap punya baris bulan', rekap.length > 1, rekap.length);
+
+	// Tab Daftar: peta buku -> tab, dipakai pemulihan otomatis saat boot.
+	const daftar = tab.get('Daftar');
+	cek('Daftar punya judul', JSON.stringify(daftar[0]) === JSON.stringify(['usaha_id', 'nama', 'pemilik_jid', 'tipe_buku', 'terakhir_sinkron']), daftar[0]);
+	const barisDaftar = daftar.find((r) => Number(r[0]) === usahaId);
+	cek('Daftar memuat buku ini', Boolean(barisDaftar), barisDaftar);
+	cek('Daftar memuat nama buku', String(barisDaftar?.[1] ?? '') === 'Warung Uji', barisDaftar?.[1]);
+	cek('Daftar memuat pemilik', String(barisDaftar?.[2] ?? '') === OWNER, barisDaftar?.[2]);
 }
 
 // ---------------------------------------------------------------------------
@@ -456,12 +483,12 @@ bagian('7. Sidik tidak cocok membatalkan pemulihan');
 	// Sidik jadi berbeda dari Status, tetapi semua foreign key tetap sah, jadi
 	// yang benar-benar diuji adalah pagar sidik, bukan pagar relasi.
 	const tab = sheet.get(id).tab;
-	const data = tab.get('_data');
+	const data = tab.get(`_data#${usahaId}`);
 	const idx = data.findIndex((r) => r[0] === 'jurnal');
 	const obj = JSON.parse(data[idx][2]);
 	obj.keterangan = 'DIUBAH LANGSUNG DI SHEET';
 	data[idx] = ['jurnal', data[idx][1], JSON.stringify(obj)];
-	tab.set('_data', data);
+	tab.set(`_data#${usahaId}`, data);
 
 	const hasil = await pulih.terapkanPulihSheet(usahaId);
 	cek('pemulihan ditolak saat sidik beda', hasil.ok === false, hasil.kode);
@@ -495,7 +522,7 @@ bagian('9. Kolom baru di sheet tidak menggagalkan pemulihan');
 	await sinkron.sinkronUsaha(usahaId, { paksa: true });
 	const id = sinkron.spreadsheetTersimpan(usahaId);
 	const tab = sheet.get(id).tab;
-	const data = tab.get('_data');
+	const data = tab.get(`_data#${usahaId}`);
 	// Tambahkan kolom asing "kolom_masa_depan" ke SEMUA baris jurnal (bukan
 	// baris baru). Ini meniru sheet yang ditulis aplikasi versi lebih baru:
 	// jumlah baris sama, hanya ada kolom yang belum dikenal skema sekarang.
@@ -507,7 +534,7 @@ bagian('9. Kolom baru di sheet tidak menggagalkan pemulihan');
 		data[i] = ['jurnal', data[i][1], JSON.stringify(obj)];
 		diubah += 1;
 	}
-	tab.set('_data', data);
+	tab.set(`_data#${usahaId}`, data);
 	cek('baris jurnal diberi kolom asing', diubah > 0, diubah);
 
 	const hasil = await pulih.terapkanPulihSheet(usahaId, { paksa: true });
@@ -556,7 +583,13 @@ bagian('11. BUKU_SHEETS_ID memakai spreadsheet pemilik');
 	process.env.BUKU_SHEETS_ID = `https://docs.google.com/spreadsheets/d/${idPemilik}/edit`;
 	const info = await sinkron.pastikanSpreadsheet(usahaId);
 	cek('spreadsheet pemilik dipakai', info.id === idPemilik, info.id);
-	cek('tab cermin dilengkapi di spreadsheet pemilik', ['_data', 'Buku', 'Rekap', 'Status'].every((t) => info.tab.includes(t)), info.tab);
+	cek(
+		'tab per buku dilengkapi di spreadsheet pemilik',
+		['Daftar', `_data#${usahaId}`, `Buku#${usahaId}`, `Rekap#${usahaId}`, `Status#${usahaId}`].every((t) =>
+			info.tab.includes(t),
+		),
+		info.tab,
+	);
 
 	const jumlahSheet = sheet.size;
 	const info2 = await sinkron.pastikanSpreadsheet(usahaId);
@@ -566,7 +599,7 @@ bagian('11. BUKU_SHEETS_ID memakai spreadsheet pemilik');
 	// Sinkron penuh harus menulis ke spreadsheet pemilik.
 	const r = await sinkron.sinkronUsaha(usahaId, { paksa: true });
 	cek('sinkron ke spreadsheet pemilik berhasil', r.ok === true, r.kode ?? r.alasan);
-	cek('tab _data terisi di spreadsheet pemilik', (sheet.get(idPemilik).tab.get('_data') ?? []).length > 1);
+	cek('tab _data terisi di spreadsheet pemilik', (sheet.get(idPemilik).tab.get(`_data#${usahaId}`) ?? []).length > 1);
 
 	// ID salah -> galat jelas, bukan diam-diam membuat baru.
 	process.env.BUKU_SHEETS_ID = 'sheet-tidak-ada-999';
@@ -727,7 +760,7 @@ bagian('15. Sheet berisi baris yatim (cermin lama) tetap bisa dipulihkan');
 	await sinkron.sinkronUsaha(usahaId, { paksa: true });
 	const id = sinkron.spreadsheetTersimpan(usahaId);
 	const tab = sheet.get(id).tab;
-	const data = tab.get('_data');
+	const data = tab.get(`_data#${usahaId}`);
 
 	// Sisipkan baris jurnal_baris "milik buku lain": jurnal_id 999999 tidak ada.
 	// Kolom mengikuti baris jurnal_baris yang sudah ada supaya bentuknya sah.
@@ -736,17 +769,17 @@ bagian('15. Sheet berisi baris yatim (cermin lama) tetap bisa dipulihkan');
 	asing.id = 999001;
 	asing.jurnal_id = 999999;
 	data.push(['jurnal_baris', '999001', JSON.stringify(asing)]);
-	tab.set('_data', data);
+	tab.set(`_data#${usahaId}`, data);
 
 	// Status ikut disesuaikan: cermin versi lama juga menghitung baris yatim,
 	// jadi jumlah_baris_data memang lebih besar dari jumlah baris sah. Itu yang
 	// membuat pembanding jumlah baris tetap bisa membedakan "baris yatim
 	// dimaafkan" dari "baris sah hilang".
-	const status = tab.get('Status');
+	const status = tab.get(`Status#${usahaId}`);
 	const idxBaris = status.findIndex((r) => r[0] === 'jumlah_baris_data');
 	const asliBaris = status[idxBaris][1];
 	status[idxBaris] = ['jumlah_baris_data', String(data.length - 1)];
-	tab.set('Status', status);
+	tab.set(`Status#${usahaId}`, status);
 	cek('sheet dibuat berisi baris yatim', Number(status[idxBaris][1]) === data.length - 1, {
 		jumlah_baris_data: status[idxBaris][1],
 		baris: data.length - 1,
@@ -782,8 +815,8 @@ bagian('15. Sheet berisi baris yatim (cermin lama) tetap bisa dipulihkan');
 	const contohBaris = tanpaSatu.findIndex((r) => r[0] === 'jurnal_baris');
 	tanpaSatu.splice(contohBaris, 1);
 	tanpaSatu.push(['jurnal_baris', '999001', JSON.stringify(asing)]);
-	tab.set('_data', tanpaSatu);
-	const statusBersih = tab.get('Status');
+	tab.set(`_data#${usahaId}`, tanpaSatu);
+	const statusBersih = tab.get(`Status#${usahaId}`);
 	const ditolak = await pulih.terapkanPulihSheet(usahaId, { paksa: true });
 	cek('baris sah hilang -> tetap ditolak', ditolak.ok === false, { kode: ditolak.kode, alasan: ditolak.alasan });
 	cek('alasan menyebut jumlah baris', /jumlah baris/i.test(ditolak.alasan ?? ''), ditolak.alasan);
@@ -791,8 +824,8 @@ bagian('15. Sheet berisi baris yatim (cermin lama) tetap bisa dipulihkan');
 
 	// Pulihkan isi sheet supaya bagian berikutnya tidak terpengaruh.
 	statusBersih[idxBaris] = ['jumlah_baris_data', asliBaris];
-	tab.set('Status', statusBersih);
-	tab.set('_data', data.filter((r) => !(r[0] === 'jurnal_baris' && r[1] === '999001')));
+	tab.set(`Status#${usahaId}`, statusBersih);
+	tab.set(`_data#${usahaId}`, data.filter((r) => !(r[0] === 'jurnal_baris' && r[1] === '999001')));
 	await sinkron.sinkronUsaha(usahaId, { paksa: true });
 }
 
@@ -912,6 +945,126 @@ bagian('12. data/sheets.json ikut paket backup');
 	delete process.env.BACKUP_PASSPHRASE;
 
 	rmSync(DIR_UJI, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+// ---------------------------------------------------------------------------
+// 16. Dua buku dalam SATU spreadsheet: tab per buku, tidak saling menimpa
+// ---------------------------------------------------------------------------
+bagian('16. Dua buku dalam satu spreadsheet memakai tab sendiri-sendiri');
+{
+	// Kasus nyata: BUKU_SHEETS_ID memaksa SEMUA buku menulis ke satu spreadsheet.
+	// Dulu `tulisTab()` mengosongkan seluruh tab, jadi buku 2 menimpa cermin
+	// buku 1 dan buku 1 hilang dari sheet (database SQLite-nya tetap utuh).
+	const idBersama = 'sheet-bersama-1';
+	sheet.set(idBersama, {
+		judul: 'Pembukuan dua buku',
+		url: `https://docs.google.com/spreadsheets/d/${idBersama}/edit`,
+		tab: new Map(),
+	});
+	process.env.BUKU_SHEETS_ID = idBersama;
+
+	const usaha2 = 2; // dibuat di bagian 14
+	const s1 = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('buku 1 sinkron ke spreadsheet bersama', s1.ok === true, s1.kode ?? s1.alasan);
+	const barisBuku1 = (sheet.get(idBersama).tab.get(`_data#${usahaId}`) ?? []).length;
+
+	const s2 = await sinkron.sinkronUsaha(usaha2, { paksa: true });
+	cek('buku 2 sinkron ke spreadsheet yang sama', s2.ok === true, s2.kode ?? s2.alasan);
+	cek('kedua buku menunjuk spreadsheet yang sama', sinkron.spreadsheetTersimpan(usaha2) === idBersama);
+
+	const tab = sheet.get(idBersama).tab;
+	cek(
+		'tab kedua buku ada bersamaan',
+		[usahaId, usaha2].every((id) =>
+			['_data', 'Buku', 'Rekap', 'Status'].every((n) => tab.has(`${n}#${id}`)),
+		),
+		[...tab.keys()],
+	);
+	cek('buku 1 TIDAK ditimpa buku 2', (tab.get(`_data#${usahaId}`) ?? []).length === barisBuku1, {
+		sebelum: barisBuku1,
+		sesudah: (tab.get(`_data#${usahaId}`) ?? []).length,
+	});
+
+	// Daftar menyebut kedua buku, dan pemulihan mengembalikan keduanya.
+	const daftar = tab.get('Daftar') ?? [];
+	const idDaftar = daftar.slice(1).map((r) => Number(r[0]));
+	cek('Daftar memuat dua buku', idDaftar.includes(usahaId) && idDaftar.includes(usaha2), idDaftar);
+
+	const pulih2 = await pulih.terapkanPulihSheet([usahaId, usaha2], { paksa: true });
+	cek('pemulihan dua buku berhasil', pulih2.ok === true, pulih2.kode ?? pulih2.alasan);
+	cek('kedua buku ikut dipulihkan', (pulih2.usaha_ids ?? []).length === 2, pulih2.usaha_ids);
+	if (pulih2.ok) {
+		const dbHasil = new DatabaseSync(resolve(AKAR, 'restore-sheets', pulih2.stamp, 'pembukuan.db'), {
+			readOnly: true,
+		});
+		const nUsaha = dbHasil.prepare('SELECT COUNT(*) AS n FROM usaha').get().n;
+		const nJurnal = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal').get().n;
+		const perBuku = dbHasil.prepare('SELECT usaha_id, COUNT(*) AS n FROM jurnal GROUP BY usaha_id').all();
+		dbHasil.close();
+		cek('database hasil memuat dua buku', nUsaha === 2, nUsaha);
+		cek('database hasil memuat jurnal kedua buku', perBuku.length === 2, perBuku);
+		cek('tidak ada buku yang kehilangan jurnal', nJurnal >= 8, nJurnal);
+	}
+	rmSync(resolve(AKAR, 'restore-sheets'), { recursive: true, force: true });
+
+	// Migrasi sheet versi lama: satu spreadsheet hanya punya tab tanpa akhiran.
+	// Setelah sinkron, tab itu harus DIPINDAHNAMakan, bukan diduplikasi.
+	//
+	// Pemilik tab lama dibaca dari isinya (`usaha_id` di Status), jadi sheet lama
+	// yang sungguhan selalu bisa dikenali: versi lama selalu menulis kunci itu.
+	const idLama = 'sheet-lama-1';
+	sheet.set(idLama, {
+		judul: 'Sheet versi lama',
+		url: `https://docs.google.com/spreadsheets/d/${idLama}/edit`,
+		tab: new Map([
+			['_data', [['tabel', 'id', 'json']]],
+			['Buku', [['tanggal']]],
+			['Rekap', [['bulan']]],
+			['Status', [['kunci', 'nilai'], ['usaha_id', String(usahaId)], ['sidik', 'basi']]],
+		]),
+	});
+	process.env.BUKU_SHEETS_ID = idLama;
+	const s3 = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('sinkron ke sheet versi lama berhasil', s3.ok === true, s3.kode ?? s3.alasan);
+	const tabLama = sheet.get(idLama).tab;
+	cek(
+		'tab lama dipindahnamakan ke berakhiran id buku',
+		['_data', 'Buku', 'Rekap', 'Status'].every((n) => !tabLama.has(n)) &&
+			['_data', 'Buku', 'Rekap', 'Status'].every((n) => tabLama.has(`${n}#${usahaId}`)),
+		[...tabLama.keys()],
+	);
+
+	// Tab lama milik buku LAIN tidak boleh dipindahnamakan: kalau dipindah, buku
+	// ini akan menimpanya pada sinkron yang sama dan salinan buku pemiliknya
+	// hilang. Tab lama harus dibiarkan utuh.
+	const idAsing = 'sheet-lama-asing';
+	const barisAsing = [['tabel', 'id', 'json'], ['usaha', '9', '{"id":9,"nama":"Buku Lain"}']];
+	sheet.set(idAsing, {
+		judul: 'Sheet milik buku lain',
+		url: `https://docs.google.com/spreadsheets/d/${idAsing}/edit`,
+		tab: new Map([
+			['_data', barisAsing],
+			['Status', [['kunci', 'nilai'], ['usaha_id', '9']]],
+		]),
+	});
+	process.env.BUKU_SHEETS_ID = idAsing;
+	const s4 = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('sinkron ke sheet berisi buku lain tetap berhasil', s4.ok === true, s4.kode ?? s4.alasan);
+	const tabAsing = sheet.get(idAsing).tab;
+	cek('tab lama buku lain TIDAK dipindahnamakan', tabAsing.has('_data') && tabAsing.has('Status'), [
+		...tabAsing.keys(),
+	]);
+	cek('tab lama buku lain tidak ditimpa', JSON.stringify(tabAsing.get('_data')) === JSON.stringify(barisAsing));
+	cek(
+		'tab buku ini tetap dibuat di samping tab lama',
+		['_data', 'Buku', 'Rekap', 'Status'].every((n) => tabAsing.has(`${n}#${usahaId}`)),
+		[...tabAsing.keys()],
+	);
+
+	delete process.env.BUKU_SHEETS_ID;
+	// Kembalikan penanda buku 1 ke spreadsheet-nya sendiri supaya bagian
+	// berikutnya (paket backup) tidak ikut memakai sheet bersama.
+	await sinkron.sinkronUsaha(usahaId, { paksa: true });
 }
 
 tutupBukuDb();

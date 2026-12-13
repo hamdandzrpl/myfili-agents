@@ -4,10 +4,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { tutupBukuDb } from '../db.ts';
 import { jalurDb } from '../../backup/salinan.ts';
 import { normalisasiIzin } from '../../izin.ts';
-import { SheetsError, bacaTab, idSheetsDipaksa, sheetsAktif } from './google.ts';
+import { SheetsError, bacaTab, idSheetsDipaksa, infoSpreadsheet, sheetsAktif } from './google.ts';
 import { TAB_DATA, TAB_STATUS } from './sinkron.ts';
 import { adaRencanaPulihSheet, terapkanPulihSheet, uraiData } from './pulihkan.ts';
 import { simpanPenanda } from './penanda.ts';
+import { bacaDaftar, daftarDariTab, type BukuDaftar } from './daftar.ts';
+import { tabStatus } from './tab.ts';
 
 // Pemulihan otomatis dari Google Sheets saat boot.
 //
@@ -16,14 +18,16 @@ import { simpanPenanda } from './penanda.ts';
 // tidak bisa dipakai justru saat paling dibutuhkan. Di sini lubang itu ditutup
 // sebelum server hidup.
 //
+// Sejak tab per buku, SATU spreadsheet boleh memuat BEBERAPA buku (`_data#1`,
+// `_data#2`, ...). Tab `Daftar` menyebut buku mana saja yang ada di sana, jadi
+// pemulihan otomatis memulihkan semuanya — bukan hanya buku pertama.
+//
 // Pagar (docs/DECISIONS.md, "Pemulihan otomatis dari Sheets saat boot"):
 //   1. Kosong berarti `usaha` = 0 saja. Buku baru yang belum dipakai TIDAK dipulihkan.
 //   2. `data/ctl/jangan-pulih.json` (ditulis reset_data) menghentikan pemulihan.
-//   3. Multi-buku ditolak: satu spreadsheet hanya memuat satu buku, dan jalur ini
-//      belum bisa menggabungkan beberapa buku ke satu database kosong.
+//   3. Hanya buku milik WA_DEV_NUMBER yang dipulihkan otomatis.
 //   4. Sidik dari `_data` diverifikasi `sidikDariDb()` sebelum tukar (di dalam
 //      terapkanPulihSheet); Status tanpa sidik ditolak.
-//   5. Hanya untuk WA_DEV_NUMBER; `pemilik_jid` di sheet harus nomor itu.
 //
 // Fungsi ini hanya MENYIAPKAN rencana. Penukaran berkas tetap dilakukan
 // pulihkan-boot.mjs, jadi gagal di tengah tidak merusak apa pun.
@@ -33,8 +37,10 @@ export type HasilAutoPulih = {
 	kode: string;
 	alasan?: string;
 	usaha_id?: number;
+	usaha_ids?: number[];
 	stamp?: string;
-	dibuang?: Array<{ tabel: string; induk: string; jumlah: number }>;
+	dibuang?: Array<{ tabel: string; induk: string; jumlah: number; usaha_id?: number }>;
+	dilewati?: Array<{ usaha_id: number; kode: string; alasan: string }>;
 };
 
 export function autoPulihAktif(): boolean {
@@ -85,6 +91,17 @@ function sidikStatus(baris: Array<Array<unknown>>): string {
 	return '';
 }
 
+// Buku mana saja yang ada di spreadsheet ini.
+//
+// Urutan: tab `Daftar` dulu (paling akurat, memuat nama + pemilik). Kalau tab
+// itu belum ada (sheet dari versi lama), judul tab `Status#<id>` dipakai sebagai
+// cadangan; nama/pemiliknya lalu dibaca dari `_data#<id>` saat memeriksa.
+async function kandidatBuku(sheetId: string, tabTersedia: string[]): Promise<BukuDaftar[]> {
+	const dariDaftar = await bacaDaftar(sheetId, tabTersedia);
+	if (dariDaftar.length > 0) return dariDaftar;
+	return daftarDariTab(tabTersedia);
+}
+
 export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 	if (!autoPulihAktif()) return { ok: false, kode: 'mati' };
 	if (!sheetsAktif()) {
@@ -109,17 +126,27 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 	// BUKU_SHEETS_ID di .env dipakai sebagai penunjuk spreadsheet, supaya
 	// pemulihan tidak bergantung pada berkas yang ikut hilang bersama data/.
 	const penanda = bacaPenanda();
-	const kunci = Object.keys(penanda);
-	if (kunci.length > 1) {
+	const kunci = Object.keys(penanda).filter((k) => Number.isInteger(Number(k)) && Number(k) > 0);
+	const sheetDariPenanda = kunci
+		.map((k) => penanda[k]?.id?.trim())
+		.filter((id): id is string => Boolean(id));
+
+	// Semua penanda harus menunjuk spreadsheet yang sama: pemulihan ini menukar
+	// SATU database, jadi buku dari dua spreadsheet berbeda tidak bisa digabung
+	// tanpa menebak buku mana yang benar.
+	const unik = [...new Set(sheetDariPenanda)];
+	if (unik.length > 1) {
 		return {
 			ok: false,
-			kode: 'multi_buku',
-			alasan: `data/sheets.json memuat ${kunci.length} buku; pemulihan otomatis belum mendukung multi-buku.`,
+			kode: 'spreadsheet_ganda',
+			alasan:
+				`data/sheets.json menunjuk ${unik.length} spreadsheet berbeda; pemulihan otomatis hanya bisa memakai satu. ` +
+				'Isi BUKU_SHEETS_ID dengan spreadsheet yang benar.',
 		};
 	}
 
-	const dariEnv = kunci.length === 0;
-	const sheetId = (dariEnv ? undefined : penanda[kunci[0]]?.id?.trim()) || idSheetsDipaksa();
+	const dariEnv = unik.length === 0;
+	const sheetId = unik[0] || idSheetsDipaksa();
 	if (!sheetId) {
 		return dariEnv
 			? {
@@ -130,6 +157,107 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 			: { ok: false, kode: 'penanda_rusak', alasan: 'Isi data/sheets.json tidak bisa dipakai.' };
 	}
 
+	let info: { tab: string[] };
+	try {
+		info = await infoSpreadsheet(sheetId);
+	} catch (error) {
+		if (error instanceof SheetsError) return { ok: false, kode: error.kode, alasan: error.message };
+		throw error;
+	}
+
+	const kandidat = await kandidatBuku(sheetId, info.tab);
+	if (kandidat.length === 0) {
+		// Sheet versi lama tanpa Daftar dan tanpa Status#<id>: coba baca `_data`
+		// apa adanya, seperti perilaku sebelum tab per buku.
+		return await pulihkanSheetLama(sheetId);
+	}
+
+	const dev = normalisasiIzin(process.env.WA_DEV_NUMBER ?? '');
+	if (!dev) {
+		return { ok: false, kode: 'tanpa_dev', alasan: 'WA_DEV_NUMBER kosong; pemulihan otomatis hanya untuk nomor dev.' };
+	}
+
+	// Periksa pemilik tiap buku. `Daftar` memuatnya; kalau kosong (sheet lama),
+	// dibaca dari `_data#<id>` baris `usaha`.
+	const milikDev: number[] = [];
+	for (const b of kandidat) {
+		let pemilik = normalisasiIzin(b.pemilik_jid);
+		if (!pemilik) {
+			try {
+				const data = await bacaTab(sheetId, info.tab.includes(`_data#${b.usaha_id}`) ? `_data#${b.usaha_id}` : TAB_DATA);
+				const usaha = uraiData(data).perTabel.get('usaha') ?? [];
+				pemilik = normalisasiIzin(String(usaha[0]?.data.pemilik_jid ?? ''));
+			} catch {
+				// Tidak bisa dibaca: buku ini dianggap bukan milik dev.
+			}
+		}
+		if (pemilik && pemilik === dev) milikDev.push(b.usaha_id);
+	}
+
+	if (milikDev.length === 0) {
+		return {
+			ok: false,
+			kode: 'bukan_pemilik',
+			alasan: 'Tidak ada buku di spreadsheet ini yang pemiliknya WA_DEV_NUMBER; pemulihan otomatis hanya untuk pemilik yang sama.',
+		};
+	}
+
+	// Sidik wajib ada untuk setiap buku yang akan dipulihkan: tanpa itu, isi
+	// sheet belum lengkap dan tidak bisa diverifikasi.
+	for (const id of milikDev) {
+		const tab = info.tab.includes(tabStatus(id)) ? tabStatus(id) : TAB_STATUS;
+		let status: Array<Array<unknown>>;
+		try {
+			status = await bacaTab(sheetId, tab);
+		} catch (error) {
+			if (error instanceof SheetsError) return { ok: false, kode: error.kode, alasan: error.message };
+			throw error;
+		}
+		if (!sidikStatus(status)) {
+			return {
+				ok: false,
+				kode: 'tanpa_sidik',
+				alasan: `Tab ${tab} tidak memuat sidik; isi sheet belum lengkap sehingga tidak bisa diverifikasi.`,
+			};
+		}
+	}
+
+	try {
+		const hasil = await terapkanPulihSheet(milikDev, { sheetId });
+		if (!hasil.ok) {
+			return {
+				ok: false,
+				kode: hasil.kode ?? 'gagal',
+				alasan: hasil.alasan,
+				usaha_id: hasil.usaha_id,
+				usaha_ids: hasil.usaha_ids,
+				dilewati: hasil.dilewati,
+			};
+		}
+		// Baru setelah staging terbukti sah: catat penanda supaya boot dan
+		// sinkron berikutnya tahu buku ini memakai spreadsheet itu.
+		for (const id of hasil.usaha_ids ?? milikDev) {
+			simpanPenanda(id, { id: sheetId, url: `https://docs.google.com/spreadsheets/d/${sheetId}/edit` });
+		}
+		return {
+			ok: true,
+			kode: 'siap',
+			usaha_id: hasil.usaha_id,
+			usaha_ids: hasil.usaha_ids,
+			stamp: hasil.stamp,
+			dibuang: hasil.dibuang,
+			dilewati: hasil.dilewati,
+		};
+	} finally {
+		// Tutup database live: pulihkan-boot.mjs harus bisa memindah berkasnya
+		// (Windows mengunci berkas yang masih terbuka).
+		tutupBukuDb();
+	}
+}
+
+// Sheet versi lama: hanya `_data`/`Status` tanpa akhiran, satu buku. Dipakai
+// panel yang belum pernah sinkron setelah pembaruan.
+async function pulihkanSheetLama(sheetId: string): Promise<HasilAutoPulih> {
 	let data: Array<Array<unknown>>;
 	let status: Array<Array<unknown>>;
 	try {
@@ -146,21 +274,16 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 	if (ids.size > 1) {
 		return { ok: false, kode: 'multi_buku', alasan: 'Tab _data memuat lebih dari satu usaha; belum didukung.' };
 	}
-	// Dari penanda, buku yang dimaksud sudah pasti; dari env, satu-satunya usaha
-	// di _data itulah yang dipulihkan.
-	const usahaId = dariEnv ? [...ids][0]! : Number(kunci[0]);
+	const usahaId = [...ids][0]!;
 	if (!Number.isInteger(usahaId) || usahaId <= 0) {
-		return { ok: false, kode: 'penanda_rusak', alasan: 'Isi data/sheets.json tidak bisa dipakai.' };
-	}
-	if (!ids.has(usahaId)) {
-		return { ok: false, kode: 'tidak_cocok', alasan: 'usaha_id di penanda tidak sama dengan isi _data.' };
+		return { ok: false, kode: 'penanda_rusak', alasan: 'Isi tab _data tidak bisa dipakai.' };
 	}
 
 	const dev = normalisasiIzin(process.env.WA_DEV_NUMBER ?? '');
 	if (!dev) {
 		return { ok: false, kode: 'tanpa_dev', alasan: 'WA_DEV_NUMBER kosong; pemulihan otomatis hanya untuk nomor dev.' };
 	}
-	const pemilik = normalisasiIzin(String(usahaSheet[0].data.pemilik_jid ?? ''));
+	const pemilik = normalisasiIzin(String(usahaSheet[0]!.data.pemilik_jid ?? ''));
 	if (pemilik !== dev) {
 		return {
 			ok: false,
@@ -168,7 +291,6 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 			alasan: 'pemilik_jid di sheet bukan WA_DEV_NUMBER; pemulihan otomatis hanya untuk pemilik yang sama.',
 		};
 	}
-
 	if (!sidikStatus(status)) {
 		return {
 			ok: false,
@@ -182,15 +304,9 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 		if (!hasil.ok) {
 			return { ok: false, kode: hasil.kode ?? 'gagal', alasan: hasil.alasan, usaha_id: usahaId };
 		}
-		// Baru setelah staging terbukti sah: catat penanda supaya boot dan
-		// sinkron berikutnya tahu buku ini memakai spreadsheet itu.
-		if (dariEnv) {
-			simpanPenanda(usahaId, { id: sheetId, url: `https://docs.google.com/spreadsheets/d/${sheetId}/edit` });
-		}
+		simpanPenanda(usahaId, { id: sheetId, url: `https://docs.google.com/spreadsheets/d/${sheetId}/edit` });
 		return { ok: true, kode: 'siap', usaha_id: usahaId, stamp: hasil.stamp, dibuang: hasil.dibuang };
 	} finally {
-		// Tutup database live: pulihkan-boot.mjs harus bisa memindah berkasnya
-		// (Windows mengunci berkas yang masih terbuka).
 		tutupBukuDb();
 	}
 }

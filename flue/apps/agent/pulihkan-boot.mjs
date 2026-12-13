@@ -194,7 +194,9 @@ function pulihkanDariSheets(akar, data) {
 	const target = join(data, 'pembukuan.db');
 	const cadangan = join(akar, `pembukuan.sebelum-pulih-${stamp}.db`);
 
-	log(`rencana sheets ditemukan: ${stamp} (${rencana.per_tabel?.length ?? 0} tabel)`);
+	log(`rencana sheets ditemukan: ${stamp} (${rencana.per_tabel?.length ?? 0} tabel, buku ${
+		(rencana.usaha_ids ?? [rencana.usaha_id]).join(', ')
+	})`);
 
 	try {
 		if (existsSync(cadangan)) throw new Error(`cadangan sudah ada: ${cadangan}`);
@@ -215,8 +217,10 @@ function pulihkanDariSheets(akar, data) {
 					stamp,
 					sumber: 'google-sheets',
 					usaha_id: rencana.usaha_id ?? null,
+					usaha_ids: rencana.usaha_ids ?? (rencana.usaha_id ? [rencana.usaha_id] : []),
 					per_tabel: rencana.per_tabel ?? [],
 					sidik: rencana.sidik ?? null,
+					dibuang: rencana.dibuang ?? [],
 					sebelum: `pembukuan.sebelum-pulih-${stamp}.db`,
 					selesai: new Date().toISOString(),
 				},

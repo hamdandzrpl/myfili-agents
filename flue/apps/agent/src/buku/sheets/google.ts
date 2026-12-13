@@ -444,6 +444,29 @@ export async function infoSpreadsheet(id: string): Promise<InfoSpreadsheet> {
 	return keInfo(await minta<Parameters<typeof keInfo>[0]>(url));
 }
 
+// Ganti nama tab. Dipakai SEKALI saat migrasi tab lama (`_data`) ke tab per buku
+// (`_data#1`), supaya pemilik tidak melihat dua tab mirip dan bingung mana yang
+// dipakai. Best-effort: pemanggil mengabaikan `false`.
+//
+// Google minta sheetId numerik, bukan judul, jadi judul dicari dulu.
+export async function gantiNamaTab(id: string, dari: string, ke: string): Promise<boolean> {
+	const url = `${URL_SHEETS}/${encodeURIComponent(id)}?fields=sheets.properties(sheetId,title)`;
+	const info = await minta<{ sheets?: Array<{ properties?: { sheetId?: number; title?: string } }> }>(url);
+	const cari = (judul: string) =>
+		(info.sheets ?? []).find((s) => String(s.properties?.title ?? '') === judul)?.properties?.sheetId;
+	const sheetId = cari(dari);
+	// Tab tujuan sudah ada: jangan menimpa, cukup lewati.
+	if (sheetId === undefined || cari(ke) !== undefined) return false;
+
+	await minta(`${URL_SHEETS}/${encodeURIComponent(id)}:batchUpdate`, {
+		method: 'POST',
+		body: JSON.stringify({
+			requests: [{ updateSheetProperties: { properties: { sheetId, title: ke }, fields: 'title' } }],
+		}),
+	});
+	return true;
+}
+
 // Tambah tab yang belum ada. Tidak pernah menghapus tab: isi tab lama yang tidak
 // dikenal dibiarkan supaya tidak ada data user yang hilang karena perubahan kode.
 export async function pastikanTab(id: string, tab: string[]): Promise<string[]> {
