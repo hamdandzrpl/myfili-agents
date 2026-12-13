@@ -18,6 +18,24 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Pengingat masa aktif server dari Google Sheet (2026-12-13, kesebelas):** modul baru
+  `src/masa-aktif/` (`pengaturan`, `status`, `sumber`, `logika`, `kelola`) membaca **satu baris**
+  milik deployment ini dari tab Google Sheet (`project_id` == `MASA_AKTIF_ID`), menghitung sisa
+  hari, lalu mengantrekan pengingat WhatsApp ke nomor klien. Titik bawaan
+  **H-30/H-14/H-7/H-3/H-1/H-0**; sesudah lewat diulang tiap 3 hari sampai batas 30 hari dengan
+  kalimat "kalau ternyata sudah diperpanjang, abaikan". Identitas pesan
+  `[project_id · nama_agent]` supaya satu nomor bisa menerima beberapa bot. **Sumber kebenaran =
+  sheet**; tanggal tidak bisa diubah lewat chat. Salinan terakhir disimpan di berkas
+  `data/masa-aktif.json` (bukan tabel DB, supaya sidik backup tidak berubah) dan dipakai bila
+  Google gagal; kegagalan sheet memberi tahu dev **sekali per hari**. Penerima:
+  `MASA_AKTIF_PENERIMA`, kalau kosong `WA_IZIN_1`+`WA_IZIN_2`+`WA_DEV_NUMBER`; kolom `penerima`
+  di sheet menimpa. Job dicek tiap menit, mengirim pada `MASA_AKTIF_JAM` (08:00 WIB) dengan kunci
+  harian; `JADWAL_UJI=masa-aktif` + `jalan_job masa-aktif` memeriksa sekarang. Tool khusus nomor
+  dev: `status_masa_aktif`, `cek_masa_aktif`. Flag `MASA_AKTIF_ENABLED` (default **false**).
+  Uji baru `test/uji-masa-aktif.mjs` (**66 cek**, Google ditiru, tanpa jaringan), suite penuh
+  **0 gagal**, build sukses, boot nyata `/healthz` 200. Laporan:
+  `artifacts/2026-12-13-masa-aktif.md`. **Belum diuji di panel**, dan **spreadsheet pemilik masih
+  private (HTTP 401)** sehingga harus dibagikan ke email service account sebagai Viewer.
 - **Salinan pembukuan `.xlsx` ke WhatsApp pemilik (2026-12-13, kesepuluh):** pembukuan kini punya
   **dua** salinan terpisah — (a) cermin Google Sheets (sumber data saat pulih) dan (b) berkas
   `.xlsx` hasil **ekspor Drive** yang dikirim ke WhatsApp pemilik tiap `BACKUP_XLSX_HARI` hari

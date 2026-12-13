@@ -12,6 +12,7 @@ import {
 	type PengirimBerkas,
 } from './kirim/transport.ts';
 import { nomorIzin } from './izin.ts';
+import { ringkasBoot as ringkasMasaAktif } from './masa-aktif/pengaturan.ts';
 
 // Pembungkus tipis di atas antrean kirim (src/kirim/antrean.ts). API publiknya
 // sengaja tetap sama supaya pemanggil lama (jadwal, pembukuan, gaji, devtools)
@@ -70,6 +71,7 @@ export function logFitur(): void {
 			`BUKU=${hidup('BUKU_ENABLED')}`,
 			`BUKU_GAJI=${hidup('BUKU_GAJI')}`,
 			`SHEETS=${hidup('BUKU_SHEETS')}`,
+			`MASA_AKTIF=${hidup('MASA_AKTIF_ENABLED')}`,
 			`BACKUP=${hidup('BACKUP_ENABLED')}`,
 			`DEVTOOLS=${hidup('DEVTOOLS_ENABLED')}`,
 			`VISION=${process.env.CUSTOM_VISION === 'false' ? 'mati' : 'nyala'}`,
@@ -108,6 +110,17 @@ export function logFitur(): void {
 		console.warn(
 			'[fitur] BUKU_SHEETS nyala tapi BUKU_SHEETS_ID dan BUKU_SHEETS_FOLDER_ID kosong: akun robot tidak punya ruang Drive, jadi membuat spreadsheet baru akan ditolak Google (403). Buat spreadsheet sendiri, bagikan ke email robot sebagai Editor, lalu isi BUKU_SHEETS_ID.',
 		);
+	}
+	// Masa aktif: fiturnya bisa nyala tapi tidak pernah mengirim apa pun kalau
+	// ID project atau ID sheet kosong. Sebut di boot, jangan biarkan diam.
+	if (/^(1|true|ya)$/i.test(process.env.MASA_AKTIF_ENABLED?.trim() ?? '')) {
+		console.log(`[fitur] ${ringkasMasaAktif()}`);
+		if (!process.env.MASA_AKTIF_ID?.trim()) {
+			console.warn('[fitur] MASA_AKTIF_ENABLED nyala tapi MASA_AKTIF_ID kosong: pengingat masa aktif tidak akan dikirim.');
+		}
+		if (!process.env.MASA_AKTIF_SHEET_ID?.trim()) {
+			console.warn('[fitur] MASA_AKTIF_ENABLED nyala tapi MASA_AKTIF_SHEET_ID kosong: tidak ada sumber tanggal.');
+		}
 	}
 }
 

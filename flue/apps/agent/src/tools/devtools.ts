@@ -12,6 +12,7 @@ import { daftarJob, jalankanJobSekarang } from '../jadwal.ts';
 import { jalankanJobBackup, type JenisJobBackup } from '../backup/jadwal.ts';
 import { jalankanSheetsSekarang, jalankanXlsxSekarang } from '../buku/sheets/jadwal.ts';
 import { jalankanJenisJadwalSekarang } from '../buku/jadwal.ts';
+import { periksaSekarang as periksaMasaAktifSekarang } from '../masa-aktif/kelola.ts';
 
 // Tool devtools. Semua hanya untuk nomor dev, dan gerbang yang sama diulang di
 // dalam `run` (tool hanya dipasang untuk admin, tapi jangan bergantung pada itu).
@@ -181,7 +182,7 @@ export function jalanJobTool(jid: string) {
 	return defineTool({
 		name: 'jalan_job',
 		description:
-			'Jalankan satu job jadwal sekarang, tanpa menunggu jamnya. Nama job: lihat daftar_job di hasil. Job pembukuan berawalan "buku-", job backup berawalan "backup-" atau "rawat-backup", sinkron Google Sheets: "sheets-sinkron", kirim salinan pembukuan .xlsx ke WhatsApp pemilik: "sheets-xlsx". Pakai saat dev minta memicu rekap/backup/sinkron segera.',
+			'Jalankan satu job jadwal sekarang, tanpa menunggu jamnya. Nama job: lihat daftar_job di hasil. Job pembukuan berawalan "buku-", job backup berawalan "backup-" atau "rawat-backup", sinkron Google Sheets: "sheets-sinkron", kirim salinan pembukuan .xlsx ke WhatsApp pemilik: "sheets-xlsx", pengingat masa aktif hosting: "masa-aktif". Pakai saat dev minta memicu rekap/backup/sinkron/pengingat segera.',
 		input: v.object({
 			nama: v.pipe(v.string(), v.minLength(3), v.maxLength(40)),
 		}),
@@ -229,6 +230,20 @@ export function jalanJobTool(jid: string) {
 							nama_berkas: h.nama ?? null,
 							ukuran: h.ukuran ?? null,
 						})),
+					},
+				};
+			}
+			if (nama === 'masa-aktif') {
+				const hasil = await periksaMasaAktifSekarang();
+				return {
+					output: {
+						ok: hasil.jalan,
+						nama,
+						alasan: hasil.alasan ?? null,
+						sisa_hari: hasil.sisa_hari ?? null,
+						terkirim_ke: hasil.terkirim ?? 0,
+						dari_salinan_terakhir: hasil.dari_cadangan ?? false,
+						pesan: hasil.teks ?? null,
 					},
 				};
 			}

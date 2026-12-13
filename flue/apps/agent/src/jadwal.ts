@@ -27,6 +27,10 @@ import {
 	periksaJadwalXlsx,
 } from './buku/sheets/jadwal.ts';
 import { rawatSampah } from './backup/reset.ts';
+import {
+	periksaJadwalMasaAktif,
+	periksaSekarang as periksaMasaAktifSekarang,
+} from './masa-aktif/kelola.ts';
 import { sekarangWib } from './waktu.ts';
 
 // Jadwal di dalam proses. Flue tidak punya scheduler sendiri; pola resminya
@@ -244,6 +248,16 @@ function periksa(awal = false): void {
 		tandai: (kunci) => tulisJob(kunci, kunci),
 	}).catch((error) => {
 		console.error('[jadwal] gagal memeriksa jadwal xlsx:', error);
+	});
+
+	// Pengingat masa aktif server dari Google Sheet. Modulnya sendiri yang tahu
+	// apakah MASA_AKTIF_ENABLED menyala; saat mati fungsi ini langsung kembali.
+	void periksaJadwalMasaAktif(d, {
+		awal,
+		sudahJalan: (kunci) => bacaJob(kunci) === kunci,
+		tandai: (kunci) => tulisJob(kunci, kunci),
+	}).catch((error) => {
+		console.error('[jadwal] gagal memeriksa masa aktif:', error);
 	});
 }
 
@@ -470,6 +484,18 @@ export function mulaiJadwal(app: Fetcher): void {
 						hasil.jalan
 							? `[jadwal] uji sheets-xlsx: ${n} berkas diantrekan`
 							: `[jadwal] uji sheets-xlsx dilewati (${hasil.alasan})`,
+					);
+				});
+				return;
+			}
+			// Pengingat masa aktif: JADWAL_UJI=masa-aktif memeriksa sekarang,
+			// tanpa menunggu jam kirim. Titik yang sudah terkirim tetap dilewati.
+			if (uji === 'masa-aktif') {
+				void periksaMasaAktifSekarang().then((hasil) => {
+					console.log(
+						hasil.jalan
+							? `[jadwal] uji masa-aktif: sisa ${hasil.sisa_hari ?? '?'} hari, ${hasil.terkirim ?? 0} nomor`
+							: `[jadwal] uji masa-aktif dilewati (${hasil.alasan})`,
 					);
 				});
 				return;

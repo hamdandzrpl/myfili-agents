@@ -15,7 +15,29 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `Branch kerja` di bagian 0 dan blok STATUS BRANCH di `AGENTS.md`, `docs/STATUS.md`,
 > `docs/RULES.md`, `docs/NEXT-SESSION.md` menjadi "BEBAS — boleh commit ke main lagi".
 
-> **Pembaruan terakhir: 2026-12-13 (kesembilan).** **Backup memori menggantikan `.abk` tiap jam.**
+> **Pembaruan terakhir: 2026-12-13 (kesebelas).** **Pengingat masa aktif server dari Google Sheet.**
+> Modul baru `src/masa-aktif/` (`pengaturan`, `status`, `sumber`, `logika`, `kelola`). Membaca **satu
+> baris** milik deployment ini dari tab Google Sheet (`project_id` == `MASA_AKTIF_ID`), menghitung
+> sisa hari, lalu mengantrekan pengingat WhatsApp ke nomor klien. Titik bawaan
+> **H-30/H-14/H-7/H-3/H-1/H-0** (`MASA_AKTIF_HARI`); sesudah lewat diulang tiap 3 hari sampai batas
+> 30 hari, kalimatnya menyuruh **abaikan kalau sudah diperpanjang**. Identitas pesan
+> `[project_id · nama_agent]`. Sumber kebenaran = **sheet**; tanggal **tidak** bisa diubah lewat chat.
+> Hasil bacaan disalin ke berkas `data/masa-aktif.json` (bukan tabel DB — supaya sidik backup tidak
+> berubah) dan dipakai sebagai cadangan bila Google gagal; kegagalan sheet memberi tahu dev **sekali
+> per hari**. Penerima: `MASA_AKTIF_PENERIMA`, kalau kosong `WA_IZIN_1`+`WA_IZIN_2`+`WA_DEV_NUMBER`;
+> kolom `penerima` di sheet menimpa. Job dicek tiap menit, mengirim pada `MASA_AKTIF_JAM` (08:00 WIB)
+> dengan kunci harian; `JADWAL_UJI=masa-aktif` dan `jalan_job masa-aktif` memeriksa sekarang. Dua tool
+> khusus nomor dev: `status_masa_aktif`, `cek_masa_aktif`. Flag **`MASA_AKTIF_ENABLED=false`** (default
+> mati). Env baru: `MASA_AKTIF_ID`, `_NAMA`, `_SHEET_ID`, `_TAB`, `_HARI`, `_JAM`, `_LEWAT_HARI`,
+> `_LEWAT_MAKS`, `_PENERIMA`, `_KONTAK`. Bukti: `test/uji-masa-aktif.mjs` (**66 cek**, Google ditiru)
+> + suite penuh **0 gagal**, `npx vite build` sukses, boot nyata `/healthz` 200 + log
+> `[masa-aktif] "agent-fili-01" (Fili): sheet MasaAktif, titik 30/14/7/3/1/0, jam 08:00 WIB, ...`.
+> Laporan: `artifacts/2026-12-13-masa-aktif.md`. **Belum diuji di panel**, dan **spreadsheet pemilik
+> masih private (HTTP 401 di semua bentuk ekspor publik)** — harus dibagikan ke email service account
+> (lihat `status_sheets`) sebagai **Viewer** dulu. Tindakan panel: isi blok `MASA_AKTIF_*` di `.env`,
+> restart, cek log boot, lalu kirim "cek masa aktif" dari nomor dev.
+>
+> **Pembaruan 2026-12-13 (kesembilan).** **Backup memori menggantikan `.abk` tiap jam.**
 > Pembukuan sudah punya cermin Google Sheets, jadi paket `.abk` tiap jam hanya menduplikasi
 > `pembukuan.db` + `flue.db` + seluruh arsip chat. Mode paket baru **`memori`**
 > (`src/backup/memori.ts`): isinya `data/agent.db` (salinan `VACUUM INTO`, lalu `DELETE FROM arsip`

@@ -122,6 +122,28 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Pengingat masa aktif server dari Google Sheet (2026-12-13 kesebelas)**: modul baru
+  `src/masa-aktif/` (`pengaturan`, `status`, `sumber`, `logika`, `kelola`) membaca **satu baris**
+  milik deployment ini dari tab Google Sheet (`project_id` dicocokkan dengan `MASA_AKTIF_ID`),
+  menghitung sisa hari, lalu mengantrekan pengingat WhatsApp ke nomor klien. Titik bawaan
+  **H-30/H-14/H-7/H-3/H-1/H-0** (`MASA_AKTIF_HARI`); sesudah lewat diulang tiap 3 hari
+  (`MASA_AKTIF_LEWAT_HARI`) sampai batas 30 hari (`MASA_AKTIF_LEWAT_MAKS`), dengan kalimat
+  "kalau ternyata sudah diperpanjang, abaikan — mungkin tanggal di catatan belum diperbarui".
+  Identitas pesan `[project_id · nama_agent]` supaya satu nomor bisa menerima beberapa bot.
+  Sumber kebenaran tetap **sheet**; tanggal **tidak** bisa diubah lewat chat. Hasil bacaan disalin
+  ke berkas `data/masa-aktif.json` (bukan tabel DB, supaya sidik backup tidak berubah) dan dipakai
+  sebagai cadangan kalau Google gagal; kegagalan sheet memberi tahu dev **sekali per hari**.
+  Penerima: `MASA_AKTIF_PENERIMA`, kalau kosong `WA_IZIN_1`+`WA_IZIN_2`+`WA_DEV_NUMBER`; kolom
+  `penerima` di sheet menimpa. Job dicek tiap menit, mengirim pada `MASA_AKTIF_JAM` (bawaan 08:00
+  WIB) dengan kunci harian; `JADWAL_UJI=masa-aktif` dan `jalan_job masa-aktif` memeriksa sekarang.
+  Dua tool khusus nomor dev: `status_masa_aktif`, `cek_masa_aktif`. Flag
+  **`MASA_AKTIF_ENABLED=false`** (default mati). Env: `MASA_AKTIF_ID`, `MASA_AKTIF_NAMA`,
+  `MASA_AKTIF_SHEET_ID`, `MASA_AKTIF_TAB`, `MASA_AKTIF_HARI`, `MASA_AKTIF_JAM`,
+  `MASA_AKTIF_LEWAT_HARI`, `MASA_AKTIF_LEWAT_MAKS`, `MASA_AKTIF_PENERIMA`, `MASA_AKTIF_KONTAK`.
+  Uji baru `test/uji-masa-aktif.mjs` (**66 cek**, Google ditiru), suite penuh **0 gagal**,
+  build sukses, boot nyata `/healthz` 200 + log `[masa-aktif] ...`. Laporan:
+  `artifacts/2026-12-13-masa-aktif.md`. **Belum diuji di panel** dan **sheet pemilik masih
+  private (HTTP 401)** — harus dibagikan ke email service account sebagai Viewer.
 - **Salinan pembukuan `.xlsx` ke WhatsApp pemilik (2026-12-13 kesepuluh)**: lanjutan backup memori.
   Sekarang ada dua salinan terpisah: (a) pembukuan → spreadsheet cermin Google Sheets, dan pemilik
   menerima **berkas `.xlsx` hasil ekspor Drive** (`GET drive/v3/files/<id>/export`, MIME
@@ -521,7 +543,18 @@ sudah ada.
   `BUKU_SHEETS_FOLDER_ID` (opsional; ID folder Drive yang dibagikan ke robot, bot
   membuat spreadsheet lalu memindahkannya ke sana),
   `BUKU_SHEETS_MENIT` (default 15; `0` = hanya lewat perintah chat),
-  `BUKU_SHEETS_BAGIKAN` (email pemilik yang diberi akses, pisah koma).
+  `BUKU_SHEETS_BAGIKAN` (email pemilik yang diberi akses, pisah koma),
+  `MASA_AKTIF_ENABLED` (default false; menyalakan pengingat masa aktif server),
+  `MASA_AKTIF_ID` (ID project, dicocokkan dengan kolom `project_id` di sheet),
+  `MASA_AKTIF_NAMA` (opsional; kosong = pakai nama panggilan bot),
+  `MASA_AKTIF_SHEET_ID` (ID atau URL spreadsheet tracker),
+  `MASA_AKTIF_TAB` (default `MasaAktif`),
+  `MASA_AKTIF_HARI` (default `30,14,7,3,1,0`; titik pengingat dalam hari),
+  `MASA_AKTIF_JAM` (default 8; jam kirim WIB, satu kali sehari),
+  `MASA_AKTIF_LEWAT_HARI` (default 3; ulang tiap N hari sesudah tanggal lewat),
+  `MASA_AKTIF_LEWAT_MAKS` (default 30; berhenti setelah N hari lewat),
+  `MASA_AKTIF_PENERIMA` (opsional; kosong = WA_IZIN_1/WA_IZIN_2/WA_DEV_NUMBER),
+  `MASA_AKTIF_KONTAK` (opsional; nomor yang disebut di pesan; kosong = WA_DEV_NUMBER).
 - Kontrak API Flue yang dipakai: `docs/FLUE-CONTRACT.md`.
 
 ## Dokumen

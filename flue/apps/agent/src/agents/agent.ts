@@ -83,7 +83,9 @@ import {
 	sinkronSheetsTool,
 	statusSheetsTool,
 } from '../tools/sheets.ts';
-import { sheetsAktif } from '../buku/sheets/google.ts';import {
+import { cekMasaAktifTool, statusMasaAktifTool } from '../tools/masa-aktif.ts';
+import { sheetsAktif } from '../buku/sheets/google.ts';
+import {
 	bersihkanBerkasTool,
 	batalRestartTool,
 	diagnosaTool,
@@ -331,6 +333,8 @@ export function Agent({ id }: AgentProps) {
 			useTool(matikanServerTool(jid));
 			useTool(jalanJobTool(jid));
 			useTool(bersihkanBerkasTool(jid));
+			useTool(statusMasaAktifTool(jid));
+			useTool(cekMasaAktifTool(jid));
 		}
 	}
 
