@@ -11,6 +11,19 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Pemulihan sheet yang macet total diperbaiki (2026-12-13, lanjutan):** setelah perbaikan cermin
+  di bawah, ternyata **tetap tidak bisa pulih** di panel. Sebabnya lingkaran mati: sheet berisi
+  baris yatim → pemulihan ditolak; sinkron tidak bisa membersihkan sheet karena sinkron butuh
+  daftar buku dari database, dan database kosong. Log panel 2026-12-13 membuktikannya (dua boot,
+  pesan identik, nol baris `tersinkron`). Perbaikan di `src/buku/sheets/pulihkan.ts`:
+  `buangAnakYatim()` membuang baris anak yang induknya tidak ada di sheet **sebelum** disisip,
+  mencatatnya, dan melaporkannya (tool + log boot), bukan membatalkan seluruh pemulihan. Pagar
+  diganti dengan hitungan yang tetap mengikat: jumlah baris `_data` sebelum dibersihkan harus
+  sama dengan `jumlah_baris_data` di `Status`, dan jumlah `jurnal` harus sama dengan
+  `jumlah_jurnal`. Baris sah yang hilang **tetap ditolak**. Uji bagian 15 `uji-sheets.mjs`
+  diperluas (+6 cek, 109 total). Suite **2665 LULUS / 0 GAGAL**, build sukses, boot nyata
+  `/healthz` 200. Laporan: `artifacts/2026-12-13-cermin-jurnal-baris-buku-lain.md`.
+  **Belum diuji di panel.**
 - **"Melanggar relasi antar tabel" saat pulih dari Sheets diperbaiki (2026-12-13):** pemulihan
   otomatis ditolak dengan `16 baris melanggar relasi`, padahal pemilik tidak menyentuh apa pun.
   Akar masalah bukan di spreadsheet, tapi di **cermin**: `jurnal_baris` tidak punya kolom

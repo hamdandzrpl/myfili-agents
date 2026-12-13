@@ -813,9 +813,12 @@ mengubah `labaRugi()` agar memuat akun aset (itu akan merusak laporan laba rugi)
 - **Konsekuensi:** tabel baru yang tidak punya `usaha_id` **wajib** didaftarkan di `LEWAT_INDUK`
   (kalau punya induk) atau di `TABEL_GLOBAL` (kalau benar-benar global). Kalau lupa, tabelnya
   dilewati dan muncul peringatan `[sheets] lewati tabel ...`, bukan diam-diam menulis data asing.
-- **Pemulihan sheet lama:** sheet yang sudah terlanjur berisi baris buku lain tetap akan ditolak
-  sampai ditulis ulang. Jalankan `sinkron_sheets` dulu, baru pulihkan.
-- Diuji bagian 14 `test/uji-sheets.mjs`. Laporan:
+- **Pemulihan sheet lama:** sheet yang sudah terlanjur berisi baris buku lain tetap bisa dipulihkan.
+  Baris anak yang induknya tidak ada di sheet **dibuang dan dilaporkan**, bukan membatalkan seluruh
+  pemulihan. Pagarnya bukan lagi sidik (sidik Status versi lama ikut menghitung baris yatim), tapi
+  hitungan: jumlah baris `_data` sebelum dibersihkan harus sama dengan `jumlah_baris_data`, dan
+  jumlah `jurnal` harus sama dengan `jumlah_jurnal`. Baris sah yang hilang tetap ditolak.
+- Diuji bagian 14 dan 15 `test/uji-sheets.mjs`. Laporan:
   `artifacts/2026-12-13-cermin-jurnal-baris-buku-lain.md`.
 
 ## Prinsip tetap

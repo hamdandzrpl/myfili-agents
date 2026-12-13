@@ -107,6 +107,48 @@ Sheet yang sekarang masih berisi baris buku lain. Urutannya:
 3. Baru pemulihan akan lolos. Sheet lama yang belum ditulis ulang tetap akan ditolak — itu
    memang disengaja, karena isinya memang tidak konsisten.
 
+## Tambahan: kenapa langkah 2 di atas ternyata mustahil (2026-12-13 lanjutan)
+
+Langkah "sinkron ulang dulu" **tidak bisa dijalankan** saat database kosong. Sinkron membaca
+daftar buku dari database (`daftarUsaha()`); database kosong = daftar kosong = tidak ada yang
+diunggah, tanpa log apa pun. Jadi urutan di atas hanya berlaku kalau database masih berisi data.
+Di panel, database kosong **dan** sheet kotor, sehingga:
+
+- pemulihan ditolak karena sheet memuat baris yatim,
+- sinkron tidak bisa membersihkan sheet karena database kosong,
+- dan tidak ada jalur ketiga.
+
+Itu lingkaran mati: server tidak akan pernah bisa pulih sendiri, berapa kali pun di-restart.
+Terbukti dari log panel 2026-12-13: dua boot (06:35 dan 06:36) menghasilkan pesan identik, dan
+tidak ada satu pun baris `[sheets] ... tersinkron`.
+
+### Perbaikan: baris yatim dibuang, bukan membatalkan seluruh pemulihan
+
+`src/buku/sheets/pulihkan.ts`:
+
+1. `buangAnakYatim()` — sebelum menyisip, setiap baris anak yang nilai kunci asingnya tidak ada
+   di baris induk **dibuang** dan dicatat. Induk dibaca dari `PRAGMA foreign_key_list`, jadi tabel
+   baru ikut terlindungi tanpa didaftarkan. Diulang sampai 3 putaran supaya cucu (mis.
+   `payroll` → `payroll_baris`) ikut bersih saat induknya dibuang.
+2. **Pagar pengganti** (penting, ini yang menjaga agar tidak jadi longgar): karena tab `Status`
+   ditulis cermin versi lama yang ikut menghitung baris yatim, sidiknya tidak mungkin cocok lagi.
+   Pembanding yang dipakai adalah hitungan yang benar-benar mengikat:
+   - jumlah baris `_data` **sebelum** dibersihkan harus sama dengan `jumlah_baris_data` di
+     `Status`;
+   - jumlah baris `jurnal` harus sama dengan `jumlah_jurnal` di `Status`.
+
+   Kalau ada baris sah yang hilang (sheet terpotong, seseorang menghapus baris), salah satu
+   hitungan itu tidak cocok dan pemulihan **tetap ditolak**. Yang dimaafkan hanya baris yatim.
+3. Hasil (`dibuang`) dilaporkan ke pemanggil: tool `pulihkan_dari_sheets` menambahkan satu
+   kalimat ("N baris sisa cermin lama dibuang ..."), dan `boot.mjs` mencetak hal yang sama di log.
+
+Uji `uji-sheets.mjs` bagian 15 diperluas (6 cek): sheet berisi baris yatim tetap bisa dipulihkan,
+baris yatim tidak masuk database, baris sah tetap utuh (2 baris per jurnal), dan **baris sah yang
+hilang tetap ditolak** dengan alasan yang menyebut jumlah baris.
+
+Suite penuh: **2665 LULUS / 0 GAGAL**, `uji-sheets.mjs` 109 cek lulus, `npx vite build` sukses,
+boot nyata `/healthz` 200.
+
 ## Belum diuji
 
 - Belum diuji di panel dengan Google sungguhan.
