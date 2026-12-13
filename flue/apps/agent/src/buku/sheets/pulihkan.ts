@@ -268,10 +268,26 @@ export async function terapkanPulihSheet(
 				throw error;
 			}
 
-			const pelanggaran = k.prepare('PRAGMA foreign_key_check').all();
+			const pelanggaran = k.prepare('PRAGMA foreign_key_check').all() as Array<{
+				table?: string;
+				parent?: string;
+			}>;
 			if (pelanggaran.length > 0) {
+				// Sebut tabelnya: pesan "16 baris" saja tidak memberi tahu pemilik
+				// apa yang harus diperiksa. Dikelompokkan per tabel anak + induk.
+				const per = new Map<string, number>();
+				for (const p of pelanggaran) {
+					const kunci = `${p.table ?? '?'} -> ${p.parent ?? '?'}`;
+					per.set(kunci, (per.get(kunci) ?? 0) + 1);
+				}
+				const rincian = [...per.entries()]
+					.sort((a, b) => b[1] - a[1])
+					.map(([kunci, n]) => `${kunci} (${n})`)
+					.join(', ');
 				throw new Error(
-					`Data sheet melanggar relasi antar tabel (${pelanggaran.length} baris). Pemulihan dibatalkan.`,
+					`Data sheet melanggar relasi antar tabel (${pelanggaran.length} baris): ${rincian}. ` +
+						'Pemulihan dibatalkan. Jalankan sinkron_sheets dulu supaya sheet ditulis ulang ' +
+						'dari database yang sekarang, lalu ulangi pemulihan.',
 				);
 			}
 		} finally {

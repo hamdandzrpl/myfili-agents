@@ -7,7 +7,27 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **Pembaruan terakhir: 2026-12-12 (kelima).** **Berkas ekspor tidak sampai: alamat kirim
+> **Pembaruan terakhir: 2026-12-13.** **"Melanggar relasi antar tabel (16 baris)" saat pulih
+> dari Sheets: bukan spreadsheet-nya, tapi cerminnya.** Pemilik tidak menyentuh apa pun, jadi
+> dugaan "ada yang mengedit sheet" salah. `jurnal_baris` tidak punya kolom `usaha_id` dan dulu
+> **tidak** terdaftar di `LEWAT_INDUK` (`src/buku/sheets/sinkron.ts`), sehingga `barisUsaha()`
+> jatuh ke cabang "semua baris" dan menulis `jurnal_baris` dari **semua buku** ke sheet satu buku.
+> Saat dipulihkan, `PRAGMA foreign_key_check` menemukan induknya tidak ada -> ditolak. Angka 16
+> cocok dengan jumlah baris jurnal buku lain saat itu. Perbaikan:
+> - `jurnal_baris: { kolom: 'jurnal_id', induk: 'jurnal' }` masuk `LEWAT_INDUK`.
+> - Cabang "semua baris" tidak lagi default: hanya `TABEL_GLOBAL` (= `kunci_job`). Tabel tanpa
+>   `usaha_id` yang tidak terdaftar kini **dilewati** dengan peringatan, bukan menulis data asing.
+> - Pesan `foreign_key_check` di `pulihkan.ts` menyebut `tabel anak -> induk (n)` + langkah
+>   perbaikan ("jalankan sinkron_sheets dulu").
+> Uji baru 11 cek di `test/uji-sheets.mjs` bagian 14 (dua buku, cermin per buku, sinkron +
+> pemulihan lolos). Bukti uji menangkap bug: entri `jurnal_baris` dihapus sementara -> 4 GAGAL.
+> Suite **2657 LULUS / 0 GAGAL / 43 dilewati**, `npx vite build` sukses. Laporan:
+> `artifacts/2026-12-13-cermin-jurnal-baris-buku-lain.md`.
+> **Tindakan panel:** sheet yang sekarang masih salah; sinkron ulang dulu (`sinkron_sheets`,
+> memakai `paksa: true`) supaya `_data` ditulis ulang, baru pemulihan lolos. **Belum diuji di
+> panel.**
+>
+> **Pembaruan 2026-12-12 (kelima).** **Berkas ekspor tidak sampai: alamat kirim
 > salah.** Screenshot panel 19:29: teks "sedang dikirim sebagai PNG/XLSX" sampai, berkasnya
 > tidak. Log panel: `[kirim] gagal kirim teks, dicoba lagi nanti: bad-request data=400` berulang
 > dengan jeda 15s→30s→60s→120s (itu jeda percobaan ulang, bukan kiriman baru).
@@ -28,7 +48,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > **Belum diuji di panel dengan chat nyata.** Masalah sesi panel (`Over 2000 messages into the
 > future`, `init queries`) TIDAK disentuh: itu `auth_state/` tidak sehat, perlu pairing ulang.
 >
-> **Pembaruan terakhir: 2026-12-12 (keempat).** **Jeda kirim dihapus + kabar gagal ke user.**
+> **Pembaruan 2026-12-12 (keempat).** **Jeda kirim dihapus + kabar gagal ke user.**
 > Keluhan panel: "file ekspor tidak masuk chat" dan "respons terasa lambat karena jeda 5 detik".
 > Yang dikerjakan sesi ini:
 > - `src/kirim/antrean.ts`: **jeda per tujuan dihapus** — `KIRIM_JEDA_MS` bawaan **0**. Pelipatan
@@ -52,7 +72,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > - Kalau `.env` panel masih memuat `KIRIM_JEDA_MS=5000`, **hapus baris itu** (atau jadikan komentar);
 >   env mengalahkan bawaan kode, jadi angka 5000 akan tetap memperlambat semua kiriman.
 >
-> **Pembaruan terakhir: 2026-12-12 (kesembilan) — BACA INI DULU.** **Dashboard "Belum ada
+> **Pembaruan 2026-12-12 (kesembilan).** **Dashboard "Belum ada
 > pengeluaran bulan ini" diperbaiki.** Gambar dashboard bilang belum ada pengeluaran padahal
 > 5 transaksi kategori Pembelian (Persediaan 1301, tipe **aset**) total Rp2.977.000 tercatat dan
 > kartu kas minus. Akarnya: blok pengeluaran memakai `labaRugi().beban_akun` yang hanya memuat
@@ -62,11 +82,11 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > **2646 LULUS / 0 GAGAL**, build sukses. Rincian:
 > `artifacts/2026-12-12-dashboard-pengeluaran-persediaan.md`.
 >
-> **Pembaruan terakhir: 2026-12-12 (kedelapan).** **Berkas ekspor tidak sampai diperbaiki**
+> **Pembaruan 2026-12-12 (kedelapan).** **Berkas ekspor tidak sampai diperbaiki**
 > (satu alamat kirim untuk teks + berkas lewat tabel `alamat_kirim`). Rincian:
 > `artifacts/2026-12-12-alamat-kirim-berkas.md`.
 >
-> **Pembaruan terakhir: 2026-12-12 (ketujuh).** **Boot mati diam-diam diperbaiki.**
+> **Pembaruan 2026-12-12 (ketujuh).** **Boot mati diam-diam diperbaiki.**
 > Di panel, setelah `[pulih] selesai` server langsung "marked as offline" tanpa pesan. Diagnosis
 > lengkap: `artifacts/2026-12-12-boot-mati-diam-diam.md`. Ringkas:
 > - **Penukaran DB bukan penyebab.** Direproduksi lokal dengan kondisi panel (DB lama ada tapi
@@ -86,7 +106,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 >   diperbaiki adalah jalur pelaporannya; pesan aslinya baru akan terlihat setelah zip ini dipakai.
 >   Kalau console masih kosong, baca `logs/galat-<tanggal>.log` di File Manager.
 >
-> **Pembaruan terakhir: 2026-12-12 (keenam).** **Auto-pulih Sheets saat boot + pesan
+> **Pembaruan 2026-12-12 (keenam).** **Auto-pulih Sheets saat boot + pesan
 > `belum_ada` diperbaiki.** Lubang dari diagnosis `artifacts/2026-12-12-diagnosis-buku-hilang.md`
 > ditutup: saat `usaha` = 0 semua tool Sheets tidak terpasang, jadi pemulihan tidak bisa dipakai
 > justru saat paling dibutuhkan. Modul baru `src/buku/sheets/auto-pulih.ts` dipanggil `boot.mjs`
@@ -106,7 +126,7 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `BUKU_SHEETS_ID=<ID spreadsheet>`, `WA_DEV_NUMBER` = nomor pemilik yang sama dengan di sheet,
 > lalu restart. Panduan: `docs/GOOGLE-SHEETS.md` §9b.
 >
-> **Pembaruan terakhir: 2026-12-12 (kelima).** **Google Sheets v1 (spreadsheet dibuat pemilik, bot mengisi 4 tab,
+> **Pembaruan 2026-12-12 (kelima).** **Google Sheets v1 (spreadsheet dibuat pemilik, bot mengisi 4 tab,
 > data lengkap terlihat di `_data`). Lalu pemilik mengubah sedikit konfigurasi,
 > **redeploy**, dan bot menjawab "di nomor ini belum ada buku".
 >

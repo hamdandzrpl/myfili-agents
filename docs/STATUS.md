@@ -1,6 +1,6 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-12 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-13 (Asia/Jakarta)**.
 
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang
 relevan; jangan biarkan status basi.
@@ -11,6 +11,21 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **"Melanggar relasi antar tabel" saat pulih dari Sheets diperbaiki (2026-12-13):** pemulihan
+  otomatis ditolak dengan `16 baris melanggar relasi`, padahal pemilik tidak menyentuh apa pun.
+  Akar masalah bukan di spreadsheet, tapi di **cermin**: `jurnal_baris` tidak punya kolom
+  `usaha_id` dan dulu tidak terdaftar sebagai tabel anak, jadi ia jatuh ke cabang "semua baris"
+  dan **seluruh baris jurnal dari semua buku** ikut tertulis ke sheet satu buku. Saat sheet itu
+  dipulihkan, `PRAGMA foreign_key_check` menemukan induknya tidak ada → ditolak. Ini juga sebabnya
+  angka "16 baris" muncul di panel: buku lain punya 16 baris jurnal. Perbaikan di
+  `src/buku/sheets/sinkron.ts`: `jurnal_baris` masuk `LEWAT_INDUK`, dan tabel yang tidak punya
+  `usaha_id` maupun induk penyaring kini **dilewati dengan peringatan** (daftar putih
+  `TABEL_GLOBAL` hanya `kunci_job`), bukan lagi menulis semua baris. Pesan galat di
+  `pulihkan.ts` kini menyebut tabel dan induknya, bukan hanya jumlah baris. Uji baru 11 cek di
+  `test/uji-sheets.mjs` (bagian 14). Suite **2657 LULUS / 0 GAGAL**, build sukses.
+  Laporan: `artifacts/2026-12-13-cermin-jurnal-baris-buku-lain.md`.
+  **Tindakan di panel:** sinkron ulang dulu (`sinkron_sheets`) supaya sheet ditulis ulang dari
+  database yang benar, baru pemulihan akan lolos. **Belum diuji di panel.**
 - **Dashboard "Belum ada pengeluaran bulan ini" diperbaiki (2026-12-12, kesembilan):** gambar
   dashboard menampilkan "Belum ada pengeluaran bulan ini" padahal 5 transaksi kategori Pembelian
   (Persediaan 1301, tipe **aset**) total Rp2.977.000 sudah tercatat; kartu kas malah minus.

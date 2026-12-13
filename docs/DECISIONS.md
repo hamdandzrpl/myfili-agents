@@ -799,6 +799,25 @@ sumbernya untuk periode.
 mengubah `labaRugi()` agar memuat akun aset (itu akan merusak laporan laba rugi). Diuji
 `test/uji-dashboard.mjs`. Laporan: `artifacts/2026-12-12-dashboard-pengeluaran-persediaan.md`.
 
+## 2026-12-13 — Cermin satu buku tidak boleh memuat baris buku lain
+
+- **Keputusan:** `jurnal_baris` masuk `LEWAT_INDUK` di `src/buku/sheets/sinkron.ts`; tabel yang
+  tidak punya `usaha_id` dan tidak punya induk penyaring **dilewati dengan peringatan**; daftar
+  putih `TABEL_GLOBAL` hanya memuat `kunci_job`.
+- **Alasan:** satu spreadsheet = satu buku. `jurnal_baris` tidak punya kolom `usaha_id`; dulu ia
+  tidak terdaftar sebagai tabel anak, sehingga jatuh ke cabang "semua baris" dan seluruh baris
+  jurnal dari **semua buku** ikut tertulis. Saat sheet dipulihkan, `PRAGMA foreign_key_check`
+  menemukan induknya tidak ada dan pemulihan ditolak ("melanggar relasi antar tabel") padahal
+  pemilik tidak menyentuh apa pun. Itu juga sebabnya angka "16 baris" muncul: buku lain punya 16
+  baris jurnal.
+- **Konsekuensi:** tabel baru yang tidak punya `usaha_id` **wajib** didaftarkan di `LEWAT_INDUK`
+  (kalau punya induk) atau di `TABEL_GLOBAL` (kalau benar-benar global). Kalau lupa, tabelnya
+  dilewati dan muncul peringatan `[sheets] lewati tabel ...`, bukan diam-diam menulis data asing.
+- **Pemulihan sheet lama:** sheet yang sudah terlanjur berisi baris buku lain tetap akan ditolak
+  sampai ditulis ulang. Jalankan `sinkron_sheets` dulu, baru pulihkan.
+- Diuji bagian 14 `test/uji-sheets.mjs`. Laporan:
+  `artifacts/2026-12-13-cermin-jurnal-baris-buku-lain.md`.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.

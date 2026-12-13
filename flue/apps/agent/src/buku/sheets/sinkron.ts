@@ -92,11 +92,27 @@ export function tabelCermin(): string[] {
 }
 
 // Tabel anak tidak punya kolom usaha_id; barisnya disaring lewat induknya.
+//
+// WAJIB lengkap: setiap tabel cermin yang tidak punya `usaha_id` dan punya
+// induk harus terdaftar di sini. Kalau terlewat, tabel itu jatuh ke cabang
+// "tanpa penyaring" dan SEMUA baris dari SEMUA buku ikut tercermin. Itu bukan
+// sekadar salah hitung: sheet berisi baris anak milik buku lain, dan saat
+// dipulihkan `PRAGMA foreign_key_check` menemukan induknya tidak ada, sehingga
+// pemulihan ditolak dengan "melanggar relasi antar tabel" padahal pemilik tidak
+// menyentuh apa pun. Kasus nyata: `jurnal_baris` pernah terlewat.
 const LEWAT_INDUK: Record<string, { kolom: string; induk: string }> = {
+	jurnal_baris: { kolom: 'jurnal_id', induk: 'jurnal' },
 	absensi: { kolom: 'karyawan_id', induk: 'karyawan' },
 	pinjaman: { kolom: 'karyawan_id', induk: 'karyawan' },
 	payroll_baris: { kolom: 'payroll_id', induk: 'payroll' },
 };
+
+// Satu-satunya tabel yang memang global (tidak dimiliki satu buku) dan boleh
+// dicerminkan utuh. Daftar putih, bukan daftar hitam: tabel lain yang tidak
+// punya usaha_id DAN tidak punya induk penyaring adalah tanda ada yang lupa
+// didaftarkan di LEWAT_INDUK, jadi lebih baik dilewati dengan peringatan
+// daripada menulis baris buku lain ke sheet satu buku.
+const TABEL_GLOBAL = new Set(['kunci_job']);
 
 function barisUsaha(k: DatabaseSync, tabel: string, usahaId: number): Array<Record<string, unknown>> {
 	const kolom = kolomTabel(k, tabel);
@@ -121,7 +137,15 @@ function barisUsaha(k: DatabaseSync, tabel: string, usahaId: number): Array<Reco
 	}
 
 	// Tabel global tanpa usaha_id (mis. kunci_job): semua baris.
-	return k.prepare(`SELECT * FROM ${tabel} ORDER BY rowid`).all() as Array<Record<string, unknown>>;
+	if (TABEL_GLOBAL.has(tabel)) {
+		return k.prepare(`SELECT * FROM ${tabel} ORDER BY rowid`).all() as Array<Record<string, unknown>>;
+	}
+
+	// Sampai di sini berarti tabel tidak punya usaha_id, tidak punya induk yang
+	// bisa dipakai menyaring, dan bukan tabel global. Jangan cerminkan: barisnya
+	// tidak bisa dipastikan milik buku ini.
+	console.warn(`[sheets] lewati tabel ${tabel}: tidak punya usaha_id maupun induk penyaring.`);
+	return [];
 }
 
 function jsonAman(b: Record<string, unknown>): string {

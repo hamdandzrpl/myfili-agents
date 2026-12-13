@@ -230,7 +230,7 @@ globalThis.fetch = async (url, init = {}) => {
 // Impor modul SETELAH fetch tiruan terpasang
 // ---------------------------------------------------------------------------
 
-const { aturUsahaTool, catatTransaksiTool } = await import('../src/tools/buku.ts');
+const { aturUsahaTool, catatTransaksiTool, pilihBukuTool } = await import('../src/tools/buku.ts');
 const { koneksiBuku, tutupBukuDb } = await import('../src/buku/db.ts');
 const { hitungSidik } = await import('../src/backup/sidik.ts');
 const google = await import('../src/buku/sheets/google.ts');
@@ -638,6 +638,82 @@ bagian('13. BUKU_SHEETS=false tidak menyentuh Google');
 	const semua = await sinkron.sinkronSemua();
 	cek('sinkronSemua kosong saat mati', semua.length === 0, semua.length);
 	process.env.BUKU_SHEETS = 'true';
+}
+
+// ---------------------------------------------------------------------------
+// 14. Multi-buku: cermin satu buku tidak memuat baris anak buku lain
+// ---------------------------------------------------------------------------
+bagian('14. Cermin satu buku tidak memuat baris jurnal buku lain');
+{
+	// Kasus nyata dari panel: `jurnal_baris` tidak punya kolom usaha_id dan
+	// dulu TIDAK terdaftar sebagai tabel anak, jadi seluruh baris SEMUA buku
+	// ikut tercermin. Sheet satu buku lalu memuat baris yang induknya tidak
+	// ada, dan pemulihan ditolak "melanggar relasi antar tabel" padahal pemilik
+	// tidak menyentuh apa pun. Uji ini mengunci perbaikannya.
+	const OWNER2 = OWNER;
+	const b2 = await aturUsahaTool(OWNER2).run({
+		data: { nama: 'Buku Kedua', jenis_usaha: 'dagang', saldo_awal: 1_000_000, baru: true },
+	});
+	cek('buku kedua dibuat', b2.output.ok === true, b2.output.usaha_id);
+	const usaha2 = b2.output.usaha_id;
+
+	// `baru` memindahkan buku aktif ke buku kedua, jadi transaksi berikutnya
+	// masuk ke buku kedua. Setelah itu pindah balik ke buku pertama.
+	for (let i = 0; i < 3; i += 1) {
+		await catatTransaksiTool(OWNER2).run({
+			data: { jenis: 'keluar', jumlah: 10_000, keterangan: `b2-${i}`, kategori: 'Pembelian' },
+		});
+	}
+	const balik = await pilihBukuTool(OWNER2).run({ data: { id: usahaId } });
+	cek('kembali ke buku pertama', balik.output.ok === true, balik.output.usaha_id);
+	await catatTransaksiTool(OWNER).run({
+		data: { jenis: 'keluar', jumlah: 7_000, keterangan: 'b1-tambahan', kategori: 'Pembelian' },
+	});
+
+	const k = koneksiBuku();
+	const totalBarisDb = k.prepare('SELECT COUNT(*) AS n FROM jurnal_baris').get().n;
+	cek('database berisi baris jurnal dari dua buku', totalBarisDb > 0 && usaha2 !== usahaId, {
+		totalBarisDb,
+		buku1: usahaId,
+		buku2: usaha2,
+	});
+
+	for (const id of [usahaId, usaha2]) {
+		const { baris } = sinkron.susunDataCermin(k, id);
+		const rows = baris.slice(1);
+		const jurnalBaris = rows.filter((r) => r[0] === 'jurnal_baris');
+		const idsJurnal = new Set(rows.filter((r) => r[0] === 'jurnal').map((r) => String(JSON.parse(r[2]).id)));
+		const yatim = jurnalBaris.filter((r) => !idsJurnal.has(String(JSON.parse(r[2]).jurnal_id)));
+		const harap = Number(
+			k
+				.prepare('SELECT COUNT(*) AS n FROM jurnal_baris WHERE jurnal_id IN (SELECT id FROM jurnal WHERE usaha_id = ?)')
+				.get(id).n,
+		);
+		cek(`buku ${id}: jurnal_baris tercermin hanya milik buku itu`, jurnalBaris.length === harap, {
+			cermin: jurnalBaris.length,
+			harap,
+			totalDb: totalBarisDb,
+		});
+		cek(`buku ${id}: tidak ada jurnal_baris yatim di cermin`, yatim.length === 0, yatim.length);
+	}
+
+	// Sinkron + pemulihan buku pertama harus lolos. Sebelum perbaikan, langkah
+	// ini gagal di PRAGMA foreign_key_check dengan "melanggar relasi".
+	const s = await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	cek('sinkron buku pertama berhasil', s.ok === true, s.kode ?? s.alasan);
+	const t = await pulih.terapkanPulihSheet(usahaId, { paksa: true });
+	cek('pemulihan buku pertama tidak ditolak relasi', t.ok === true, { kode: t.kode, alasan: t.alasan });
+	if (t.ok) {
+		const dbHasil = new DatabaseSync(resolve(AKAR, 'restore-sheets', t.stamp, 'pembukuan.db'), { readOnly: true });
+		const nJ = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal').get().n;
+		const nB = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal_baris').get().n;
+		const debit = dbHasil.prepare('SELECT SUM(debit) AS n FROM jurnal_baris').get().n;
+		const kredit = dbHasil.prepare('SELECT SUM(kredit) AS n FROM jurnal_baris').get().n;
+		dbHasil.close();
+		cek('hasil pulih: baris jurnal = 2 x jurnal buku itu', nB === nJ * 2, { nJ, nB });
+		cek('hasil pulih: tetap balance', debit === kredit, { debit, kredit });
+	}
+	rmSync(resolve(AKAR, 'restore-sheets'), { recursive: true, force: true });
 }
 
 // ---------------------------------------------------------------------------
