@@ -148,6 +148,51 @@ cek(
 	/tidak dibuka dengan kata "sistem"/i.test(teksAturan),
 );
 
+// Aturan konfirmasi: satu keputusan per balasan, dan jawaban user tidak boleh
+// ditanyakan ulang. Tanpa ini, model kembali bertanya 2-3 kali untuk satu
+// pencatatan yang datanya sudah lengkap.
+cek('aturan konfirmasi ada di format WA', /Aturan konfirmasi/.test(ATURAN_FORMAT_WA));
+cek(
+	'jawaban iya langsung dijalankan',
+	/Langsung jalankan\. JANGAN mengulang pertanyaan/i.test(ATURAN_FORMAT_WA),
+);
+cek(
+	'satu balasan satu keputusan',
+	/Satu balasan = satu keputusan/.test(ATURAN_FORMAT_WA),
+);
+cek(
+	'konfirmasi dibatasi lima baris',
+	/paling banyak 5 baris/.test(ATURAN_FORMAT_WA),
+);
+cek(
+	'kabar gagal ditaruh di baris pertama',
+	/katakan di baris pertama/.test(ATURAN_FORMAT_WA),
+);
+cek(
+	'larangan menampilkan ulang seluruh pesan user',
+	/Jangan menampilkan ulang seluruh isi pesan user/.test(ATURAN_FORMAT_WA),
+);
+cek(
+	'peringatan soal tombol Read more',
+	/Read more/.test(ATURAN_FORMAT_WA),
+);
+cek(
+	'aturan mencatat: tidak bertanya ulang hal yang sudah dijawab',
+	/JANGAN bertanya ulang hal yang sudah dijawab/.test(teksAturan),
+);
+cek(
+	'aturan mencatat: akun bersaldo dipakai langsung',
+	/SATU akun kas yang punya saldo/.test(teksAturan),
+);
+cek(
+	'aturan mencatat: tanggal kosong pakai hari ini',
+	/pakai hari ini \(WIB\) dan sebut singkat/.test(teksAturan),
+);
+cek(
+	'daftar panjang diringkas jadi 5 baris',
+	/tampilkan 5 baris pertama/.test(ATURAN_FORMAT_WA),
+);
+
 // ---------------------------------------------------------------------------
 console.log(`\n${lulus} cek lulus, ${gagal} gagal`);
 

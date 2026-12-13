@@ -988,7 +988,12 @@ export type HasilDaftarJurnal = {
 		tanggal: string;
 		jenis: string;
 		keterangan: string;
+		/** Total debit jurnal. Untuk jurnal 4 baris (penjualan ber-HPP) ini
+		 *  omzet + HPP, jadi BUKAN nilai transaksi. Pakai `nilai` untuk itu. */
 		total: number;
+		/** Nilai transaksi yang bisa dibaca manusia: perpindahan kas/bank bila
+		 *  jurnal menyentuh kas, selain itu total debit jurnal. */
+		nilai: number;
 		akun_kas: string[];
 		lawan: string[];
 		dibalik_oleh?: string;
@@ -1005,7 +1010,9 @@ export function daftarJurnal(
 	batas = 30,
 ): HasilDaftarJurnal {
 	const r = pastikanRentang(dari, sampai);
-	const jumlahBatas = Math.max(1, Math.min(50, batas));
+	// Chat memakai 30 baris supaya balasan tidak kepanjangan; ekspor boleh
+	// meminta sampai 500 karena tujuannya file, bukan pesan WhatsApp.
+	const jumlahBatas = Math.max(1, Math.min(500, batas));
 
 	const total = koneksiBuku()
 		.prepare(
@@ -1016,11 +1023,15 @@ export function daftarJurnal(
 
 	const baris = koneksiBuku()
 		.prepare(
-			`SELECT j.id, j.nomor, j.tanggal, j.jenis, j.keterangan, t.total
+			`SELECT j.id, j.nomor, j.tanggal, j.jenis, j.keterangan, t.total,
+			        COALESCE(SUM(CASE WHEN a.is_kas = 1 THEN b.debit - b.kredit ELSE 0 END), 0) AS kas
 			 FROM jurnal j
 			 JOIN (SELECT jurnal_id, SUM(debit) AS total FROM jurnal_baris GROUP BY jurnal_id) t
 			   ON t.jurnal_id = j.id
+			 JOIN jurnal_baris b ON b.jurnal_id = j.id
+			 JOIN akun a ON a.id = b.akun_id
 			 WHERE j.usaha_id = ? AND j.status = 'final' AND j.tanggal BETWEEN ? AND ?
+			 GROUP BY j.id
 			 ORDER BY j.tanggal DESC, j.id DESC
 			 LIMIT ?`,
 		)
@@ -1031,6 +1042,7 @@ export function daftarJurnal(
 		jenis: string;
 		keterangan: string;
 		total: number;
+		kas: number;
 	}>;
 
 	const ids = baris.map((b) => b.id);
@@ -1069,12 +1081,18 @@ export function daftarJurnal(
 
 	const jurnal = baris.map((j) => {
 		const lines = rincian.filter((x) => x.jurnal_id === j.id);
+		// Nilai yang ditampilkan = uang yang benar-benar berpindah bila jurnal
+		// menyentuh kas/bank. Jurnal 4 baris (penjualan ber-HPP) punya total
+		// debit omzet + HPP; memakai angka itu membuat "nilai" dua kali lipat
+		// omzet. Jurnal tanpa kas (faktur kredit) tetap memakai total debit.
+		const kas = Math.abs(Number(j.kas));
 		return {
 			nomor: j.nomor,
 			tanggal: j.tanggal,
 			jenis: j.jenis,
 			keterangan: j.keterangan,
 			total: Number(j.total),
+			nilai: kas > 0 ? kas : Number(j.total),
 			akun_kas: lines.filter((x) => Number(x.is_kas) === 1).map((x) => x.nama),
 			lawan: lines.filter((x) => Number(x.is_kas) !== 1).map((x) => x.nama),
 			...(petaBalik.has(j.id) ? { dibalik_oleh: petaBalik.get(j.id) } : {}),
@@ -1091,7 +1109,7 @@ export function daftarJurnal(
 					}`,
 					...jurnal.map(
 						(j) =>
-							`- ${j.nomor} ${tanggalPendek(j.tanggal)} ${j.jenis} ${rupiah(j.total)} — ${potongTeks(
+							`- ${j.nomor} ${tanggalPendek(j.tanggal)} ${j.jenis} ${rupiah(j.nilai)} — ${potongTeks(
 								j.keterangan,
 								70,
 							)}${j.dibalik_oleh ? ` (dibalik ${j.dibalik_oleh})` : ''}${
@@ -1108,6 +1126,76 @@ export function daftarJurnal(
 		jurnal,
 		dipotong: jumlahTotal > jurnal.length,
 		teks,
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Rincian baris jurnal (untuk ekspor yang bisa diperiksa ulang)
+// ---------------------------------------------------------------------------
+//
+// daftarJurnal() hanya memberi satu baris per jurnal dengan total nilai. Untuk
+// XLSX/PDF yang mau dicocokkan dengan buku besar, dibutuhkan baris akunnya
+// (debit/kredit). Fungsi ini membaca tabel yang sama, tanpa hitungan baru.
+
+export type BarisRincianJurnal = {
+	nomor: string;
+	tanggal: string;
+	jenis: string;
+	keterangan: string;
+	kode_akun: string;
+	nama_akun: string;
+	debit: number;
+	kredit: number;
+};
+
+export type HasilRincianJurnal = {
+	dari: string;
+	sampai: string;
+	jumlah: number;
+	baris: BarisRincianJurnal[];
+	dipotong: boolean;
+};
+
+export function rincianJurnal(
+	usahaId: number,
+	dari: string,
+	sampai: string,
+	batas = 2000,
+): HasilRincianJurnal {
+	const r = pastikanRentang(dari, sampai);
+	const jumlahBatas = Math.max(1, Math.min(5000, batas));
+
+	const total = koneksiBuku()
+		.prepare(
+			`SELECT COUNT(*) AS n FROM jurnal_baris b JOIN jurnal j ON j.id = b.jurnal_id
+			 WHERE j.usaha_id = ? AND j.status = 'final' AND j.tanggal BETWEEN ? AND ?`,
+		)
+		.get(usahaId, r.dari, r.sampai) as { n?: number } | undefined;
+
+	const baris = koneksiBuku()
+		.prepare(
+			`SELECT j.nomor, j.tanggal, j.jenis, j.keterangan,
+			        a.kode AS kode_akun, a.nama AS nama_akun,
+			        b.debit AS debit, b.kredit AS kredit
+			 FROM jurnal_baris b
+			 JOIN jurnal j ON j.id = b.jurnal_id
+			 JOIN akun a ON a.id = b.akun_id
+			 WHERE j.usaha_id = ? AND j.status = 'final' AND j.tanggal BETWEEN ? AND ?
+			 ORDER BY j.tanggal ASC, j.id ASC, b.id ASC
+			 LIMIT ?`,
+		)
+		.all(usahaId, r.dari, r.sampai, jumlahBatas) as BarisRincianJurnal[];
+
+	return {
+		dari: r.dari,
+		sampai: r.sampai,
+		jumlah: baris.length,
+		baris: baris.map((b) => ({
+			...b,
+			debit: Number(b.debit),
+			kredit: Number(b.kredit),
+		})),
+		dipotong: Number(total?.n ?? 0) > baris.length,
 	};
 }
 

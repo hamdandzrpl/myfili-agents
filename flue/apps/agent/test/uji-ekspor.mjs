@@ -50,7 +50,7 @@ const { renderPng } = await import('../src/buku/ekspor/png.ts');
 const { renderXlsx } = await import('../src/buku/ekspor/xlsx.ts');
 const { chartDonut, chartBar } = await import('../src/buku/ekspor/chart.ts');
 const { renderPdf } = await import('../src/buku/ekspor/pdf.ts');
-const { rekapHarian, labaRugi } = await import('../src/buku/laporan.ts');
+const { rekapHarian, labaRugi, daftarJurnal } = await import('../src/buku/laporan.ts');
 const { angka, rupiah } = await import('../src/buku/format.ts');
 
 const OWNER = '628111222333@s.whatsapp.net';
@@ -968,6 +968,90 @@ bagian('rekap gaji: ekspor XLSX/PDF/CSV dari rekapGaji yang sama');
 }
 
 // ---------------------------------------------------------------------------
+bagian('daftar jurnal: kolom rincian dan sheet rincian');
+{
+	// File harus bisa diperiksa ulang: selain ringkasan per jurnal, ada kolom
+	// Kas/Bank, akun lawan, status, dan tabel Rincian dengan debit/kredit.
+	// Blok ini harus jalan SEBELUM database uji ditutup dan dihapus.
+	const { rincianJurnal } = await import('../src/buku/laporan.ts');
+	const { dokumenRincianJurnal } = await import('../src/buku/dokumen.ts');
+
+	const rinc = rincianJurnal(1, '2026-11-01', '2026-11-30');
+	cek('rincian jurnal terisi', rinc.baris.length > 0, rinc.baris.length);
+	cek(
+		'rincian seimbang debit = kredit',
+		rinc.baris.reduce((n, b) => n + b.debit, 0) === rinc.baris.reduce((n, b) => n + b.kredit, 0),
+		{
+			debit: rinc.baris.reduce((n, b) => n + b.debit, 0),
+			kredit: rinc.baris.reduce((n, b) => n + b.kredit, 0),
+		},
+	);
+	cek(
+		'setiap baris rincian punya kode akun',
+		rinc.baris.every((b) => /^\d{4}$/.test(b.kode_akun)),
+		rinc.baris.map((b) => b.kode_akun),
+	);
+
+	const dokRinc = dokumenRincianJurnal('Toko Ekspor', rinc);
+	cek('judul dokumen rincian', dokRinc.judul === 'Rincian Jurnal', dokRinc.judul);
+	cek('nama berkas rincian', dokRinc.namaBerkas.startsWith('Rincian-Jurnal_'), dokRinc.namaBerkas);
+	cek('tabel rincian 7 kolom', dokRinc.tabel[0]?.kolom.length === 7, dokRinc.tabel[0]?.kolom.length);
+
+	// Dokumen daftar jurnal sekarang memuat kolom yang bisa diperiksa.
+	const dokJurnal = dokumenDaftarJurnal('Toko Ekspor', daftarJurnal(1, '2026-11-01', '2026-11-30'));
+	const label = dokJurnal.tabel[0].kolom.map((k) => k.label);
+	cek('kolom Kas/Bank ada', label.includes('Kas/Bank'), label);
+	cek('kolom Akun lawan ada', label.includes('Akun lawan'), label);
+	// Kolom Status hanya dipasang kalau ada jurnal yang dibalik/dikoreksi.
+	// Data uji ini tidak punya keduanya, jadi kolomnya tidak boleh muncul:
+	// kolom kosong sepanjang tabel memakan lebar Keterangan.
+	cek('kolom Status tidak ada kalau tak ada pembalikan', !label.includes('Status'), label);
+	cek(
+		'kolom Status muncul kalau ada pembalikan',
+		dokumenDaftarJurnal('Toko Ekspor', {
+			...daftarJurnal(1, '2026-11-01', '2026-11-30'),
+			jurnal: [
+				{
+					nomor: 'T-2026-000099',
+					tanggal: '2026-11-05',
+					jenis: 'umum',
+					keterangan: 'uji',
+					total: 1000,
+					nilai: 1000,
+					akun_kas: ['Kas'],
+					lawan: ['Beban Lain'],
+					dibalik_oleh: 'T-2026-000100',
+				},
+			],
+		}).tabel[0].kolom.some((k) => k.label === 'Status'),
+		true,
+	);
+	cek(
+		'jurnal diurut tanggal naik',
+		(() => {
+			const tgl = dokJurnal.tabel[0].baris.map((b) => String(b[1]));
+			return tgl.every((t, i) => i === 0 || tgl[i - 1] <= t);
+		})(),
+		dokJurnal.tabel[0].baris.map((b) => b[1]),
+	);
+
+	// "Nilai" harus uang yang berpindah, bukan SUM(debit). Jurnal penjualan
+	// ber-HPP punya empat baris: SUM(debit) = omzet + HPP, jadi angkanya
+	// terlihat dua kali lipat omzet.
+	const barisPenjualan = dokJurnal.tabel[0].baris.find((b) => String(b[2]) === 'masuk');
+	const rekapHari = rekapHarian(1, String(barisPenjualan?.[1] ?? '').split('/').reverse().join('-'));
+	const nominalRekap = rekapHari.daftar.find((d) => d.nomor === barisPenjualan?.[0]);
+	cek(
+		'nilai jurnal = nominal kas rekapHarian',
+		nominalRekap !== undefined && barisPenjualan?.[6] === nominalRekap.nominal,
+		{ dok: barisPenjualan?.[6], rekap: nominalRekap?.nominal },
+	);
+
+	const buf = await renderXlsx(dokJurnal);
+	cek('XLSX daftar jurnal dibuat', buf.length > 4000, buf.length);
+}
+
+// ---------------------------------------------------------------------------
 bagian('ringkas');
 console.log(`Berkas di data/ekspor: ${(() => {
 		try {
@@ -993,6 +1077,7 @@ for (const akhiran of ['', '-wal', '-shm']) {
 		// File terkunci; bukan kegagalan uji.
 	}
 }
+
 rmSync('data/ekspor', { recursive: true, force: true });
 
 process.exit(gagal === 0 ? 0 : 1);

@@ -79,34 +79,38 @@ export async function renderXlsx(dok: Dokumen): Promise<Buffer> {
 
 	const dipakai = new Set<string>();
 	const ring = wb.addWorksheet(namaSheet('Ringkasan', dipakai));
-	ring.columns = [{ width: 28 }, { width: 22 }, { width: 26 }];
+	ring.columns = [{ width: 34 }, { width: 24 }];
 
 	ring.addRow([dok.judul]).font = { bold: true, size: 16 };
-	ring.mergeCells('A1:C1');
+	ring.mergeCells('A1:B1');
 	ring.addRow([dok.usaha]).font = { bold: true, size: 12 };
-	ring.mergeCells('A2:C2');
+	ring.mergeCells('A2:B2');
 	ring.addRow(['Periode', dok.periode]);
 	ring.addRow(['Dibuat', dok.dibuat]);
 	ring.addRow([]);
 
-	const header = ring.addRow(['Keterangan', 'Nilai', 'Tampilan']);
+	// Hanya dua kolom. Kolom "Tampilan" dulu menduplikasi angka yang sudah
+	// diformat rupiah oleh numFmt di kolom Nilai, jadi dihapus: di Excel angka
+	// mentah yang bisa dijumlah tetap tampil sebagai "Rp1.234.000".
+	const header = ring.addRow(['Keterangan', 'Nilai']);
 	header.eachCell((cell) => {
 		cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
 		cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: WARNA_HEADER } };
 	});
 	for (const r of dok.ringkasan) {
-		const baris = ring.addRow([r.label, r.angka ?? null, r.nilai]);
+		const baris = ring.addRow([r.label, r.angka ?? r.nilai]);
 		if (r.angka !== undefined) {
 			baris.getCell(2).numFmt = FORMAT_ANGKA;
 		}
 		baris.getCell(2).alignment = { horizontal: 'right' };
 	}
+	ring.getColumn(1).font = { size: 11 };
 	if (dok.catatan.length > 0) {
 		ring.addRow([]);
 		for (const c of dok.catatan) {
 			const baris = ring.addRow([c]);
 			baris.font = { italic: true, color: { argb: 'FF6B7280' } };
-			ring.mergeCells(baris.number, 1, baris.number, 3);
+			ring.mergeCells(baris.number, 1, baris.number, 2);
 		}
 	}
 

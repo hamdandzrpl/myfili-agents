@@ -7,7 +7,20 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **Pembaruan terakhir: 2026-12-13 (ketiga).** **Buku kedua menghapus buku pertama dari
+> **Pembaruan terakhir: 2026-12-13 (keempat).** **UX konfirmasi chat, dashboard PNG, dan Excel.**
+> Tiga keluhan pemilik. (1) `src/agents/format-wa.ts` + `instruksi-buku.ts`: aturan konfirmasi
+> umum (satu balasan = satu keputusan, jangan tanya ulang, "iya/ok/lanjut" = langsung jalankan,
+> maks 5 baris, kabar gagal di baris pertama) dan ringkasan daftar karyawan dari foto (jumlah +
+> total + maks 5 baris). (2) `src/buku/ekspor/dashboard.ts`: saldo awal dipisah dari "uang masuk
+> hari ini" (`modalHarian()`), bagian "Catatan hari ini", nominal log = perpindahan kas (bukan
+> `SUM(debit)` yang membuat penjualan ber-HPP dobel), akun nol tidak dicetak, hari kosong diberi
+> keterangan. (3) `laporan.ts` field `nilai` + `rincianJurnal()`; `dokumen.ts` 8 kolom (Status
+> hanya bila ada pembalikan) + sheet/tabel Rincian; `xlsx.ts` kolom "Tampilan" dihapus. Skema DB
+> tetap. Bukti: suite **2719 LULUS / 0 GAGAL / 7 DILEWATI**, build sukses, `/healthz` 200, demo
+> PNG/XLSX diperiksa. Laporan: `artifacts/2026-12-13-ux-konfirmasi-dashboard-excel.md`.
+> **Belum diuji di panel / chat nyata.**
+>
+> **Pembaruan 2026-12-13 (ketiga).** **Buku kedua menghapus buku pertama dari
 > Google Sheets.** Bukan data hilang: SQLite utuh, hanya cerminnya. Sebabnya `BUKU_SHEETS_ID`
 > memaksa SEMUA buku menulis ke satu spreadsheet, sedangkan `tulisTab()` mengosongkan seluruh tab
 > — buku kedua menimpa `_data` buku pertama. `BUKU_SHEETS_FOLDER_ID` tidak bisa dipakai (service

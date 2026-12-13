@@ -6,6 +6,7 @@ import type {
 	HasilNeraca,
 	HasilRekapHarian,
 	HasilRekapPeriode,
+	HasilRincianJurnal,
 } from './laporan.ts';
 import {
 	akhirBulan,
@@ -75,6 +76,7 @@ const JUDUL_BERKAS: Record<string, string> = {
 	arus_kas: 'Arus-Kas',
 	buku_besar: 'Buku-Besar',
 	daftar_jurnal: 'Daftar-Jurnal',
+	rincian_jurnal: 'Rincian-Jurnal',
 	rekap_gaji: 'Rekap-Gaji',
 };
 
@@ -440,6 +442,32 @@ export function dokumenBukuBesar(namaUsaha: string, h: HasilBukuBesar): Dokumen 
 }
 
 export function dokumenDaftarJurnal(namaUsaha: string, h: HasilDaftarJurnal): Dokumen {
+	// Total memakai `nilai` (uang yang berpindah), bukan `total` (SUM debit):
+	// jurnal penjualan ber-HPP punya empat baris sehingga SUM debit = omzet +
+	// HPP dan akan menghitung omzet dua kali.
+	const totalNilai = h.jurnal.reduce((n, j) => n + j.nilai, 0);
+
+	// Kolom Status hanya dipasang kalau memang ada jurnal yang dibalik atau
+	// dikoreksi. Kalau tidak ada, kolom kosong sepanjang tabel hanya memakan
+	// lebar yang dibutuhkan Keterangan.
+	const perluStatus = h.jurnal.some((j) => j.dibalik_oleh || j.dikoreksi_oleh);
+	const statusDari = (j: HasilDaftarJurnal['jurnal'][number]): string =>
+		j.dibalik_oleh
+			? `dibalik ${j.dibalik_oleh}`
+			: j.dikoreksi_oleh
+				? `dikoreksi ${j.dikoreksi_oleh}`
+				: '';
+
+	// Akun lawan dipendekkan: jurnal penjualan ber-HPP punya tiga akun lawan
+	// (Penjualan, HPP, Persediaan) dan di PDF kolomnya sempit, sehingga satu
+	// baris bisa jadi empat baris teks. Dua nama pertama sudah cukup untuk
+	// mengenali transaksinya; rincian lengkap ada di tabel Rincian.
+	const lawanRingkas = (lawan: string[]): string => {
+		if (lawan.length === 0) return '-';
+		if (lawan.length <= 2) return lawan.join(', ');
+		return `${lawan.slice(0, 2).join(', ')} +${lawan.length - 2}`;
+	};
+
 	return dasar({
 		jenis: 'daftar_jurnal',
 		judul: 'Daftar Jurnal',
@@ -447,27 +475,90 @@ export function dokumenDaftarJurnal(namaUsaha: string, h: HasilDaftarJurnal): Do
 		periode: periodeTeks(h.dari, h.sampai),
 		ringkasan: [
 			{ label: 'Jumlah jurnal', nilai: String(h.jumlah_total), angka: h.jumlah_total },
-			{
-				label: 'Total nilai',
-				nilai: rupiah(h.jurnal.reduce((n, j) => n + j.total, 0)),
-				angka: h.jurnal.reduce((n, j) => n + j.total, 0),
-			},
+			{ label: 'Total nilai', nilai: rupiah(totalNilai), angka: totalNilai },
+			// Baris "ditampilkan" hanya berguna kalau daftarnya memang dipotong.
+			...(h.jumlah < h.jumlah_total
+				? [{ label: 'Jurnal ditampilkan', nilai: String(h.jumlah), angka: h.jumlah }]
+				: []),
 		],
 		tabel: [
 			{
 				judul: 'Jurnal',
 				kolom: [
-					{ label: 'Nomor' },
+					{ label: 'Nomor', lebar: 1.4 },
 					{ label: 'Tanggal' },
 					{ label: 'Jenis' },
-					{ label: 'Keterangan', lebar: 2 },
+					{ label: 'Keterangan', lebar: 2.4 },
+					{ label: 'Kas/Bank', lebar: 1.2 },
+					{ label: 'Akun lawan', lebar: 1.6 },
 					{ label: 'Nilai', rata: 'kanan', jenis: 'angka' },
+					...(perluStatus ? [{ label: 'Status' }] : []),
 				],
-				baris: h.jurnal.map((j) => [j.nomor, tanggalPendek(j.tanggal), j.jenis, j.keterangan, j.total]),
+				baris: [...h.jurnal]
+					.sort((a, b) => (a.tanggal === b.tanggal ? a.nomor.localeCompare(b.nomor) : a.tanggal.localeCompare(b.tanggal)))
+					.map((j) => [
+						j.nomor,
+						tanggalPendek(j.tanggal),
+						j.jenis,
+						j.keterangan,
+						j.akun_kas.join(', ') || '-',
+						lawanRingkas(j.lawan),
+						j.nilai,
+						...(perluStatus ? [statusDari(j)] : []),
+					]),
 				catatan: h.jurnal.length === 0 ? 'Belum ada jurnal pada periode ini.' : undefined,
 			},
 		],
 		catatan: h.dipotong ? [`Ditampilkan ${h.jumlah} dari ${h.jumlah_total} jurnal.`] : [],
+		dari: h.dari,
+		sampai: h.sampai,
+	});
+}
+
+// Rincian baris akun untuk satu periode. Satu baris per sisi jurnal (debit atau
+// kredit), jadi total kolom debit harus sama dengan total kredit. Ini yang
+// membuat file bisa dicocokkan dengan buku besar, bukan hanya ringkasan.
+export function dokumenRincianJurnal(namaUsaha: string, h: HasilRincianJurnal): Dokumen {
+	const totalDebit = h.baris.reduce((n, b) => n + b.debit, 0);
+	const totalKredit = h.baris.reduce((n, b) => n + b.kredit, 0);
+	return dasar({
+		jenis: 'rincian_jurnal',
+		judul: 'Rincian Jurnal',
+		usaha: namaUsaha,
+		periode: periodeTeks(h.dari, h.sampai),
+		ringkasan: [
+			{ label: 'Jumlah baris', nilai: String(h.jumlah), angka: h.jumlah },
+			{ label: 'Total debit', nilai: rupiah(totalDebit), angka: totalDebit },
+			{ label: 'Total kredit', nilai: rupiah(totalKredit), angka: totalKredit },
+		],
+		tabel: [
+			{
+				judul: 'Rincian',
+				kolom: [
+					{ label: 'Tanggal' },
+					{ label: 'Nomor', lebar: 1.4 },
+					{ label: 'Keterangan', lebar: 2.4 },
+					{ label: 'Kode akun' },
+					{ label: 'Nama akun', lebar: 1.8 },
+					{ label: 'Debit', rata: 'kanan', jenis: 'angka' },
+					{ label: 'Kredit', rata: 'kanan', jenis: 'angka' },
+				],
+				baris: h.baris.map((b) => [
+					tanggalPendek(b.tanggal),
+					b.nomor,
+					b.keterangan,
+					b.kode_akun,
+					b.nama_akun,
+					b.debit,
+					b.kredit,
+				]),
+				catatan: h.baris.length === 0 ? 'Belum ada baris jurnal pada periode ini.' : undefined,
+			},
+		],
+		catatan: [
+			'Debit dan kredit selalu seimbang karena berasal dari jurnal yang sama.',
+			...(h.dipotong ? ['Rincian dipotong; persempit periode untuk melihat seluruhnya.'] : []),
+		],
 		dari: h.dari,
 		sampai: h.sampai,
 	});

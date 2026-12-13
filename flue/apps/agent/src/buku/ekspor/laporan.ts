@@ -7,6 +7,7 @@ import {
 	neraca,
 	rekapHarian,
 	rekapPeriode,
+	rincianJurnal,
 } from '../laporan.ts';
 import {
 	dokumenArusKas,
@@ -17,6 +18,7 @@ import {
 	dokumenRekapGaji,
 	dokumenRekapHarian,
 	dokumenRekapPeriode,
+	dokumenRincianJurnal,
 	type Dokumen,
 } from '../dokumen.ts';
 import { rekapGaji } from '../gaji.ts';
@@ -81,8 +83,20 @@ function bangunDokumen(p: PermintaanEkspor): Dokumen {
 			if (!p.akun) throw new Error('buku_besar butuh akun');
 			return dokumenBukuBesar(nama, bukuBesar(p.usaha.id, p.akun, p.dari, p.sampai));
 		}
-		case 'daftar_jurnal':
-			return dokumenDaftarJurnal(nama, daftarJurnal(p.usaha.id, p.dari, p.sampai, p.batas ?? 200));
+		case 'daftar_jurnal': {
+			const dok = dokumenDaftarJurnal(
+				nama,
+				daftarJurnal(p.usaha.id, p.dari, p.sampai, p.batas ?? 200),
+			);
+			// Rincian debit/kredit ditambahkan sebagai tabel kedua supaya file
+			// bisa diperiksa ulang, bukan hanya ringkasan per jurnal. Datanya dari
+			// jurnal yang sama; tidak ada hitungan baru.
+			const rincian = rincianJurnal(p.usaha.id, p.dari, p.sampai);
+			if (rincian.baris.length > 0) {
+				dok.tabel.push(dokumenRincianJurnal(nama, rincian).tabel[0]!);
+			}
+			return dok;
+		}
 		case 'rekap_gaji':
 			return dokumenRekapGaji(nama, rekapGaji(p.usaha.id, p.dari.slice(0, 7)));
 	}

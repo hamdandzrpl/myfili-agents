@@ -11,6 +11,28 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **UX konfirmasi chat + dashboard PNG + Excel jurnal (2026-12-13, keempat):** tiga keluhan pemilik
+  sekaligus. (1) `src/agents/format-wa.ts` dapat blok **"Aturan konfirmasi"** (satu balasan = satu
+  keputusan, jangan tanya ulang, "iya/ok/lanjut" = langsung jalankan, konfirmasi maks 5 baris,
+  kabar gagal di baris pertama, inti wajib di 4 baris pertama karena WhatsApp memotong) dan
+  `instruksi-buku.ts` dapat **`ATURAN TANYA ULANG`** (pakai satu-satunya akun kas bersaldo,
+  tanggal default hari ini). Foto daftar karyawan kini diringkas (jumlah + total + maks 5 baris),
+  bukan diulang seluruhnya. (2) `src/buku/ekspor/dashboard.ts`: `DataDashboard` diperluas
+  (`kas_tunai`, `kas_bank`, `akun_kas`, `masuk_bruto`/`masuk_bersih`/`masuk_modal`, `piutang`,
+  `hutang`, `log`); **saldo awal dipisah** dari "uang masuk hari ini" lewat `modalHarian()`
+  (kartu + bar 7 hari), bagian baru **"Catatan hari ini"**, nominal log dihitung dari
+  **perpindahan kas** (`SUM(CASE WHEN is_kas=1 THEN debit-kredit)`) bukan `SUM(debit)` yang
+  membuat penjualan ber-HPP tampil dobel, akun bersaldo nol tidak dicetak, hari kosong diberi
+  keterangan "tidak ada transaksi", catatan kartu memakai `rupiahRingkas()`. (3) `laporan.ts`
+  dapat field **`nilai`** per jurnal (kas, bukan SUM debit) + `rincianJurnal()`; `dokumen.ts`
+  dapat `dokumenRincianJurnal()` dan `dokumenDaftarJurnal()` 8 kolom dengan **kolom Status hanya
+  dipasang bila ada pembalikan/koreksi**, akun lawan diringkas jadi 2 nama + "+N", baris diurut
+  tanggal naik; ekspor `daftar_jurnal` menambah sheet **Rincian**; `xlsx.ts` menghapus kolom
+  "Tampilan" yang menduplikasi angka ber-`numFmt`. Batas `daftarJurnal` untuk ekspor 50 -> 500
+  (tool chat tetap 30). Skema DB tidak berubah, tanpa dependency baru. Bukti: suite
+  **2719 LULUS / 0 GAGAL / 7 DILEWATI**, `npx vite build` sukses, boot nyata `/healthz` 200,
+  demo `demo2-dashboard.png` + `Daftar-Jurnal_2026-12.xlsx` diperiksa langsung. Laporan:
+  `artifacts/2026-12-13-ux-konfirmasi-dashboard-excel.md`. **Belum diuji di panel / chat nyata.**
 - **Buku kedua tidak lagi menghapus buku pertama dari Google Sheets (2026-12-13, ketiga):**
   pemilik membuat buku kedua, lalu isi buku pertama "hilang" dari sheet (SQLite tetap utuh).
   Sebabnya `BUKU_SHEETS_ID` memaksa SEMUA buku menulis ke satu spreadsheet, sedangkan

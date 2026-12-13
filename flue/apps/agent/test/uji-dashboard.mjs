@@ -149,10 +149,15 @@ bagian('angka dashboard = angka laporan teks');
 	const laba = labaRugi(usahaId, awalBulan(TGL), akhirBulan(TGL));
 
 	cek('kas dashboard = saldoKas', data.kas === kas.total, { dashboard: data.kas, laporan: kas.total });
-	cek('masuk hari ini = rekapHarian', data.masuk_hari_ini === hari.masuk, {
-		dashboard: data.masuk_hari_ini,
-		laporan: hari.masuk,
-	});
+	// "Uang masuk hari ini" dipisah dari saldo awal: angka yang tampil adalah
+	// masuk bersih, dan modal dicatat terpisah. Totalnya tetap harus sama
+	// dengan rekapHarian supaya tidak ada angka yang hilang.
+	cek(
+		'masuk bersih + saldo awal = rekapHarian',
+		data.masuk_hari_ini + data.masuk_modal === hari.masuk,
+		{ bersih: data.masuk_hari_ini, modal: data.masuk_modal, laporan: hari.masuk },
+	);
+	cek('masuk bersih tidak pernah minus', data.masuk_hari_ini >= 0, data.masuk_hari_ini);
 	cek('keluar hari ini = rekapHarian', data.keluar_hari_ini === hari.keluar, {
 		dashboard: data.keluar_hari_ini,
 		laporan: hari.keluar,
@@ -161,8 +166,29 @@ bagian('angka dashboard = angka laporan teks');
 		dashboard: data.laba_bulan_ini,
 		laporan: laba.laba_bersih,
 	});
-	cek('masuk hari ini bukan nol', data.masuk_hari_ini > 0, data.masuk_hari_ini);
+	cek('masuk bersih bukan nol', data.masuk_hari_ini > 0, data.masuk_hari_ini);
 	cek('keluar hari ini bukan nol', data.keluar_hari_ini > 0, data.keluar_hari_ini);
+	cek('akun kas terdaftar di dashboard', data.akun_kas.length > 0, data.akun_kas);
+	cek('log hari ini terisi', data.log.length > 0, data.log.length);
+	cek(
+		'log memakai nomor jurnal asli',
+		data.log.every((l) => /^[A-Z]-\d{4}-\d{6}$/.test(l.nomor)),
+		data.log.map((l) => l.nomor),
+	);
+	cek(
+		'saldo awal di log tidak diberi arah masuk',
+		data.log.filter((l) => l.nomor.startsWith('S-')).every((l) => l.arah === 'lain'),
+		data.log.filter((l) => l.nomor.startsWith('S-')),
+	);
+	// Nominal di log harus sebesar perpindahan kas/bank, bukan SUM(debit) jurnal.
+	// Jurnal penjualan ber-HPP punya empat baris; kalau memakai SUM(debit),
+	// angkanya jadi omzet + HPP dan terlihat seperti uang masuk dua kali.
+	const nominalRekap = new Map(hari.daftar.map((d) => [d.nomor, d.nominal]));
+	cek(
+		'nominal log = nominal kas rekapHarian',
+		data.log.every((l) => nominalRekap.get(l.nomor) === l.nominal),
+		data.log.map((l) => ({ nomor: l.nomor, log: l.nominal, rekap: nominalRekap.get(l.nomor) })),
+	);
 
 	// Angka yang dicetak di teks dashboard harus memakai rupiah() yang sama
 	// dengan balasan chat, bukan format lain.
@@ -239,6 +265,7 @@ bagian('SVG dashboard: kartu, bar, donut, footer');
 	cek('svg lebih tinggi dari 700 px', svg.tinggi > 700, svg.tinggi);
 	cek('svg memakai font yang sama dengan png.ts', svg.svg.includes("font-family=\"DejaVu Sans, Liberation Sans, Arial, Helvetica, sans-serif\""), true);
 	cek('svg memuat empat kartu', ['Kas &amp; bank sekarang', 'Uang masuk hari ini', 'Uang keluar hari ini', 'Laba bulan ini'].every((l) => svg.svg.includes(l)), true);
+	cek('svg memuat bagian catatan hari ini', svg.svg.includes('Catatan hari ini'), true);
 	cek('svg memuat judul bar', svg.svg.includes('7 hari terakhir'), true);
 	cek('svg memuat judul donut', svg.svg.includes('Pengeluaran terbesar bulan ini'), true);
 	cek('svg memuat nama usaha di footer', svg.svg.includes('Toko Dashboard'), true);
@@ -247,6 +274,9 @@ bagian('SVG dashboard: kartu, bar, donut, footer');
 	cek('hari kosong tidak mencetak Rp0 berulang', (svg.svg.match(/>Rp0</g) ?? []).length === 0, (svg.svg.match(/>Rp0</g) ?? []).length);
 	cek('svg memuat path donut (bukan cuma teks)', (svg.svg.match(/<path /g) ?? []).length >= 3, (svg.svg.match(/<path /g) ?? []).length);
 	cek('svg memuat batang bar', (svg.svg.match(/<rect /g) ?? []).length >= 10, (svg.svg.match(/<rect /g) ?? []).length);
+	// Catatan kartu memakai rupiah ringkas supaya tidak terpotong di tengah
+	// angka; angka utama kartu tetap utuh.
+	cek('kartu kas menyebut saldo per akun', /Kas Rp\d+/.test(svg.svg), (svg.svg.match(/Kas Rp[^<]*/) ?? [])[0]);
 	// Nama usaha di-escape supaya karakter aneh tidak merusak XML.
 	const aneh = svgDashboard(dataDashboard(usahaId, 'Toko <A&B>', TGL));
 	cek('nama usaha di-escape', aneh.svg.includes('Toko &lt;A&amp;B&gt;') && !aneh.svg.includes('<A&B>'), true);
