@@ -821,6 +821,29 @@ mengubah `labaRugi()` agar memuat akun aset (itu akan merusak laporan laba rugi)
 - Diuji bagian 14 dan 15 `test/uji-sheets.mjs`. Laporan:
   `artifacts/2026-12-13-cermin-jurnal-baris-buku-lain.md`.
 
+## 2026-12-13 — Satu spreadsheet boleh memuat beberapa buku: tab per buku
+
+- **Keputusan:** setiap buku menulis ke tab sendiri bernama `_data#<id>`, `Buku#<id>`,
+  `Rekap#<id>`, `Status#<id>`, ditambah satu tab `Daftar` (peta id -> nama/pemilik/tipe/waktu).
+  Tab format lama (`_data`, `Buku`, `Rekap`, `Status`) **dipindahnamakan** otomatis, bukan
+  diduplikasi.
+- **Alasan:** `BUKU_SHEETS_ID` memaksa semua buku menulis ke satu spreadsheet, sedangkan
+  `tulisTab()` mengosongkan seluruh tab. Buku kedua menimpa cermin buku pertama. Pemisahan per
+  spreadsheet tidak mungkin di panel ini karena service account tidak punya kuota Drive
+  (`storageQuotaExceeded`). Id buku dipakai, bukan nama, karena nama bisa diubah/diisi spasi/bentrok.
+- **Pagar migrasi:** pemilik tab lama dibaca dari isinya (`usaha_id` di `Status`, baris `usaha` di
+  `_data`). Tab lama hanya dipindahnamakan kalau pemiliknya **pasti** buku yang sedang disinkronkan.
+  Tab milik buku lain, berisi beberapa buku, atau tidak terbaca **dibiarkan utuh** — lebih baik ada
+  tab sisa yang tidak dipakai daripada salinan sebuah buku ditimpa buku lain.
+- **Konsekuensi:** `Status#<id>` tetap ditulis paling akhir per buku. `Daftar` ditulis paling akhir
+  sekali lagi setelah semua tab buku itu selesai. Pemulihan otomatis saat boot membaca `Daftar`
+  untuk tahu ada berapa buku; tanpa `Daftar` (sheet versi lama) jatuh ke `pulihkanSheetLama()`.
+- **Pemulihan multi-buku:** `terapkanPulihSheet()` menerima `number | number[]`; satu buku yang
+  sheetnya tidak lengkap dilewati dan dilaporkan, buku lain tetap dipulihkan. Batas praktis: 10 juta
+  sel per spreadsheet, cukup untuk ~5–10 buku.
+- Diuji bagian 16 `test/uji-sheets.mjs` (131 cek) dan `test/uji-auto-pulih.mjs` (41 cek). Laporan:
+  `artifacts/2026-12-13-tab-per-buku.md`.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.

@@ -11,6 +11,21 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Buku kedua tidak lagi menghapus buku pertama dari Google Sheets (2026-12-13, ketiga):**
+  pemilik membuat buku kedua, lalu isi buku pertama "hilang" dari sheet (SQLite tetap utuh).
+  Sebabnya `BUKU_SHEETS_ID` memaksa SEMUA buku menulis ke satu spreadsheet, sedangkan
+  `tulisTab()` mengosongkan seluruh tab — jadi buku kedua menimpa `_data` buku pertama.
+  `BUKU_SHEETS_FOLDER_ID` tidak bisa dipakai (service account tanpa kuota Drive). Perbaikan:
+  **tab per buku** memakai id buku — `_data#1`, `Buku#1`, `Rekap#1`, `Status#1` — plus tab
+  `Daftar` (peta id -> nama/pemilik, sekaligus daftar buku yang dipulihkan saat boot). Tab lama
+  tanpa akhiran **dipindahnamakan otomatis**, tetapi hanya kalau isinya memang milik buku yang
+  sedang disinkronkan; tab milik buku lain dibiarkan utuh (pagar `pemilikTabLama`). Pemulihan
+  menerima satu atau beberapa buku dan membangun satu database staging; buku yang sheetnya tidak
+  lengkap dilewati tanpa menggagalkan buku lain. Modul baru `src/buku/sheets/tab.ts`,
+  `daftar.ts`, `data-tab.ts`. `uji-sheets.mjs` **131 cek**, `uji-auto-pulih.mjs` **41 cek**, suite
+  penuh **SEMUA UJI PEMBUKUAN LULUS**, build sukses, boot nyata `/healthz` 200.
+  Laporan: `artifacts/2026-12-13-tab-per-buku.md`. **Belum diuji dengan Google sungguhan / di
+  panel.** Tindakan panel: upload zip baru, restart, lalu `sinkron_sheets` sekali.
 - **Pemulihan sheet yang macet total diperbaiki (2026-12-13, lanjutan):** setelah perbaikan cermin
   di bawah, ternyata **tetap tidak bisa pulih** di panel. Sebabnya lingkaran mati: sheet berisi
   baris yatim → pemulihan ditolak; sinkron tidak bisa membersihkan sheet karena sinkron butuh

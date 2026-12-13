@@ -7,7 +7,22 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **Pembaruan terakhir: 2026-12-13.** **"Melanggar relasi antar tabel (16 baris)" saat pulih
+> **Pembaruan terakhir: 2026-12-13 (ketiga).** **Buku kedua menghapus buku pertama dari
+> Google Sheets.** Bukan data hilang: SQLite utuh, hanya cerminnya. Sebabnya `BUKU_SHEETS_ID`
+> memaksa SEMUA buku menulis ke satu spreadsheet, sedangkan `tulisTab()` mengosongkan seluruh tab
+> — buku kedua menimpa `_data` buku pertama. `BUKU_SHEETS_FOLDER_ID` tidak bisa dipakai (service
+> account tanpa kuota Drive). Perbaikan: **tab per buku** memakai id buku (`_data#1`, `Buku#1`,
+> `Rekap#1`, `Status#1`) + tab `Daftar`. Tab lama dipindahnamakan otomatis, tetapi hanya kalau
+> isinya memang milik buku yang sedang disinkronkan (`pemilikTabLama`); tab milik buku lain
+> dibiarkan utuh. Pemulihan menerima satu/beberapa buku, satu database staging; buku yang sheetnya
+> tidak lengkap dilewati tanpa menggagalkan buku lain. Modul baru `src/buku/sheets/tab.ts`,
+> `daftar.ts`, `data-tab.ts`. Bukti: `uji-sheets.mjs` **131 cek**, `uji-auto-pulih.mjs` **41 cek**,
+> suite penuh **SEMUA UJI PEMBUKUAN LULUS**, `npx vite build` sukses, boot nyata `/healthz` 200.
+> Laporan: `artifacts/2026-12-13-tab-per-buku.md`. **Belum diuji dengan Google sungguhan / di
+> panel.** Tindakan panel: upload zip baru, restart, lalu `sinkron_sheets` sekali supaya tab per
+> buku terbentuk.
+>
+> **Pembaruan 2026-12-13 (kedua).** **"Melanggar relasi antar tabel (16 baris)" saat pulih
 > dari Sheets: bukan spreadsheet-nya, tapi cerminnya.** Pemilik tidak menyentuh apa pun, jadi
 > dugaan "ada yang mengedit sheet" salah. `jurnal_baris` tidak punya kolom `usaha_id` dan dulu
 > **tidak** terdaftar di `LEWAT_INDUK` (`src/buku/sheets/sinkron.ts`), sehingga `barisUsaha()`
