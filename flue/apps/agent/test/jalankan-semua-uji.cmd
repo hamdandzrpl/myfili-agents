@@ -39,6 +39,7 @@ call :jalankan uji-backup-kirim-berkala.mjs
 call :jalankan uji-backup-saring-kirim.mjs
 call :jalankan uji-cocokkan-paket.mjs
 call :jalankan uji-sheets.mjs
+call :jalankan uji-sheets-xlsx.mjs
 call :jalankan uji-auto-pulih.mjs
 call :jalankan uji-boot-galat.mjs
 call :jalankan uji-env.mjs

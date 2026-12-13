@@ -11,6 +11,18 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Salinan pembukuan `.xlsx` ke WhatsApp pemilik (2026-12-13, kesepuluh):** pembukuan kini punya
+  **dua** salinan terpisah — (a) cermin Google Sheets (sumber data saat pulih) dan (b) berkas
+  `.xlsx` hasil **ekspor Drive** yang dikirim ke WhatsApp pemilik tiap `BACKUP_XLSX_HARI` hari
+  (default 2). Pemulihan cukup: pemilik buka/impor `.xlsx` itu ke Google Sheets, lalu sinkron/pulihkan
+  seperti biasa (tidak ada kode impor XLSX). `src/buku/sheets/xlsx.ts` + `eksporXlsx()`/`MIME_XLSX`
+  di `google.ts`; job `sheets-xlsx` (tiap jam menit 0); `jalan_job sheets-xlsx` +
+  `JADWAL_UJI=sheets-xlsx`. Satu ekspor per **spreadsheet** → satu berkas per pemilik (buku dalam
+  satu sheet tidak mengirim berkas kembar). Gerbang jarak hari di penanda `xlsx_terakhir`
+  (`data/sheets.json`), penanda ditulis hanya setelah masuk antrean; retensi `BACKUP_SIMPAN_XLSX`
+  (8) hanya menyentuh `Pembukuan-*.xlsx`. **Tidak menulis apa pun ke Google.** Bukti:
+  `test/uji-sheets-xlsx.mjs` (58 cek) + suite **2835 LULUS / 0 GAGAL**, build sukses, boot nyata
+  `/healthz` 200. Laporan: `artifacts/2026-12-13-salinan-pembukuan-xlsx.md`. **Belum diuji di panel.**
 - **Backup memori menggantikan `.abk` tiap jam (2026-12-13, kesembilan):** pembukuan sudah punya
   cermin Google Sheets, jadi paket `.abk` tiap jam cuma menduplikasi `pembukuan.db` + `flue.db` +
   seluruh arsip chat. Mode paket baru **`memori`** (`src/backup/memori.ts`) hanya berisi

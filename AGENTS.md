@@ -98,6 +98,24 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Salinan pembukuan `.xlsx` ke WhatsApp pemilik (2026-12-13 kesepuluh)**: lanjutan backup memori.
+  Sekarang ada dua salinan terpisah: (a) pembukuan → spreadsheet cermin Google Sheets, dan pemilik
+  menerima **berkas `.xlsx` hasil ekspor Drive** (`GET drive/v3/files/<id>/export`, MIME
+  spreadsheetml) setiap `BACKUP_XLSX_HARI` hari (default **2**), dikirim ke nomor **pemilik**
+  (`usaha.pemilik_jid`) lewat antrean berkas yang sama. Pemulihan = pemilik membuka/impor `.xlsx` itu
+  ke Google Sheets, lalu sinkron/pulihkan seperti biasa — **tidak ada kode impor XLSX baru**. Modul:
+  `src/buku/sheets/xlsx.ts` (+ `eksporXlsx()` di `google.ts`, `MIME_XLSX`), job **`sheets-xlsx`** di
+  `src/buku/sheets/jadwal.ts` (dicek tiap jam pada menit 0, kunci `sheets-xlsx:<tanggal>-<jam>`),
+  wiring di `src/jadwal.ts`, `jalan_job sheets-xlsx` + `JADWAL_UJI=sheets-xlsx` di devtools/jadwal,
+  satu baris log boot `[sheets] salinan .xlsx ...`. Dikelompokkan **per spreadsheet**: satu ekspor
+  melayani semua buku di dalamnya → satu berkas per pemilik (tidak ada berkas kembar). Gerbang jarak
+  hari di penanda `xlsx_terakhir` (`data/sheets.json`, **bukan** DB, supaya sidik cermin tidak
+  berubah); penanda baru ditulis setelah berkas masuk antrean. Retensi `BACKUP_SIMPAN_XLSX` (default
+  8) hanya menyentuh `Pembukuan-*.xlsx` di `data/ekspor/<usaha_id>/`. **Hanya membaca sheet**; tidak
+  ada data baru yang ditulis ke Google. Env baru `BACKUP_XLSX_HARI` (2, 1..30) + `BACKUP_SIMPAN_XLSX`
+  (8, 2..30). Uji baru `test/uji-sheets-xlsx.mjs` (58 cek). Suite **2835 LULUS / 0 GAGAL**, build
+  sukses, boot nyata `/healthz` 200 + log `[sheets] salinan .xlsx ke WhatsApp: mati (BUKU_SHEETS=false)`
+  saat fitur mati. Laporan: `artifacts/2026-12-13-salinan-pembukuan-xlsx.md`. **Belum diuji di panel.**
 - **Backup memori menggantikan `.abk` tiap jam (2026-12-13 kesembilan)**: karena pembukuan sudah
   punya cermin Google Sheets, paket `.abk` tiap jam menjadi duplikat mahal (isi `pembukuan.db` +
   `flue.db` + seluruh arsip chat). Sekarang mode paket baru **`memori`** (`src/backup/memori.ts`)
@@ -450,6 +468,9 @@ sudah ada.
   `BACKUP_TUJUAN` (default `lokal`; tujuan luar sudah dihapus),
   `BACKUP_MEMORI_HARI` (default **2** = paket memori dibuat tiap 2 hari; 1..30, selain itu 2) +
   `BACKUP_SIMPAN_MEMORI` (default **8**, batas 2..30; retensi paket memori),
+  `BACKUP_XLSX_HARI` (default **2** = salinan pembukuan `.xlsx` dikirim ke WhatsApp pemilik tiap 2
+  hari; 1..30, selain itu 2) + `BACKUP_SIMPAN_XLSX` (default **8**, batas 2..30; retensi berkas
+  `Pembukuan-*.xlsx` di `data/ekspor/`),
   `BACKUP_JAM_PAKET` (default **1** = dicek tiap jam; 1..23 = diperiksa tiap N jam;
   alias baru yang lebih mudah: **`BACKUP_JAM`**, dibaca lebih dulu; **kini hanya memengaruhi
   jalur `ringkas` manual**, bukan jadwal otomatis),

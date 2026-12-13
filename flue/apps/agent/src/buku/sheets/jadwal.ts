@@ -1,5 +1,6 @@
 import { jedaMenitSheets, sheetsAktif } from './google.ts';
 import { sinkronSemua } from './sinkron.ts';
+import { kirimXlsxSemua } from './xlsx.ts';
 import { antreKeDev } from '../../notifikasi.ts';
 import { jamMenitWib, tanggalWib } from '../../waktu.ts';
 
@@ -88,4 +89,58 @@ export async function periksaJadwalSheets(
 export async function jalankanSheetsSekarang(): Promise<HasilJobSheets> {
 	if (!sheetsAktif()) return { jalan: false, alasan: 'BUKU_SHEETS mati' };
 	return { jalan: true, hasil: await sinkronSemua({ paksa: true }) };
+}
+
+// ---------------------------------------------------------------------------
+// Job `sheets-xlsx`: kirim salinan spreadsheet sebagai berkas .xlsx ke pemilik.
+// ---------------------------------------------------------------------------
+
+export type HasilJobXlsx = {
+	jalan: boolean;
+	alasan?: string;
+	hasil?: Awaited<ReturnType<typeof kirimXlsxSemua>>;
+};
+
+// Dipanggil penjadwal tiap menit. Dicek tiap jam (menit 0), dan sekali saat
+// boot supaya server yang baru hidup tidak menunggu sampai menit 0 berikutnya.
+// Jarak hari sebenarnya dijaga per spreadsheet di xlsx.ts (penanda
+// `xlsx_terakhir`), jadi tick yang tidak perlu tidak mengunduh apa pun dari
+// Google — tanpa jaringan sama sekali.
+export async function periksaJadwalXlsx(
+	sekarang: Date,
+	opsi: { awal?: boolean; sudahJalan: (kunci: string) => boolean; tandai: (kunci: string) => void },
+): Promise<HasilJobXlsx> {
+	if (!sheetsAktif()) return { jalan: false, alasan: 'BUKU_SHEETS mati' };
+
+	const { jam, menit } = jamMenitWib(sekarang);
+	if (!opsi.awal && menit !== 0) return { jalan: false, alasan: 'bukan slot jam' };
+
+	const kunci = `sheets-xlsx:${tanggalWib(sekarang)}-${jam}`;
+	if (opsi.sudahJalan(kunci)) return { jalan: false, alasan: 'sudah jalan di jam ini' };
+	opsi.tandai(kunci);
+
+	const hasil = await kirimXlsxSemua({ sekarang });
+	const terkirim = hasil.filter((h) => h.ok);
+	const gagal = hasil.filter((h) => !h.ok && !h.dilewati);
+	if (terkirim.length > 0) {
+		console.log(
+			`[sheets] ${terkirim.length} berkas .xlsx diantrekan (${terkirim.map((h) => h.usaha_id).join(', ')})`,
+		);
+	}
+	if (gagal.length > 0) {
+		antreKeDev(
+			[
+				'[SHEETS] kirim .xlsx gagal',
+				...gagal.slice(0, 5).map((h) => `- buku ${h.usaha_id}: ${h.kode ?? '-'} ${h.alasan ?? ''}`),
+				...(gagal.length > 5 ? [`- dan ${gagal.length - 5} buku lain`] : []),
+			].join('\n'),
+		);
+	}
+	return { jalan: true, hasil };
+}
+
+// Versi manual: `jalan_job sheets-xlsx` mengirim sekarang, melewati jarak hari.
+export async function jalankanXlsxSekarang(): Promise<HasilJobXlsx> {
+	if (!sheetsAktif()) return { jalan: false, alasan: 'BUKU_SHEETS mati' };
+	return { jalan: true, hasil: await kirimXlsxSemua({ paksa: true }) };
 }

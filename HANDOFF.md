@@ -406,17 +406,40 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ---
 
-## 0. Kondisi paling baru (2026-12-08) — baca ini dulu
+## 0. Kondisi paling baru (2026-12-13) — baca ini dulu
 
 | Hal | Nilai |
 |---|---|
-| HEAD ter-push | `86a593e` "feat(agent): pintu izin chat 3 nomor + autobackup hanya kalau data berubah" |
+| HEAD ter-push | `7044218` "feat(backup): paket memori (agent.db tanpa arsip) tiap 2 hari, ganti .abk tiap jam" (sesudah commit salinan `.xlsx` yang masih lokal) |
 | Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` |
-| Working tree | **bersih** (2026-12-08, sesudah commit `86a593e`). `src/izin.ts`, `src/backup/sidik.ts`, 12 modul `src/backup/` yang tadinya tak terlacak, dua uji baru, dan `.gitignore` app sudah masuk git + ter-push. |
-| Uji terakhir | **2151 cek / 0 gagal / 7 dilewati** (2026-12-08, sesudah izin chat + sidik backup) |
+| Working tree | salinan pembukuan `.xlsx` (2026-12-13 kesepuluh) belum di-commit saat HANDOFF ini ditulis. |
+| Uji terakhir | **2835 cek / 0 gagal / 1 dilewati** (2026-12-13, sesudah salinan `.xlsx`) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
-| Skema DB | **tidak berubah** di 2026-12-07/08 — `user_version` tetap, tidak perlu migrasi |
+| Skema DB | **tidak berubah** oleh backup memori maupun salinan `.xlsx` — tidak perlu migrasi |
 | Status panel | **tidak ada yang terbukti di panel.** Semua bukti = lokal |
+
+Dua pekerjaan terbaru (2026-12-13, keduanya **belum di panel**):
+
+1. **Paket `memori`** (`src/backup/memori.ts`) menggantikan `.abk` tiap jam: hanya `agent.db`
+   tanpa arsip + `memori-ringkasan.txt`; jadwal `backup-memori` (tiap `BACKUP_MEMORI_HARI` hari,
+   default 2) + `rawat-backup` + `backup-kirim`. `pulihkan-boot.mjs` dapat `pulihkanMemori()`.
+   Bukti: `artifacts/2026-12-13-backup-memori.md`, `test/uji-backup-memori.mjs` (35 cek).
+2. **Salinan pembukuan `.xlsx`** (`src/buku/sheets/xlsx.ts` + `eksporXlsx()`/`MIME_XLSX` di
+   `google.ts`): spreadsheet cermin diekspor lewat Drive `files/<id>/export`, ditulis ke
+   `data/ekspor/<usaha_id>/`, lalu diantrekan ke WhatsApp **pemilik**. Job `sheets-xlsx` dicek
+   tiap jam menit 0; jarak hari dijaga di penanda `xlsx_terakhir` (`data/sheets.json`).
+   Satu berkas per spreadsheet (buku satu pemilik tidak mengirim berkas kembar). Env baru
+   `BACKUP_XLSX_HARI` (2) + `BACKUP_SIMPAN_XLSX` (8). Bukti: `test/uji-sheets-xlsx.mjs` (58 cek),
+   laporan `artifacts/2026-12-13-salinan-pembukuan-xlsx.md`. **Tidak menulis apa pun ke Google.**
+
+Cara verifikasi cepat:
+
+```powershell
+cd sandbox
+node test/uji-sheets-xlsx.mjs     # 58 LULUS / 0 GAGAL
+node test/uji-backup-memori.mjs   # 35 LULUS / 0 GAGAL
+cmd /c test\jalankan-semua-uji.cmd   # 2835 LULUS / 0 GAGAL
+```
 
 Yang selesai 2026-12-07/08 (kode, teruji lokal, **belum di panel**):
 

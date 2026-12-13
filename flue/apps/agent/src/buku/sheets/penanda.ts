@@ -24,6 +24,9 @@ export type PenandaSheets = {
 	pemilik_jid?: string;
 	tipe_buku?: string;
 	nama?: string;
+	// Kapan berkas .xlsx terakhir dikirim ke WhatsApp pemilik (ISO). Dipakai
+	// gerbang "tiap N hari" pada job sheets-xlsx. Tidak memengaruhi sidik.
+	xlsx_terakhir?: string;
 };
 
 type Isi = Record<string, PenandaSheets>;

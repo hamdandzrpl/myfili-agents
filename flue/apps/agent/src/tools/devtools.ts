@@ -10,7 +10,7 @@ import { LajuError } from '../laju.ts';
 import { FRASA_RESET, ResetError, rencanaReset, siapkanReset } from '../backup/reset.ts';
 import { daftarJob, jalankanJobSekarang } from '../jadwal.ts';
 import { jalankanJobBackup, type JenisJobBackup } from '../backup/jadwal.ts';
-import { jalankanSheetsSekarang } from '../buku/sheets/jadwal.ts';
+import { jalankanSheetsSekarang, jalankanXlsxSekarang } from '../buku/sheets/jadwal.ts';
 import { jalankanJenisJadwalSekarang } from '../buku/jadwal.ts';
 
 // Tool devtools. Semua hanya untuk nomor dev, dan gerbang yang sama diulang di
@@ -181,7 +181,7 @@ export function jalanJobTool(jid: string) {
 	return defineTool({
 		name: 'jalan_job',
 		description:
-			'Jalankan satu job jadwal sekarang, tanpa menunggu jamnya. Nama job: lihat daftar_job di hasil. Job pembukuan berawalan "buku-", job backup berawalan "backup-" atau "rawat-backup", sinkron Google Sheets: "sheets-sinkron". Pakai saat dev minta memicu rekap/backup/sinkron segera.',
+			'Jalankan satu job jadwal sekarang, tanpa menunggu jamnya. Nama job: lihat daftar_job di hasil. Job pembukuan berawalan "buku-", job backup berawalan "backup-" atau "rawat-backup", sinkron Google Sheets: "sheets-sinkron", kirim salinan pembukuan .xlsx ke WhatsApp pemilik: "sheets-xlsx". Pakai saat dev minta memicu rekap/backup/sinkron segera.',
 		input: v.object({
 			nama: v.pipe(v.string(), v.minLength(3), v.maxLength(40)),
 		}),
@@ -210,6 +210,24 @@ export function jalanJobTool(jid: string) {
 							kode: h.kode ?? null,
 							url: h.url ?? null,
 							baris_data: h.baris_data ?? null,
+						})),
+					},
+				};
+			}
+			if (nama === 'sheets-xlsx') {
+				const hasil = await jalankanXlsxSekarang();
+				return {
+					output: {
+						ok: hasil.jalan,
+						nama,
+						alasan: hasil.alasan,
+						hasil: hasil.hasil?.map((h) => ({
+							usaha_id: h.usaha_id,
+							ok: h.ok,
+							dilewati: h.dilewati ?? false,
+							alasan: h.alasan ?? null,
+							nama_berkas: h.nama ?? null,
+							ukuran: h.ukuran ?? null,
 						})),
 					},
 				};

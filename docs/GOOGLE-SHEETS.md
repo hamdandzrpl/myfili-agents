@@ -343,14 +343,20 @@ sebaiknya tidak dibuka-buka.
 
 ---
 
-## 10. Bedanya dengan berkas `.abk`
+## 10. Salinan `.xlsx` di WhatsApp dan bedanya dengan `.abk`
 
-| | Google Sheets | Paket `.abk` |
-|---|---|---|
-| Isi | Satu buku: jurnal, akun, usaha, gaji, absensi, faktur | **Semua** database + memori + pengaturan |
-| Cara lihat | Buka di HP, langsung terbaca | Perlu dibuka dengan `BACKUP_PASSPHRASE` |
-| Kapan terbaru | Tiap 15 menit | Tiap jam (dibuat), dikirim sekali sehari |
-| Kegunaan utama | Melihat & memulihkan satu buku | Pemulihan lengkap kalau server hilang |
+Selain menyimpan data ke Google Sheets, bot juga mengirim **berkas `.xlsx`** hasil ekspor
+spreadsheet itu ke WhatsApp **pemilik buku**, tiap `BACKUP_XLSX_HARI` hari (default 2). Itu salinan
+pembukuan Anda dalam bentuk yang bisa dibuka di Excel atau diimpor balik ke Google Sheets.
+Mengaturnya: `BACKUP_XLSX_HARI` (1..30) dan `BACKUP_SIMPAN_XLSX` (berapa berkas disimpan di server,
+default 8). Tidak perlu tindakan lain: begitu Sheets sudah jalan, salinan ini ikut berjalan.
 
-Keduanya berjalan bersamaan. Sheets membuat Anda **tahu posisi data**; `.abk`
-menjadi jaring pengaman terakhir.
+| | Google Sheets | Berkas `.xlsx` di WhatsApp | Paket `.abk` |
+|---|---|---|---|
+| Isi | Satu spreadsheet: jurnal, akun, usaha, gaji, absensi, faktur | Sama dengan spreadsheet itu (ekspor) | **Semua** database memori agent + pengaturan |
+| Cara lihat | Buka di HP, langsung terbaca | Buka di Excel / impor ke Sheets | Perlu dibuka dengan `BACKUP_PASSPHRASE` |
+| Kapan terbaru | Tiap 15 menit | Tiap 2 hari | Tiap 2 hari (dibuat), dikirim sekali sehari |
+| Kegunaan utama | Melihat & memulihkan pembukuan | Salinan pembukuan di luar server | Pemulihan ingatan agent kalau server hilang |
+
+Ketiganya berjalan bersamaan. Sheets membuat Anda **tahu posisi data**; `.xlsx` adalah salinan
+pembukuan di luar server; `.abk` menjadi jaring pengaman ingatan agent.

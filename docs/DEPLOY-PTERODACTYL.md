@@ -208,11 +208,19 @@ dengan dua bentuk:
 |---|---|---|---|
 | Kabar teks | setiap paket terverifikasi | nama job, ukuran, "tersimpan di server" | `WA_DEV_NUMBER` diisi |
 | Berkas `.abk` | paket **memori** baru (default tiap 2 hari) | `agent.db` tanpa arsip chat + ringkasan teks, maks 20 MB | `WA_DEV_NUMBER` + `BACKUP_PASSPHRASE` |
+| Berkas `.xlsx` | salinan pembukuan (default tiap 2 hari) | ekspor spreadsheet cermin Google Sheets | `BUKU_SHEETS` nyala + spreadsheet sudah tersimpan |
 
 Sejak 2026-12-13 paket otomatis memakai mode **`memori`**: hanya ingatan agent (`agent.db`
 tanpa riwayat chat) + `memori-ringkasan.txt` yang bisa dibaca di HP. `pembukuan.db` dan `flue.db`
 **tidak** ikut karena pembukuan sudah punya cermin Google Sheets. Paket dibuat tiap
 `BACKUP_MEMORI_HARI` hari (default 2) dan hanya kalau datanya berubah.
+
+Salinan **pembukuan** tidak ikut di paket `.abk`. Pembukuan disalin terpisah: bot mengekspor
+spreadsheet cermin dari Google Drive sebagai `.xlsx` lalu mengirimnya ke nomor **pemilik buku**
+(`usaha.pemilik_jid`), tiap `BACKUP_XLSX_HARI` hari (default 2). Satu berkas per spreadsheet, jadi
+buku yang berbagi satu spreadsheet tidak mengirim berkas kembar. Untuk memulihkan: buka `.xlsx`
+itu di Google Sheets (File > Import), lalu jalankan sinkron/pulihkan seperti biasa. Bot **hanya
+membaca** spreadsheet; tidak ada data yang ditulis balik ke Google.
 
 Berkas yang dikirim hanya **mode memori/ringkas**. Mode `lengkap` memuat `auth_state/`
 (kredensial sesi WhatsApp bot) dan **tidak pernah** dikirim ke chat: siapa pun yang memegang
@@ -234,6 +242,8 @@ WA_DEV_NUMBER=628xxxxxxxxxx
 # opsional
 BACKUP_MEMORI_HARI=2
 BACKUP_SIMPAN_MEMORI=8
+BACKUP_XLSX_HARI=2
+BACKUP_SIMPAN_XLSX=8
 ```
 
 Peringatan yang nyata:

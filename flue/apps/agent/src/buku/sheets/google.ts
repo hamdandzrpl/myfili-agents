@@ -530,6 +530,46 @@ export async function bacaTab(id: string, tab: string): Promise<Baris[]> {
 // Drive
 // ---------------------------------------------------------------------------
 
+// MIME berkas Excel. Dipakai endpoint Drive `files.export`: Google Sheets
+// diekspor jadi .xlsx yang bisa langsung dibuka pemilik (dan diimpor balik ke
+// Google Sheets kalau sheet-nya rusak).
+export const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// Unduh spreadsheet sebagai .xlsx. Ini BUKAN pembacaan tab: Drive mengekspor
+// seluruh berkas apa adanya (semua tab, format, lebar kolom), jadi hasilnya
+// salinan yang bisa dipakai memulihkan sheet.
+//
+// Berbeda dari `minta()` yang selalu JSON, balasan di sini biner. Token tetap
+// lewat ambilToken() supaya penyegaran token/401 ditangani satu tempat.
+export async function eksporXlsx(id: string): Promise<Buffer> {
+	const token = await ambilToken();
+	const url =
+		`${URL_DRIVE}/${encodeURIComponent(id)}/export?mimeType=${encodeURIComponent(MIME_XLSX)}` +
+		'&supportsAllDrives=true';
+	let res: Response;
+	try {
+		res = await fetch(url, {
+			headers: { authorization: `Bearer ${token}` },
+			signal: AbortSignal.timeout(120_000),
+		});
+	} catch (error) {
+		throw new SheetsError(
+			'jaringan',
+			`Tidak bisa mengunduh spreadsheet sebagai .xlsx (${error instanceof Error ? error.message : String(error)}).`,
+		);
+	}
+	if (!res.ok) {
+		const teks = await res.text();
+		const g = pesanGalat(res.status, teks);
+		throw new SheetsError(g.kode, g.pesan, { status: res.status });
+	}
+	const isi = Buffer.from(await res.arrayBuffer());
+	if (isi.length === 0) {
+		throw new SheetsError('galat_google', 'Google mengembalikan berkas .xlsx kosong.');
+	}
+	return isi;
+}
+
 // Bagikan spreadsheet/folder ke email. Dipakai supaya pemilik bisa membukanya
 // sendiri; service account tetap pemilik berkasnya.
 export async function bagikanDrive(berkasId: string, email: string, peran: 'reader' | 'writer' = 'writer'): Promise<void> {

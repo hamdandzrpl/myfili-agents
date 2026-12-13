@@ -2,6 +2,7 @@ import { startWhatsApp } from './channels/whatsapp.ts';
 import { pasangPenangkapGalat } from './log.ts';
 import { mulaiJadwal } from './jadwal.ts';
 import { logKonfigurasiBackup } from './backup/jadwal.ts';
+import { logKonfigurasiXlsx } from './buku/sheets/xlsx.ts';
 import { laporkanAksiDibatalkan } from './devtools/aksi.ts';
 import { logFitur, logNomorDev } from './notifikasi.ts';
 import { ringkasIzin } from './izin.ts';
@@ -25,6 +26,8 @@ console.log(ringkasIzin());
 // Satu baris konfigurasi backup: berapa sering paket dibuat, berapa yang
 // disimpan. Hanya angka; tanpa passphrase atau nomor.
 logKonfigurasiBackup();
+// Satu baris untuk salinan pembukuan .xlsx (sumber: spreadsheet cermin).
+logKonfigurasiXlsx();
 
 startWhatsApp(app);
 mulaiJadwal(app);

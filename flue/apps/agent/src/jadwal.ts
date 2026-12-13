@@ -20,7 +20,12 @@ import {
 import { antreKeDev, antreKirim } from './notifikasi.ts';
 import { jalankanJenisJadwalSekarang, periksaJadwalBuku } from './buku/jadwal.ts';
 import { jalankanJobBackup, periksaJadwalBackup, type JenisJobBackup } from './backup/jadwal.ts';
-import { jalankanSheetsSekarang, periksaJadwalSheets } from './buku/sheets/jadwal.ts';
+import {
+	jalankanSheetsSekarang,
+	jalankanXlsxSekarang,
+	periksaJadwalSheets,
+	periksaJadwalXlsx,
+} from './buku/sheets/jadwal.ts';
 import { rawatSampah } from './backup/reset.ts';
 import { sekarangWib } from './waktu.ts';
 
@@ -229,6 +234,16 @@ function periksa(awal = false): void {
 		tandai: (kunci) => tulisJob(kunci, kunci),
 	}).catch((error) => {
 		console.error('[jadwal] gagal memeriksa jadwal sheets:', error);
+	});
+
+	// Salinan pembukuan (.xlsx) ke WhatsApp pemilik. Jarak hari dijaga per buku
+	// di modulnya; fungsi ini hanya menentukan jam kirim.
+	void periksaJadwalXlsx(d, {
+		awal,
+		sudahJalan: (kunci) => bacaJob(kunci) === kunci,
+		tandai: (kunci) => tulisJob(kunci, kunci),
+	}).catch((error) => {
+		console.error('[jadwal] gagal memeriksa jadwal xlsx:', error);
 	});
 }
 
@@ -442,6 +457,19 @@ export function mulaiJadwal(app: Fetcher): void {
 						hasil.jalan
 							? `[jadwal] uji sheets-sinkron: ${n} buku diperiksa`
 							: `[jadwal] uji sheets-sinkron dilewati (${hasil.alasan})`,
+					);
+				});
+				return;
+			}
+			// Salinan pembukuan .xlsx: JADWAL_UJI=sheets-xlsx mengirim sekarang,
+			// melewati jarak hari.
+			if (uji === 'sheets-xlsx') {
+				void jalankanXlsxSekarang().then((hasil) => {
+					const n = hasil.hasil?.filter((h) => h.ok).length ?? 0;
+					console.log(
+						hasil.jalan
+							? `[jadwal] uji sheets-xlsx: ${n} berkas diantrekan`
+							: `[jadwal] uji sheets-xlsx dilewati (${hasil.alasan})`,
 					);
 				});
 				return;
