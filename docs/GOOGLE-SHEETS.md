@@ -21,8 +21,8 @@ Dengan cara ini, Sheets selalu **salinan** — tidak mungkin merusak pembukuan.
 Kegunaan Sheets:
 
 1. **Anda bisa melihat** pembukuan dari HP kapan saja, tanpa buka panel server.
-2. **Tahu data mana yang terbaru.** Tab `Status` di sheet menunjukkan kapan terakhir
-   sinkron dan berapa jurnal saat itu. Tidak perlu menebak "ini data yang mana".
+2. **Tahu data mana yang terbaru.** Tab `Status#<nomor buku>` di sheet menunjukkan kapan
+   terakhir sinkron dan berapa jurnal saat itu. Tidak perlu menebak "ini data yang mana".
 3. **Pemulihan.** Kalau server hilang total, isi sheet bisa dimuat kembali menjadi
    database. Ini jalur kedua; jalur pertama tetap berkas `.abk` (lebih lengkap).
 
@@ -217,8 +217,8 @@ Kirim ke bot:
 
 > sinkron sheets sekarang
 
-Bot mengisi empat tab ke spreadsheet yang Anda buat, lalu mengirim tautannya.
-Tidak ada spreadsheet baru yang dibuat — yang dipakai adalah berkas Anda.
+Bot mengisi tab `Daftar` + empat tab per buku ke spreadsheet yang Anda buat, lalu mengirim
+tautannya. Tidak ada spreadsheet baru yang dibuat — yang dipakai adalah berkas Anda.
 
 **Alternatif (kalau ingin bot yang membuat berkasnya):** buat **folder** di Drive,
 bagikan folder itu ke email robot sebagai Editor, lalu isi `BUKU_SHEETS_FOLDER_ID`
@@ -230,10 +230,20 @@ Yang harus terlihat di spreadsheet setelah sinkron:
 
 | Tab | Isi |
 |---|---|
-| `Status` | kapan terakhir sinkron, jumlah jurnal, sidik data |
-| `Buku` | daftar jurnal yang bisa dibaca manusia (tanggal, keterangan, debit, kredit) |
-| `Rekap` | rekap per bulan + saldo kas |
-| `_data` | data mentah untuk pemulihan. **Jangan diedit.** |
+| `Daftar` | peta buku: id, nama, pemilik, waktu sinkron terakhir |
+| `Status#1` | kapan terakhir sinkron, jumlah jurnal, sidik data buku 1 |
+| `Buku#1` | daftar jurnal buku 1 yang bisa dibaca manusia (tanggal, keterangan, debit, kredit) |
+| `Rekap#1` | rekap per bulan + saldo kas buku 1 |
+| `_data#1` | data mentah buku 1 untuk pemulihan. **Jangan diedit.** |
+
+Angka di belakang `#` adalah **nomor buku**, bukan urutan tab. Kalau Anda punya dua buku
+(misalnya "Toko" dan "Pertanian") dan keduanya memakai spreadsheet yang sama, buku kedua
+punya tab sendiri `_data#2`, `Buku#2`, `Rekap#2`, `Status#2`. Kedua buku **tidak saling
+menimpa**; tab `Daftar` menunjukkan nomor mana milik buku apa.
+
+Spreadsheet yang dibuat sebelum pembaruan ini hanya punya tab tanpa akhiran (`_data`,
+`Buku`, `Rekap`, `Status`). Setelah sinkron berikutnya, tab itu **dipindahnamakan**
+otomatis ke `#<nomor buku>`, bukan diduplikasi — jadi Anda tidak perlu memindahkan apa pun.
 
 Sinkron berikutnya berjalan otomatis tiap 15 menit (kalau `BUKU_SHEETS_MENIT` diisi).
 Kalau data tidak berubah, bot tidak mengunggah ulang — hemat kuota.
@@ -304,12 +314,15 @@ Pagar yang berlaku (semua disengaja):
   **tidak** dipulihkan.
 - Data yang Anda hapus lewat `reset_data` **tidak** kembali sendiri: reset menulis
   `data/ctl/jangan-pulih.json`. Hapus berkas itu kalau memang ingin memulihkan.
-- Hanya satu buku. Kalau `data/sheets.json` memuat lebih dari satu buku, pemulihan otomatis
-  menolak dan Anda harus memakai jalur manual (`.abk`).
+- **Beberapa buku sekaligus sekarang didukung**, asalkan semuanya ada di satu spreadsheet
+  (buku yang menunjuk ke spreadsheet berbeda membuat bot menolak: `spreadsheet_ganda`). Bot
+  membaca tab `Daftar` untuk tahu ada berapa buku, memulihkan semuanya sekaligus. Kalau satu
+  buku tabnya tidak lengkap, buku itu **dilewati dan dilaporkan**, buku lain tetap dipulihkan.
 - Kalau tidak ada `data/sheets.json` **dan** `BUKU_SHEETS_ID` kosong, tidak ada yang bisa
   dipulihkan (`tanpa_penanda`). Isi salah satunya.
-- `pemilik_jid` di sheet harus sama dengan `WA_DEV_NUMBER`.
-- Tab `Status` harus punya `sidik`; sheet yang belum lengkap ditolak.
+- `pemilik_jid` di sheet harus sama dengan `WA_DEV_NUMBER` untuk setiap buku yang dipulihkan.
+- Tab `Status#<nomor buku>` harus punya `sidik`; sheet yang belum lengkap ditolak (buku itu
+  dilewati, bukan menggagalkan semua).
 
 Kalau pemulihan otomatis tidak jalan, alasannya tercetak di log sebagai
 `[sheets] pemulihan otomatis tidak jalan (<kode>): <alasan>` — buka File Manager → `logs/`.
