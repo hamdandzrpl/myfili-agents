@@ -7,7 +7,26 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **Pembaruan terakhir: 2026-12-13 (keempat).** **UX konfirmasi chat, dashboard PNG, dan Excel.**
+> **Pembaruan terakhir: 2026-12-13 (kesembilan).** **Backup memori menggantikan `.abk` tiap jam.**
+> Pembukuan sudah punya cermin Google Sheets, jadi paket `.abk` tiap jam hanya menduplikasi
+> `pembukuan.db` + `flue.db` + seluruh arsip chat. Mode paket baru **`memori`**
+> (`src/backup/memori.ts`): isinya `data/agent.db` (salinan `VACUUM INTO`, lalu `DELETE FROM arsip`
+> + `VACUUM` pada salinan) + `memori-ringkasan.txt` (teks biasa per nomor: fakta, pengingat,
+> permintaan hapus, nama bot). Tanpa `pembukuan.db`/`flue.db`/`auth_state/`, tanpa isi arsip chat.
+> Jadwal: **2 job** — `backup-memori` (dicek tiap jam, membuat paket hanya kalau sudah lewat
+> `BACKUP_MEMORI_HARI` hari — default 2 — sejak paket memori terakhir **dan** sidik berubah) +
+> `rawat-backup`; `backup-kirim` tetap mengantrekan paket yang belum terkirim. `backup-harian`/
+> `-mingguan`/`-bulanan` keluar dari jadwal, masih bisa `jalan_job`. `pulihkan-boot.mjs` dapat
+> `pulihkanMemori()` yang HANYA menukar `agent.db` (+`-wal`/`-shm`) — `pembukuan.db` dan `flue.db`
+> tidak disentuh. Env baru `BACKUP_MEMORI_HARI` (2) + `BACKUP_SIMPAN_MEMORI` (8). Bukti:
+> `uji-backup-memori.mjs` (35 cek) + suite **2777 LULUS / 0 GAGAL**, `npx vite build` sukses, boot
+> nyata `/healthz` 200 + log `[backup] memori tiap 2 hari (dicek tiap jam), simpan 8, kirim tiap
+> 24 jam ...`. Laporan: `artifacts/2026-12-13-backup-memori.md`. **Belum diuji di panel.**
+> Tindakan panel: pastikan `.env` berisi `BACKUP_ENABLED=true` + `BACKUP_PASSPHRASE=...`, hapus
+> `BACKUP_JAM_PAKET` lama (tidak lagi memengaruhi jadwal otomatis), restart, cek log boot, lalu
+> kirim "backup sekarang" dari nomor dev.
+>
+> **Pembaruan 2026-12-13 (keempat).** **UX konfirmasi chat, dashboard PNG, dan Excel.**
 > Tiga keluhan pemilik. (1) `src/agents/format-wa.ts` + `instruksi-buku.ts`: aturan konfirmasi
 > umum (satu balasan = satu keputusan, jangan tanya ulang, "iya/ok/lanjut" = langsung jalankan,
 > maks 5 baris, kabar gagal di baris pertama) dan ringkasan daftar karyawan dari foto (jumlah +

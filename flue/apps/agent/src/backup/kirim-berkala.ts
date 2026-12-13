@@ -17,10 +17,12 @@ import { backupAktif } from './tujuan.ts';
 // Pengiriman paket backup berkala lewat WhatsApp.
 //
 // Job `backup-kirim` memanggil `kirimBerkala()` tiap 1 jam (dijadwalkan
-// sesudah `backup-harian`, jadi paket yang baru dibuat tick ini langsung
+// sesudah `backup-memori`, jadi paket yang baru dibuat tick ini langsung
 // terpilih). Aturannya:
-//   1. Hanya paket mode RINGKAS yang utuh (bukan `.rusak`). Mode lengkap/folder
-//      tidak pernah keluar dari server.
+//   1. Hanya paket mode MEMORI dan RINGKAS yang utuh (bukan `.rusak`). Mode
+//      memori adalah jalur utama sejak Sheets memegang pembukuan; mode ringkas
+//      tetap boleh keluar untuk keadaan darurat. Mode lengkap/folder tidak
+//      pernah keluar dari server.
 //   2. Satu berkas per putaran. Kalau ada 4 paket baru, satu dikirim sekarang
 //      dan sisanya menunggu putaran berikutnya — mencegah blokir WhatsApp dan
 //      lonjakan kuota.
@@ -69,6 +71,14 @@ export function jatuhTempoKirim(
 	jamKirim = jamKirimBackup(),
 ): boolean {
 	if (jamKirim <= 1) return true;
+	return jatuhTempoHari(sekarangMs, catatan, jamKirim / 24);
+}
+
+// Versi berbasis hari: dipakai `backup-memori` (default tiap 2 hari) dan
+// pengiriman berkala. Dihitung dari kiriman sukses TERAKHIR, bukan tanggal
+// kalender, supaya server yang baru dipasang tidak menunggu berhari-hari.
+export function jatuhTempoHari(sekarangMs: number, catatan: BarisBackupTerkirim[], hari: number): boolean {
+	if (!Number.isFinite(hari) || hari <= 0) return true;
 	let terakhir = 0;
 	for (const baris of catatan) {
 		if (baris.status !== 'terkirim') continue;
@@ -78,7 +88,7 @@ export function jatuhTempoKirim(
 	if (!terakhir) return true;
 	// Toleransi 1 menit: job berjalan tiap jam pada menit yang sama, jadi jarak
 	// persis N jam bisa meleset beberapa detik karena jitter penjadwal.
-	const batas = jamKirim * 3_600_000 - 60_000;
+	const batas = hari * 24 * 3_600_000 - 60_000;
 	return sekarangMs - terakhir >= batas;
 }
 
@@ -146,7 +156,7 @@ function labelPerbandingan(jalurBerkas: string, umurJam: number | null): string 
 }
 
 function umurJamPaket(p: PaketLokal, sekarangMs: number): number | null {
-	const m = /^backup-(?:ringkas|lengkap|folder)-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(p.nama);
+	const m = /^backup-(?:memori|ringkas|lengkap|folder)-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(p.nama);
 	if (!m) return null;
 	const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+07:00`);
 	return Number.isFinite(ms) ? (sekarangMs - ms) / 3_600_000 : null;
@@ -200,10 +210,10 @@ export function kirimBerkala(opsi: { sekarang?: Date; dirTujuan?: string } = {})
 
 	const semua = daftarPaket(opsi.dirTujuan);
 
-	// Hanya ringkas yang utuh. Mode lengkap memuat auth_state/ dan tidak pernah
-	// dikirim; paket `.rusak` tidak layak dikirim.
-	const ringkas = semua.filter((p) => p.mode === 'ringkas' && !p.rusak);
-	if (ringkas.length === 0) return { dikirim: false, alasan: 'tidak_ada_paket' };
+	// Hanya paket memori/ringkas yang utuh. Mode lengkap memuat auth_state/ dan
+	// tidak pernah dikirim; paket `.rusak` tidak layak dikirim.
+	const layak = semua.filter((p) => (p.mode === 'memori' || p.mode === 'ringkas') && !p.rusak);
+	if (layak.length === 0) return { dikirim: false, alasan: 'tidak_ada_paket' };
 
 	// Catatan dibaca ulang dari DB tiap putaran: restart tidak boleh mengulang.
 	const catatan = new Map(daftarBackupTercatat().map((b) => [b.nama, b]));
@@ -217,21 +227,21 @@ export function kirimBerkala(opsi: { sekarang?: Date; dirTujuan?: string } = {})
 		return { dikirim: false, alasan: 'bukan_jadwal_kirim' };
 	}
 
-	// `ringkas` sudah terurut terbaru-dulu dari daftarPaket().
+	// `layak` sudah terurut terbaru-dulu dari daftarPaket().
 	let kandidat: PaketLokal[];
 	let dasar = 0;
 
 	if (jumlahBackupTercatat() === 0) {
 		// Run pertama: tandai semua paket lama sebagai dasar (tidak dikirim),
 		// kecuali yang paling baru — hanya satu yang benar-benar dikirim.
-		const [terbaru, ...lama] = ringkas;
+		const [terbaru, ...lama] = layak;
 		for (const p of lama) {
 			catatBackup(p.nama, 'dasar');
 			dasar += 1;
 		}
 		kandidat = [terbaru];
 	} else {
-		kandidat = pilihKandidat(ringkas, catatan);
+		kandidat = pilihKandidat(layak, catatan);
 	}
 
 	if (kandidat.length === 0) return { dikirim: false, alasan: 'tidak_ada_baru' };

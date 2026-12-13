@@ -10,9 +10,10 @@ import { antreKirim, jidDev } from '../notifikasi.ts';
 // Berbeda dari berkas bisnis (src/buku/berkas.ts), paket backup SENGAJA boleh
 // dibaca dari data/backup/ — tapi dengan pagar sendiri:
 //   1. Hanya paket hasil buatPaket (pola backup-<mode>-<stamp>.abk).
-//   2. Hanya mode 'ringkas'. Mode 'lengkap' memuat auth_state/ (kredensial sesi
-//      WhatsApp): siapa pun yang memegang berkas itu bisa mengambil alih akun
-//      bot. Karena itu mode lengkap tidak pernah dikirim ke chat.
+//   2. Hanya mode 'memori' dan 'ringkas'. Mode 'lengkap' memuat auth_state/
+//      (kredensial sesi WhatsApp): siapa pun yang memegang berkas itu bisa
+//      mengambil alih akun bot. Karena itu mode lengkap tidak pernah dikirim
+//      ke chat.
 //   3. Wajib BACKUP_PASSPHRASE. Tanpa itu paket dienkripsi dengan kunci yang
 //      tinggal di server (data/.backup-key), jadi berkasnya tidak bisa dibuka
 //      lagi begitu server hilang — salinan yang tampak aman tapi tidak berguna.
@@ -22,8 +23,9 @@ import { antreKirim, jidDev } from '../notifikasi.ts';
 // supaya dev bisa diberi tahu, bukan gagal diam-diam.
 
 // Akhiran `-2`, `-3`, dst. muncul kalau dua paket dibuat dalam detik yang sama
-// (lihat jalurUnik di paket.ts). Tetap paket ringkas yang sah.
-const POLA_PAKET_RINGKAS = /^backup-ringkas-\d{8}-\d{6}(-\d+)?\.abk$/;
+// (lihat jalurUnik di paket.ts). Memori adalah jalur utama; ringkas tetap sah
+// untuk keadaan darurat.
+const POLA_PAKET_TERKIRIM = /^backup-(memori|ringkas)-\d{8}-\d{6}(-\d+)?\.abk$/;
 
 export type HasilAntreBackup =
 	| { ok: true; nama: string; ukuran: number }
@@ -48,8 +50,8 @@ export function siapKirimBackupWa(): boolean {
 // lain tetap menolak.
 export function periksaPaketBackup(jalur: string): HasilAntreBackup {
 	const nama = basename(jalur);
-	if (!POLA_PAKET_RINGKAS.test(nama)) {
-		return { ok: false, alasan: 'Hanya paket mode ringkas yang boleh dikirim ke WhatsApp.' };
+	if (!POLA_PAKET_TERKIRIM.test(nama)) {
+		return { ok: false, alasan: 'Hanya paket mode memori/ringkas yang boleh dikirim ke WhatsApp.' };
 	}
 
 	const akar = resolve(process.cwd(), 'data', 'backup');

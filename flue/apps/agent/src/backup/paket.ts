@@ -7,12 +7,18 @@ import { inflateRawSync } from 'node:zlib';
 import { buatZip, namaEntriZip, type EntriZip } from '../buku/ekspor/zip.ts';
 import { apakahTerenkripsi, dekripsi, enkripsi } from './enkripsi.ts';
 import { hitungSidik } from './sidik.ts';
+import { NAMA_BERKAS_RINGKASAN, buangArsip, ringkasTabelMemori, susunRingkasanMemori } from './memori.ts';
 import { daftarDb, jalurDb, salinDb, type NamaDb } from './salinan.ts';
 
 // Paket backup: manifest + kumpulan berkas -> ZIP -> verifikasi ulang.
 //
 // Empat mode (artifacts/2026-12-05-rencana-backup-devtools.md §4):
-//   ringkas -> satu .abk (ZIP) terenkripsi, 3 DB
+//   memori  -> satu .abk terenkripsi berisi agent.db + memori-ringkasan.txt.
+//              Mode utama sejak Sheets memegang pembukuan: pembukuan tidak ikut
+//              (sudah ada di spreadsheet), flue.db tidak ikut (bisa dibangun
+//              ulang), arsip chat tidak ikut (bukan ingatan). Yang tersisa hanya
+//              tabel ingatan: profil, tugas, permintaan, pengaturan.
+//   ringkas -> satu .abk (ZIP) terenkripsi, 3 DB (jalur lama, masih sah)
 //   lengkap -> .abk terenkripsi + auth_state/, WAJIB BACKUP_PASSPHRASE
 //   folder  -> direktori berisi berkas terpisah, TANPA enkripsi, tanpa auth
 //   media   -> tambahan pada mode mana pun: data/masuk + data/ekspor
@@ -33,7 +39,7 @@ export function ukuranTeks(byte: number): string {
 	return `${(byte / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export type ModePaket = 'ringkas' | 'lengkap' | 'folder';
+export type ModePaket = 'memori' | 'ringkas' | 'lengkap' | 'folder';
 
 export type BerkasManifest = { nama: string; ukuran: number; sha256: string };
 
@@ -97,7 +103,7 @@ function jalurUnik(jalur: string): string {
 	if (!existsSync(jalur)) return jalur;
 	const dir = dirname(jalur);
 	const nama = basename(jalur);
-	const m = /^(backup-(?:ringkas|lengkap|folder)-\d{8}-\d{6})(?:-\d+)?(\.abk|\.rusak)?$/.exec(nama);
+	const m = /^(backup-(?:memori|ringkas|lengkap|folder)-\d{8}-\d{6})(?:-\d+)?(\.abk|\.rusak)?$/.exec(nama);
 	if (!m) return jalur;
 	const akhiran = m[2] ?? '';
 	for (let i = 2; i < 1000; i += 1) {
@@ -233,15 +239,45 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 		const entri: EntriZip[] = [];
 		const ringkasDb: Record<string, Record<string, number>> = {};
 
-		for (const nama of daftarDb()) {
+		// Mode `memori` hanya membawa agent.db. Pembukuan sudah tercermin di
+		// Google Sheets, flue.db bisa dibangun ulang runtime, dan arsip chat
+		// sengaja tidak ikut (lihat src/backup/memori.ts).
+		const daftarNama = mode === 'memori' ? (['agent'] as const) : daftarDb();
+
+		for (const nama of daftarNama) {
 			// Tanpa dirData eksplisit (produksi), pakai jalur yang sama dengan
 			// modul aslinya, termasuk MEMORI_DB / BUKU_DB. Uji bisa menunjuk
 			// folder sendiri lewat dirData.
 			const sumber = opsi.dirData ? resolve(dirData, `${nama}.db`) : jalurDb(nama);
 			if (!existsSync(sumber)) continue;
 			const hasil = salinDb(nama, resolve(kerja, `data/${nama}.db`), sumber);
-			ringkasDb[nama] = hasil.baris;
+
+			// Mode memori: riwayat chat dibuang dari SALINAN (bukan dari DB
+			// asli), lalu berkas di-VACUUM supaya benar-benar mengecil. Yang
+			// tersisa hanya tabel ingatan: profil, tugas, permintaan, pengaturan.
+			if (mode === 'memori' && nama === 'agent') {
+				buangArsip(hasil.jalur);
+				ringkasDb.agent = ringkasTabelMemori(hasil.jalur);
+			} else {
+				ringkasDb[nama] = hasil.baris;
+			}
+
+			// Dibaca SETELAH pembersihan arsip, jadi isi ZIP sama dengan
+			// ringkasan yang dibuat di bawah.
 			entri.push({ nama: `data/${nama}.db`, data: readFileSync(hasil.jalur) });
+		}
+
+		// Berkas teks yang bisa dibaca tanpa alat apa pun. Dibuat dari salinan
+		// agent.db yang barusan dibersihkan, jadi isinya pasti sama dengan
+		// database yang ikut di paket.
+		if (mode === 'memori') {
+			const salinanAgent = resolve(kerja, 'data/agent.db');
+			if (existsSync(salinanAgent)) {
+				entri.push({
+					nama: NAMA_BERKAS_RINGKASAN,
+					data: Buffer.from(susunRingkasanMemori(salinanAgent), 'utf8'),
+				});
+			}
 		}
 		if (entri.length === 0) throw new PaketError('tidak_ada_data', 'Tidak ada database untuk dibackup.');
 
@@ -297,6 +333,7 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 				'tanpa .env',
 				...(media ? [] : ['tanpa data/masuk', 'tanpa data/ekspor']),
 				...(mode === 'lengkap' ? [] : ['tanpa auth_state']),
+				...(mode === 'memori' ? ['hanya memori agent', 'tanpa arsip chat', 'tanpa pembukuan (ada di Sheets)'] : []),
 			].join(', '),
 		};
 
@@ -470,7 +507,7 @@ export type PaketLokal = {
 // Nama paket hasil buatPaket, ditambah akhiran `-2`, `-3`, ... untuk paket
 // yang diterima dari WhatsApp dengan nama yang sudah ada di server. Akhiran
 // itu tidak mengubah mode maupun stempel waktu.
-const POLA_PAKET = /^backup-(ringkas|lengkap|folder)-(\d{8}-\d{6})(-\d+)?(\.abk|\.rusak)?$/;
+const POLA_PAKET = /^backup-(memori|ringkas|lengkap|folder)-(\d{8}-\d{6})(-\d+)?(\.abk|\.rusak)?$/;
 
 export function daftarPaket(dir = akarBackup()): PaketLokal[] {
 	if (!existsSync(dir)) return [];
@@ -505,18 +542,18 @@ export function daftarPaket(dir = akarBackup()): PaketLokal[] {
 // mengimpor memori.ts.
 export function rawatPaket(opsi: {
 	dir?: string;
-	retensi?: Record<ModePaket, number>;
+	retensi?: Partial<Record<ModePaket, number>>;
 	terbaru?: string;
 	janganHapus?: string[];
 }): { dihapus: string[] } {
 	const dir = opsi.dir ?? akarBackup();
-	const batas = opsi.retensi ?? { ringkas: 24, lengkap: 4, folder: 3 };
+	const batas = opsi.retensi ?? { memori: 8, ringkas: 24, lengkap: 4, folder: 3 };
 	const lindungi = new Set(opsi.janganHapus ?? []);
 	const dihapus: string[] = [];
 
-	for (const mode of ['ringkas', 'lengkap', 'folder'] as ModePaket[]) {
+	for (const mode of ['memori', 'ringkas', 'lengkap', 'folder'] as ModePaket[]) {
 		const daftar = daftarPaket(dir).filter((p) => p.mode === mode && !p.rusak);
-		for (const p of daftar.slice(batas[mode])) {
+		for (const p of daftar.slice(batas[mode] ?? 0)) {
 			if (opsi.terbaru && resolve(opsi.terbaru) === p.jalur) continue;
 			if (lindungi.has(p.nama)) continue;
 			try {

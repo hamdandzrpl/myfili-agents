@@ -4,7 +4,7 @@
 // Tanpa jaringan, tanpa model. Semua job memakai folder sementara dan tanggal
 // palsu; hanya folder data/backup/ yang dipakai bersama (dibersihkan lagi).
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
@@ -125,37 +125,39 @@ const opsiJadwal = () => ({
 });
 
 // ---------------------------------------------------------------------------
-bagian('tiga jam berurutan: paket hanya saat data berubah');
+bagian('tick per jam: paket memori hanya saat jatuh tempo (2 hari)');
 {
-	// 08:01 WIB (01:01 UTC): data awal -> paket dibuat.
+	// 08:01 WIB (01:01 UTC): belum ada paket -> langsung dibuat.
 	ambilLog();
 	await periksaJadwalBackup(new Date('2026-12-10T01:01:00Z'), opsiJadwal());
 	const jam1 = ambilLog();
 	cek(
 		'jam 1: paket dibuat',
-		jam1.some((l) => l.includes('backup-harian ok:')),
+		jam1.some((l) => l.includes('backup-memori ok:')),
 		jam1,
 	);
 	const sidik1 = bacaSidik(DIR_TUJUAN)?.sidik;
 	cek('jam 1: sidik tertulis', typeof sidik1 === 'string' && sidik1.length === 64, sidik1?.length);
 
-	// 09:01 WIB (02:01 UTC): tanpa perubahan -> dilewati.
+	// 09:01 WIB (02:01 UTC): paket baru saja dibuat -> ditahan jarak hari.
 	await periksaJadwalBackup(new Date('2026-12-10T02:01:00Z'), opsiJadwal());
 	const jam2 = ambilLog();
 	cek(
-		'jam 2 tanpa perubahan: dilewati tidak_ada_perubahan',
-		jam2.some((l) => l.includes('backup-harian dilewati: tidak_ada_perubahan')),
+		'jam 2 tanpa perubahan: dilewati',
+		jam2.some((l) => /backup-memori dilewati: (tidak_ada_perubahan|belum_jatuh_tempo)/.test(l)),
 		jam2,
 	);
 	cek('jam 2: sidik tidak berubah', bacaSidik(DIR_TUJUAN)?.sidik === sidik1);
 
-	// 10:01 WIB (03:01 UTC): satu jurnal baru -> paket dibuat lagi.
+	// Paket lama diubah namanya jadi 10 hari lalu -> jatuh tempo, data berubah.
+	const lama = daftarPaket(DIR_TUJUAN).find((p) => p.mode === 'memori' && !p.rusak);
+	renameSync(lama.jalur, resolve(DIR_TUJUAN, 'backup-memori-20261201-000000.abk'));
 	eksekusi('INSERT INTO jurnal (id, x) VALUES (2, ?)', 'baru');
 	await periksaJadwalBackup(new Date('2026-12-10T03:01:00Z'), opsiJadwal());
 	const jam3 = ambilLog();
 	cek(
-		'jam 3 setelah perubahan: paket dibuat',
-		jam3.some((l) => l.includes('backup-harian ok:')),
+		'jam 3 setelah jatuh tempo + perubahan: paket dibuat',
+		jam3.some((l) => l.includes('backup-memori ok:')),
 		jam3,
 	);
 	cek('jam 3: sidik berubah', bacaSidik(DIR_TUJUAN)?.sidik !== sidik1);
@@ -184,27 +186,30 @@ bagian('kirim di tick yang sama: satu baris antrean berkas');
 		tandai: (k) => sudahKirim.add(k),
 	});
 
-	// Perubahan data + tick berikutnya: harian membuat paket, lalu backup-kirim
-	// (job terakhir) langsung memilihnya pada tick yang sama.
+	// Perubahan data + tick berikutnya: memori membuat paket (stempel lama
+	// dimundurkan supaya jatuh tempo), lalu backup-kirim (job terakhir) langsung
+	// memilihnya pada tick yang sama.
+	const terbaruSebelum = daftarPaket(DIR_NYATA).filter((p) => p.mode === 'memori' && !p.rusak)[0];
+	if (terbaruSebelum) renameSync(terbaruSebelum.jalur, resolve(DIR_NYATA, 'backup-memori-20261201-010000.abk'));
 	eksekusi('INSERT INTO jurnal (id, x) VALUES (3, ?)', 'lagi');
 	const sebelumKirim = barisBerkas().length;
 	await periksaJadwalBackup(new Date('2026-12-10T04:01:00Z'), opsiKirim());
 	const logKirim = ambilLog();
-	cek('tick ini membuat paket', logKirim.some((l) => l.includes('backup-harian ok:')), logKirim);
+	cek('tick ini membuat paket', logKirim.some((l) => l.includes('backup-memori ok:')), logKirim);
 	cek('tepat satu berkas backup di antrean', barisBerkas().length === sebelumKirim + 1, barisBerkas().length);
 
-	const paketTerbaru = daftarPaket(DIR_NYATA).filter((p) => p.mode === 'ringkas')[0];
+	const paketTerbaru = daftarPaket(DIR_NYATA).filter((p) => p.mode === 'memori')[0];
 	cek(
 		'status paket terbaru = antre',
 		bacaBackupTerkirim(paketTerbaru.nama)?.status === 'antre',
 		bacaBackupTerkirim(paketTerbaru.nama),
 	);
 
-	// Tick berikutnya tanpa perubahan: tidak ada berkas baru.
+	// Tick berikutnya: belum jatuh tempo -> tidak ada berkas baru.
 	const sebelum2 = barisBerkas().length;
 	await periksaJadwalBackup(new Date('2026-12-10T05:01:00Z'), opsiKirim());
 	const log2 = ambilLog();
-	cek('tick berikutnya: harian dilewati', log2.some((l) => l.includes('tidak_ada_perubahan')), log2);
+	cek('tick berikutnya: memori ditahan', log2.some((l) => l.includes('backup-memori dilewati')), log2);
 	cek('tick berikutnya: nol berkas baru', barisBerkas().length === sebelum2, barisBerkas().length);
 }
 
@@ -251,8 +256,9 @@ bagian('daftar_backup: ringkasan terakhir kapan + belum terkirim');
 	cek('umur_jam angka', typeof ringkas?.umur_jam === 'number' && Number.isFinite(ringkas.umur_jam), ringkas?.umur_jam);
 	cek('jumlah_ringkas angka > 0', typeof ringkas?.jumlah_ringkas === 'number' && ringkas.jumlah_ringkas > 0, ringkas?.jumlah_ringkas);
 	cek('belum_terkirim memuat paket antre', (ringkas?.belum_terkirim ?? []).includes(namaUji), ringkas?.belum_terkirim);
-	cek('retensi_ringkas = 24', ringkas?.retensi_ringkas === 24, ringkas?.retensi_ringkas);
-	cek('jadwal menyebut tiap 1 jam', String(ringkas?.jadwal).includes('tiap 1 jam'), ringkas?.jadwal);
+	cek('retensi_ringkas = retensi memori (8)', ringkas?.retensi_ringkas === 8, ringkas?.retensi_ringkas);
+	cek('jadwal menyebut tiap 1 jam', String(ringkas?.jadwal).includes('tiap jam'), ringkas?.jadwal);
+	cek('jadwal menyebut 2 hari', String(ringkas?.jadwal).includes('2 hari'), ringkas?.jadwal);
 	cek('bentuk paket lama tetap ada', Array.isArray(hasil.output.paket) && hasil.output.paket.length > 0, hasil.output.paket?.length);
 }
 

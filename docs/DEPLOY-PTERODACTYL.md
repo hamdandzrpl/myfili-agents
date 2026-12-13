@@ -207,11 +207,16 @@ dengan dua bentuk:
 | Bentuk | Kapan | Isi | Syarat |
 |---|---|---|---|
 | Kabar teks | setiap paket terverifikasi | nama job, ukuran, "tersimpan di server" | `WA_DEV_NUMBER` diisi |
-| Berkas `.abk` | paket ringkas hari Minggu | 3 database, maks 20 MB | `WA_DEV_NUMBER` + `BACKUP_PASSPHRASE` |
+| Berkas `.abk` | paket **memori** baru (default tiap 2 hari) | `agent.db` tanpa arsip chat + ringkasan teks, maks 20 MB | `WA_DEV_NUMBER` + `BACKUP_PASSPHRASE` |
 
-Berkas hanya **mode ringkas**. Mode `lengkap` memuat `auth_state/` (kredensial sesi
-WhatsApp bot) dan **tidak pernah** dikirim ke chat: siapa pun yang memegang berkas itu bisa
-mengambil alih akun bot. Mode `folder` juga tidak dikirim (tanpa enkripsi).
+Sejak 2026-12-13 paket otomatis memakai mode **`memori`**: hanya ingatan agent (`agent.db`
+tanpa riwayat chat) + `memori-ringkasan.txt` yang bisa dibaca di HP. `pembukuan.db` dan `flue.db`
+**tidak** ikut karena pembukuan sudah punya cermin Google Sheets. Paket dibuat tiap
+`BACKUP_MEMORI_HARI` hari (default 2) dan hanya kalau datanya berubah.
+
+Berkas yang dikirim hanya **mode memori/ringkas**. Mode `lengkap` memuat `auth_state/`
+(kredensial sesi WhatsApp bot) dan **tidak pernah** dikirim ke chat: siapa pun yang memegang
+berkas itu bisa mengambil alih akun bot. Mode `folder` juga tidak dikirim (tanpa enkripsi).
 
 `BACKUP_PASSPHRASE` wajib kalau ingin berkas dikirim. Tanpa itu paket tetap dienkripsi, tapi
 kuncinya ada di server (`data/.backup-key`) — jadi berkasnya tidak bisa dibuka lagi kalau
@@ -226,6 +231,9 @@ Contoh `.env` untuk mengaktifkan:
 BACKUP_ENABLED=true
 BACKUP_PASSPHRASE=kalimat_panjang_yang_anda_ingat
 WA_DEV_NUMBER=628xxxxxxxxxx
+# opsional
+BACKUP_MEMORI_HARI=2
+BACKUP_SIMPAN_MEMORI=8
 ```
 
 Peringatan yang nyata:
@@ -234,9 +242,8 @@ Peringatan yang nyata:
   Simpan passphrase di tempat lain, bukan hanya di server.
 - **Backup hanya berguna kalau disimpan di luar server.** Berkas yang dikirim ke WhatsApp
   Anda adalah salinan kedua; tanpa itu, satu server hilang = semua data hilang.
-- Batas 20 MB mengikuti batas dokumen WhatsApp yang sudah dipakai aplikasi ini. Paket
-  harian (~2-5 MB) aman; paket dengan media bisa melewati batas dan akan ditolak dengan
-  alasan yang jelas.
+- Batas 20 MB mengikuti batas dokumen WhatsApp yang sudah dipakai aplikasi ini. Paket memori
+  hanya berisi `agent.db` tanpa arsip + satu berkas teks, jadi jauh di bawah batas.
 Catatan:
 
 - `boot.mjs` memakai `??=`, jadi env yang sudah ada di proses/panel **menang** atas `.env`.

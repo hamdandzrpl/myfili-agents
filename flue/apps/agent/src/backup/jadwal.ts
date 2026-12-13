@@ -3,19 +3,25 @@ import { basename } from 'node:path';
 import { daftarBackupTercatat } from '../memori.ts';
 import { antreKeDev } from '../notifikasi.ts';
 import { hariMingguWib, jamMenitWib, tanggalWib } from '../waktu.ts';
-import { buatPaket, rawatPaket, ukuranTeks, type HasilPaket, type ModePaket } from './paket.ts';
+import { buatPaket, daftarPaket, rawatPaket, ukuranTeks, type HasilPaket, type ModePaket } from './paket.ts';
 import { kabarBackup } from './kirim-wa.ts';
 import { jamKirimBackup, kirimBerkala } from './kirim-berkala.ts';
 import { backupAktif, daftarTujuan } from './tujuan.ts';
 import { bacaSidik, hitungSidik, hanyaJikaBerubah, paksaJam, tulisSidik } from './sidik.ts';
 
-// Autobackup: TIGA job — backup-harian, rawat-backup, backup-kirim. Semua
-// keputusan deterministik, tanpa panggilan model.
+// Autobackup: DUA job — backup-memori, rawat-backup. Semua keputusan
+// deterministik, tanpa panggilan model.
 //
-// Job `backup-mingguan` dan `backup-bulanan` (mode lengkap) tidak lagi
-// dijadwalkan: paket mode lengkap memuat auth_state/ dan TIDAK pernah dikirim
-// ke mana pun, jadi hanya menumpuk disk. Kode buatPaket mode lengkap sengaja
-// tetap ada supaya `jalan_job` manual masih bisa memakainya.
+// Sejak Google Sheets memegang pembukuan, paket `.abk` tiap jam tidak lagi
+// dibuat: isinya (pembukuan + flue.db) sudah ada di tempat lain, jadi paket
+// hanya memboroskan disk dan kuota. Yang tersisa adalah MEMORI agent
+// (profil, pengingat, permintaan, nama bot) — satu-satunya data yang tidak
+// punya salinan lain.
+//
+// Job `backup-mingguan` dan `backup-bulanan` (mode lengkap) tidak dijadwalkan:
+// paket mode lengkap memuat auth_state/ dan TIDAK pernah dikirim ke mana pun.
+// Kode buatPaket mode lengkap sengaja tetap ada supaya `jalan_job` manual masih
+// bisa memakainya. Mode `ringkas` (3 database) juga masih bisa dipanggil manual.
 //
 // Urutan wajib: tulis -> verifikasi (sudah di dalam buatPaket) -> baru hapus
 // yang lama. Paket terbaru yang lolos verifikasi tidak pernah dihapus.
@@ -23,16 +29,16 @@ import { bacaSidik, hitungSidik, hanyaJikaBerubah, paksaJam, tulisSidik } from '
 // Penjaga disk: sisa < 500 MB -> batal dan dev diberi tahu.
 //
 // Keluar dari server:
-//   - Setiap paket terverifikasi -> kabar TEKS ke WhatsApp dev (tanpa berkas).
-//   - Job `backup-kirim` tiap 1 jam -> BERKAS .abk ringkas yang belum terkirim,
+//   - Setiap paket memori terverifikasi -> kabar TEKS ke WhatsApp dev.
+//   - Job `backup-kirim` tiap 1 jam -> BERKAS .abk memori yang belum terkirim,
 //     maks 20 MB, hanya kalau BACKUP_PASSPHRASE diisi (lihat kirim-berkala.ts).
 //     Job ini ditaruh PALING AKHIR supaya dalam satu tick paket yang baru dibuat
-//     `backup-harian` langsung terpilih dan terkirim.
-//   - Mode lengkap dan folder tidak pernah dikirim ke chat.
+//     `backup-memori` langsung terpilih dan terkirim.
 
 export const SISA_DISK_MINIMUM = 500 * 1024 * 1024;
 
 export type JenisJobBackup =
+	| 'backup-memori'
 	| 'backup-harian'
 	| 'backup-mingguan'
 	| 'backup-bulanan'
@@ -48,8 +54,11 @@ export type KonfigurasiJob = {
 	tanggal?: number;
 	// Job berulang tiap N jam (bukan jam tetap): dipakai `backup-kirim` tiap 2 jam.
 	setiapJam?: number;
+	// Job berulang tiap N hari, dihitung dari kiriman sukses terakhir (bukan
+	// tanggal kalender): dipakai `backup-memori` tiap 2 hari.
+	setiapHari?: number;
 	mode?: ModePaket;
-	retensi?: Record<ModePaket, number>;
+	retensi?: Partial<Record<ModePaket, number>>;
 };
 
 export const JOB_BACKUP: KonfigurasiJob[] = konfigurasiJobBackup();
@@ -57,7 +66,10 @@ export const JOB_BACKUP: KonfigurasiJob[] = konfigurasiJobBackup();
 // Job yang TIDAK lagi dijadwalkan tetapi masih bisa dipanggil manual lewat
 // `jalan_job` (mis. sebelum tindakan berisiko). Mode lengkap memuat auth_state/
 // dan tidak pernah dikirim ke mana pun, jadi tidak lagi berjalan otomatis.
-const JOB_MANUAL: Record<'backup-mingguan' | 'backup-bulanan', KonfigurasiJob> = {
+const JOB_MANUAL: Record<'backup-harian' | 'backup-mingguan' | 'backup-bulanan', KonfigurasiJob> = {
+	// Jalur lama (3 database). Masih sah untuk keadaan darurat: pembukuan ikut
+	// di dalam paket, tidak bergantung pada Google Sheets.
+	'backup-harian': { nama: 'backup-harian', jam: 2, menit: 0, mode: 'ringkas' },
 	'backup-mingguan': { nama: 'backup-mingguan', jam: 2, menit: 30, hariMinggu: 7, mode: 'lengkap' },
 	'backup-bulanan': { nama: 'backup-bulanan', jam: 3, menit: 0, tanggal: 1, mode: 'lengkap' },
 };
@@ -65,8 +77,8 @@ const JOB_MANUAL: Record<'backup-mingguan' | 'backup-bulanan', KonfigurasiJob> =
 function cariJob(nama: JenisJobBackup): KonfigurasiJob | undefined {
 	const terjadwal = konfigurasiJobBackup().find((j) => j.nama === nama);
 	if (terjadwal) return terjadwal;
-	if (nama === 'backup-mingguan' || nama === 'backup-bulanan') {
-		return { ...JOB_MANUAL[nama], retensi: { ringkas: simpanRingkasBackup(), lengkap: 4, folder: 3 } };
+	if (nama === 'backup-harian' || nama === 'backup-mingguan' || nama === 'backup-bulanan') {
+		return { ...JOB_MANUAL[nama], retensi: { memori: simpanMemoriBackup(), ringkas: simpanRingkasBackup(), lengkap: 4, folder: 3 } };
 	}
 	return undefined;
 }
@@ -85,9 +97,9 @@ export function jamPaketBackup(): number {
 	return 1;
 }
 
-// Retensi paket ringkas. Default 24 (satu hari riwayat kalau dicek tiap jam).
-// Batas 3..72 supaya paket per jam tidak langsung terhapus dan folder tidak
-// membengkak.
+// Retensi paket ringkas (jalur lama). Default 24 (satu hari riwayat kalau
+// dicek tiap jam). Batas 3..72 supaya paket per jam tidak langsung terhapus
+// dan folder tidak membengkak.
 export function simpanRingkasBackup(): number {
 	const teks = process.env.BACKUP_SIMPAN_RINGKAS?.trim();
 	// Kosong = tidak diisi = default. Tanpa cek ini, Number('') = 0 dan
@@ -98,26 +110,49 @@ export function simpanRingkasBackup(): number {
 	return Math.max(3, Math.min(72, n));
 }
 
+// Retensi paket memori. Default 8 = sekitar dua minggu riwayat dengan jadwal
+// tiap 2 hari. Batas 2..30 supaya tidak langsung terhapus dan tidak menumpuk.
+export function simpanMemoriBackup(): number {
+	const teks = process.env.BACKUP_SIMPAN_MEMORI?.trim();
+	if (!teks) return 8;
+	const n = Number(teks);
+	if (!Number.isInteger(n)) return 8;
+	return Math.max(2, Math.min(30, n));
+}
+
+// Jarak hari antar paket memori. Default 2 hari. Nilai 1..30; selain itu 2.
+// Dihitung dari KIRIMAN SUKSES TERAKHIR, bukan tanggal kalender, supaya server
+// yang baru dipasang langsung membuat paket pertama tanpa menunggu.
+export function setiapHariMemori(): number {
+	const teks = process.env.BACKUP_MEMORI_HARI?.trim();
+	if (!teks) return 2;
+	const n = Number(teks);
+	if (!Number.isInteger(n) || n < 1 || n > 30) return 2;
+	return n;
+}
+
 // Daftar job dibangun dari env tiap kali dipanggil, supaya uji bisa mengubah
 // env tanpa memuat ulang modul.
 //
-// Tiga job, urutannya penting: paket dulu, kirim paling akhir, supaya dalam satu
-// tick `backup-harian` membuat paket lalu `backup-kirim` mengantrekannya.
+// Dua job, urutannya penting: paket dulu, kirim paling akhir, supaya dalam satu
+// tick `backup-memori` membuat paket lalu `backup-kirim` mengantrekannya.
 export function konfigurasiJobBackup(): KonfigurasiJob[] {
-	const jam = jamPaketBackup();
-	const retensi = { ringkas: simpanRingkasBackup(), lengkap: 4, folder: 3 };
-	const harian: KonfigurasiJob = {
-		nama: 'backup-harian',
+	const retensi = { memori: simpanMemoriBackup(), ringkas: simpanRingkasBackup(), lengkap: 4, folder: 3 };
+	const memori: KonfigurasiJob = {
+		nama: 'backup-memori',
+		// Dicek tiap jam pada menit 0; pembuatan paket sendiri dijaga
+		// setiapHariMemori() dari kiriman sukses terakhir.
 		jam: 0,
 		menit: 0,
-		setiapJam: jam,
-		mode: 'ringkas',
+		setiapJam: 1,
+		setiapHari: setiapHariMemori(),
+		mode: 'memori',
 		retensi,
 	};
 	return [
-		harian,
+		memori,
 		{ nama: 'rawat-backup', jam: 4, menit: 0 },
-		// Kirim paket ringkas baru ke WhatsApp dev tiap 1 jam. Tidak membuat paket;
+		// Kirim paket memori baru ke WhatsApp dev tiap 1 jam. Tidak membuat paket;
 		// hanya mengantrekan satu berkas yang belum terkirim (lihat kirim-berkala.ts).
 		{ nama: 'backup-kirim', jam: 0, menit: 0, setiapJam: 1 },
 	];
@@ -125,15 +160,11 @@ export function konfigurasiJobBackup(): KonfigurasiJob[] {
 
 // Satu baris log saat boot. Hanya angka konfigurasi, tanpa nilai rahasia.
 export function logKonfigurasiBackup(): void {
-	const jam = jamPaketBackup();
 	const kirim = jamKirimBackup();
-	// Jangan tulis "01:00": dengan setiapJam, paket DIPERIKSA tiap N jam mulai
-	// 00:00, bukan dibuat pada satu jam tertentu. Format lama menyesatkan.
-	const cek = jam === 1 ? 'tiap jam' : `tiap ${jam} jam`;
 	const jadwalKirim = kirim === 1 ? 'tiap jam' : `tiap ${kirim} jam`;
 	console.log(
-		`[backup] paket dicek ${cek}, simpan ${simpanRingkasBackup()}, kirim ${jadwalKirim}, ` +
-			`hanya-jika-berubah=${hanyaJikaBerubah() ? 'ya' : 'tidak'}, paksa tiap ${paksaJam()} jam`,
+		`[backup] memori tiap ${setiapHariMemori()} hari (dicek tiap jam), simpan ${simpanMemoriBackup()}, ` +
+			`kirim ${jadwalKirim}, hanya-jika-berubah=${hanyaJikaBerubah() ? 'ya' : 'tidak'}, paksa tiap ${paksaJam()} jam`,
 	);
 }
 
@@ -197,6 +228,22 @@ export type HasilJobBackup = {
 	dihapus?: string[];
 };
 
+// Waktu (epoch ms) paket memori terbaru di folder tujuan. Dipakai gerbang
+// "tiap N hari": yang dihitung adalah kapan paket terakhir DIBUAT, bukan kapan
+// job terakhir dicek. Paket dengan nama berakhiran `-2` dst. ikut terbaca
+// karena stempelnya tetap delapan+enam angka.
+function terakhirMemoriMs(dirTujuan?: string): number | null {
+	let terbaru = 0;
+	for (const p of daftarPaket(dirTujuan)) {
+		if (p.mode !== 'memori' || p.rusak) continue;
+		const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(p.waktu);
+		if (!m) continue;
+		const ms = Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}+07:00`);
+		if (Number.isFinite(ms) && ms > terbaru) terbaru = ms;
+	}
+	return terbaru || null;
+}
+
 // Satu job backup. Dipisah dari penjadwal supaya uji bisa memanggilnya
 // langsung dengan `sekarang` palsu dan folder sementara.
 export async function jalankanJobBackup(
@@ -220,10 +267,11 @@ export async function jalankanJobBackup(
 		return { nama, dijalankan: hasil.dikirim, alasan: hasil.dikirim ? undefined : hasil.alasan };
 	}
 
-	// Cek sidik HANYA untuk paket ringkas harian. Ditaruh sebelum cek disk supaya
-	// "disk penuh" tidak terkirim tiap jam padahal tidak ada yang berubah.
-	// Job rawat/kirim tidak ikut cek ini.
-	if (nama === 'backup-harian' && (job.mode ?? 'ringkas') === 'ringkas' && hanyaJikaBerubah()) {
+	// Cek sidik: paket memori/ringkas hanya dibuat kalau isinya berubah. Ditaruh
+	// sebelum cek disk supaya "disk penuh" tidak dikirim tiap jam padahal tidak
+	// ada yang berubah. Job rawat/kirim tidak ikut cek ini.
+	const modeJob = job.mode ?? 'ringkas';
+	if ((nama === 'backup-memori' || nama === 'backup-harian') && modeJob !== 'folder' && hanyaJikaBerubah()) {
 		const lama = bacaSidik(opsi.dirTujuan);
 		if (lama) {
 			const umurJam = (Date.now() - Date.parse(lama.waktu)) / (60 * 60 * 1000);
@@ -231,6 +279,17 @@ export async function jalankanJobBackup(
 			if (sama && Number.isFinite(umurJam) && umurJam < paksaJam()) {
 				return { nama, dijalankan: false, alasan: 'tidak_ada_perubahan' };
 			}
+		}
+	}
+
+	// Jarak hari paket memori: dicek tiap jam, tetapi paket hanya dibuat kalau
+	// sudah lewat N hari sejak paket terakhir dibuat ATAU kiriman sukses
+	// terakhir. Tanpa gerbang ini paket akan lahir tiap jam.
+	if (nama === 'backup-memori') {
+		const terakhir = terakhirMemoriMs(opsi.dirTujuan);
+		const jarak = setiapHariMemori() * 24 * 3_600_000 - 60_000;
+		if (terakhir && (opsi.sekarang ?? new Date()).getTime() - terakhir < jarak) {
+			return { nama, dijalankan: false, alasan: 'belum_jatuh_tempo' };
 		}
 	}
 
@@ -278,7 +337,7 @@ export async function jalankanJobBackup(
 
 	// Sidik baru ditulis SETELAH paket terverifikasi. Kalau paket gagal, sidik
 	// lama dibiarkan, jadi percobaan berikutnya tetap membuat paket.
-	if (nama === 'backup-harian' && paket.terverifikasi && (job.mode ?? 'ringkas') === 'ringkas') {
+	if ((nama === 'backup-memori' || nama === 'backup-harian') && paket.terverifikasi && modeJob !== 'folder') {
 		tulisSidik(
 			{ sidik: hitungSidik({ dirData: opsi.dirData }), waktu: new Date().toISOString() },
 			opsi.dirTujuan,

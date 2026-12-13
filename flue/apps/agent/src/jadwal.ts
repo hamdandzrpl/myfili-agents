@@ -424,8 +424,8 @@ export function mulaiJadwal(app: Fetcher): void {
 				});
 				return;
 			}
-			// Nama job backup (backup-harian, backup-mingguan, backup-bulanan,
-			// rawat-backup) diarahkan ke modul backup. Kunci periode tidak
+			// Nama job backup (backup-memori, backup-harian, backup-mingguan,
+			// backup-bulanan, rawat-backup) diarahkan ke modul backup. Kunci periode tidak
 			// ditulis supaya uji tidak memblokir jadwal sungguhan hari itu.
 			if (uji.startsWith('backup-') || uji === 'rawat-backup') {
 				void jalankanJobBackup(uji as JenisJobBackup).then((hasil) => {

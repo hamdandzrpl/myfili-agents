@@ -101,11 +101,12 @@ let namaPaket;
 try {
 	const hasil = await jalankan(backupPaketTool(DEV));
 	cek('backup ok', hasil.output.ok === true, hasil.output);
-	cek('lokasi di data/backup', String(hasil.output.berkas).startsWith('data/backup/backup-ringkas-'), hasil.output.berkas);
+	cek('lokasi di data/backup', String(hasil.output.berkas).startsWith('data/backup/backup-memori-'), hasil.output.berkas);
 	cek('terverifikasi', hasil.output.terverifikasi === true);
 	cek('ukuran > 0', hasil.output.ukuran > 0, hasil.output.ukuran);
-	cek('memakai database uji (4 jurnal)', hasil.output.ringkas_db?.pembukuan?.jurnal === 4, hasil.output.ringkas_db);
+	cek('paket memori hanya memuat agent', Object.keys(hasil.output.ringkas_db ?? {}).join(',') === 'agent', hasil.output.ringkas_db);
 	cek('memakai database uji (2 profil)', hasil.output.ringkas_db?.agent?.profil === 2, hasil.output.ringkas_db);
+	cek('pembukuan tidak ikut (sudah di Sheets)', hasil.output.ringkas_db?.pembukuan === undefined, hasil.output.ringkas_db);
 	cek('tool tidak lagi menawarkan mode', hasil.output.mode === undefined);
 
 	const jalur = resolve(hasil.output.berkas);

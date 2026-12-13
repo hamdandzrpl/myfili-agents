@@ -11,6 +11,21 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Backup memori menggantikan `.abk` tiap jam (2026-12-13, kesembilan):** pembukuan sudah punya
+  cermin Google Sheets, jadi paket `.abk` tiap jam cuma menduplikasi `pembukuan.db` + `flue.db` +
+  seluruh arsip chat. Mode paket baru **`memori`** (`src/backup/memori.ts`) hanya berisi
+  `data/agent.db` (salinan `VACUUM INTO`, lalu `DELETE FROM arsip` + `VACUUM` **pada salinan**) +
+  `memori-ringkasan.txt` (teks biasa per nomor: fakta, pengingat, permintaan hapus, nama bot).
+  Tanpa `pembukuan.db`/`flue.db`/`auth_state/` dan tanpa isi arsip chat. Jadwal jadi **2 job**:
+  `backup-memori` (dicek tiap jam, membuat paket hanya kalau sudah lewat `BACKUP_MEMORI_HARI` hari
+  — default 2 — sejak paket memori terakhir **dan** sidik berubah) + `rawat-backup`; `backup-kirim`
+  tetap ada untuk mengantrekan paket yang belum terkirim. `backup-harian`/`-mingguan`/`-bulanan`
+  keluar dari jadwal, masih bisa `jalan_job`. `pulihkan-boot.mjs` dapat **`pulihkanMemori()`** yang
+  HANYA menukar `agent.db` (+`-wal`/`-shm`) ke `agent.sebelum-pulih-<stamp>.db` — `pembukuan.db`
+  dan `flue.db` tidak disentuh. Env baru `BACKUP_MEMORI_HARI` (2) + `BACKUP_SIMPAN_MEMORI` (8).
+  Bukti: `test/uji-backup-memori.mjs` (35 cek) + suite **2777 LULUS / 0 GAGAL**, build sukses,
+  boot nyata `/healthz` 200 + log `[backup] memori tiap 2 hari ...`. Laporan:
+  `artifacts/2026-12-13-backup-memori.md`. **Belum diuji di panel.**
 - **UX konfirmasi chat + dashboard PNG + Excel jurnal (2026-12-13, keempat):** tiga keluhan pemilik
   sekaligus. (1) `src/agents/format-wa.ts` dapat blok **"Aturan konfirmasi"** (satu balasan = satu
   keputusan, jangan tanya ulang, "iya/ok/lanjut" = langsung jalankan, konfirmasi maks 5 baris,

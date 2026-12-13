@@ -98,6 +98,25 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Backup memori menggantikan `.abk` tiap jam (2026-12-13 kesembilan)**: karena pembukuan sudah
+  punya cermin Google Sheets, paket `.abk` tiap jam menjadi duplikat mahal (isi `pembukuan.db` +
+  `flue.db` + seluruh arsip chat). Sekarang mode paket baru **`memori`** (`src/backup/memori.ts`)
+  hanya berisi `data/agent.db` (salinan `VACUUM INTO`, lalu `DELETE FROM arsip` + `VACUUM` **pada
+  salinan**) + `memori-ringkasan.txt` (teks biasa: per nomor → fakta, pengingat, permintaan hapus,
+  nama bot; tanpa isi arsip chat). Tidak ada `pembukuan.db`/`flue.db`/`auth_state/`. Jadwal jadi
+  **2 job**: `backup-memori` (dicek tiap jam, tetapi hanya membuat paket kalau sudah lewat
+  `BACKUP_MEMORI_HARI` hari — default 2 — sejak paket memori terakhir **dan** sidik data berubah)
+  + `rawat-backup`; `backup-kirim` tetap ada untuk mengantrekan paket memori yang belum terkirim.
+  `backup-harian`/`backup-mingguan`/`backup-bulanan` keluar dari jadwal tapi masih bisa dipanggil
+  manual lewat `jalan_job`. `pulihkan-boot.mjs` dapat cabang **`pulihkanMemori()`** yang HANYA
+  menukar `agent.db` (+`-wal`/`-shm`) ke `agent.sebelum-pulih-<stamp>.db`, **tidak** menyentuh
+  `pembukuan.db`/`flue.db` (paket memori tidak memuatnya). Pola nama `memori` diterima di
+  `paket.ts`, `kirim-wa.ts`, `impor-abk.ts`, `kirim-berkala.ts`. `backup_paket` (chat "backup
+  sekarang") sekarang membuat mode `memori`. Env baru `BACKUP_MEMORI_HARI` (default 2, 1..30) +
+  `BACKUP_SIMPAN_MEMORI` (default 8, 2..30). Uji baru `test/uji-backup-memori.mjs` (35 cek). Suite
+  **2777 LULUS / 0 GAGAL**, build sukses, boot nyata `/healthz` 200 + log
+  `[backup] memori tiap 2 hari (dicek tiap jam), simpan 8, kirim tiap 24 jam ...`.
+  Laporan: `artifacts/2026-12-13-backup-memori.md`. **Belum diuji di panel.**
 - **Cermin Google Sheets (2026-12-12)**: `src/buku/sheets/` (google, sinkron, penanda, pulihkan,
   jadwal) + `src/tools/sheets.ts` (4 tool pemilik: `status_sheets`, `sinkron_sheets`,
   `pratinjau_pulih_sheets`, `pulihkan_dari_sheets`), cabang pemulihan di `pulihkan-boot.mjs`,
@@ -429,8 +448,11 @@ sudah ada.
   `BACKUP_ENABLED` (default false; menyalakan autobackup + tool backup dev), `BACKUP_PASSPHRASE`
   (wajib untuk paket mode `lengkap` **dan** untuk mengirim paket ringkas ke WhatsApp),
   `BACKUP_TUJUAN` (default `lokal`; tujuan luar sudah dihapus),
+  `BACKUP_MEMORI_HARI` (default **2** = paket memori dibuat tiap 2 hari; 1..30, selain itu 2) +
+  `BACKUP_SIMPAN_MEMORI` (default **8**, batas 2..30; retensi paket memori),
   `BACKUP_JAM_PAKET` (default **1** = dicek tiap jam; 1..23 = diperiksa tiap N jam;
-  alias baru yang lebih mudah: **`BACKUP_JAM`**, dibaca lebih dulu),
+  alias baru yang lebih mudah: **`BACKUP_JAM`**, dibaca lebih dulu; **kini hanya memengaruhi
+  jalur `ringkas` manual**, bukan jadwal otomatis),
   `BACKUP_KIRIM_JAM` (default **24** = kirim berkas sekali sehari; 1..24; nilai tidak sah -> 24 +
   peringatan; paket tetap dibuat tiap `BACKUP_JAM_PAKET`, yang dijarangkan hanya pengiriman),
   `BACKUP_SIMPAN_RINGKAS` (default **24**, batas 3..72; retensi paket ringkas),

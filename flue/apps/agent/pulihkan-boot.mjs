@@ -81,6 +81,15 @@ function utama() {
 
 	log(`rencana ditemukan: ${stamp} (mode ${rencana.mode}, auth ${rencana.dengan_auth ? 'ya' : 'tidak'})`);
 
+	// Mode `memori` hanya membawa data/agent.db (+ memori-ringkasan.txt).
+	// Menukar SELURUH data/ dengan isi staging akan menghapus pembukuan.db dan
+	// flue.db — data yang justru tidak ada di paket memori. Jadi untuk mode ini
+	// hanya agent.db yang diganti, sisanya dibiarkan.
+	if (rencana.mode === 'memori') {
+		pulihkanMemori(akar, data, stamp);
+		return;
+	}
+
 	try {
 		if (existsSync(lama)) throw new Error(`folder cadangan sudah ada: ${lama}`);
 		renameSync(data, lama);
@@ -154,6 +163,82 @@ function utama() {
 				rmSync(data, { recursive: true, force: true });
 				renameSync(lama, data);
 				log('data lama dikembalikan utuh');
+			}
+		} catch (balik) {
+			log(`pengembalian gagal: ${balik instanceof Error ? balik.message : balik}`);
+		}
+	}
+}
+
+// Pemulihan mode `memori`: hanya agent.db yang ditukar.
+//
+// Paket memori sengaja TIDAK memuat pembukuan.db dan flue.db (pembukuan ada di
+// Google Sheets, flue.db bisa dibangun ulang). Kalau di sini seluruh data/
+// ditukar seperti mode lain, kedua database itu ikut hilang — padahal paketnya
+// tidak membawanya. Jadi:
+//   1. data/restore/<stamp>/agent.db disalin ke posisi sementara,
+//   2. agent.db lama (beserta -wal/-shm) dipindah ke samping sebagai cadangan,
+//   3. salinan baru dipasang.
+// Gagal di tengah -> yang lama dikembalikan, persis seperti mode lain.
+function pulihkanMemori(akar, data, stamp) {
+	const akarRestore = join(data, 'restore');
+	const rencanaBerkas = join(akarRestore, 'rencana.json');
+	const staging = join(akarRestore, stamp);
+	const sumber = join(staging, 'agent.db');
+	if (!existsSync(sumber)) {
+		log(`agent.db tidak ada di staging "${stamp}"; rencana dibuang`);
+		rmSync(rencanaBerkas, { force: true });
+		return;
+	}
+
+	const target = join(data, 'agent.db');
+	const cadangan = join(akar, `agent.sebelum-pulih-${stamp}.db`);
+	const sementara = join(staging, 'agent.db.baru');
+
+	try {
+		if (existsSync(cadangan)) throw new Error(`cadangan sudah ada: ${cadangan}`);
+		copyFileSync(sumber, sementara);
+
+		for (const akhiran of ['', '-wal', '-shm']) {
+			const dari = target + akhiran;
+			if (!existsSync(dari)) continue;
+			renameSync(dari, cadangan + akhiran);
+		}
+		copyFileSync(sementara, target);
+		rmSync(sementara, { force: true });
+
+		writeFileSync(
+			join(akarRestore, 'laporan.json'),
+			JSON.stringify(
+				{
+					ok: true,
+					stamp,
+					mode: 'memori',
+					dengan_auth: false,
+					auth_dipulihkan: false,
+					berkas: ['agent.db'],
+					sebelum: `agent.sebelum-pulih-${stamp}.db`,
+					selesai: new Date().toISOString(),
+				},
+				null,
+				2,
+			),
+			'utf8',
+		);
+		rmSync(rencanaBerkas, { force: true });
+		rmSync(staging, { recursive: true, force: true });
+
+		log(`selesai (memori); agent.db lama disimpan di agent.sebelum-pulih-${stamp}.db`);
+	} catch (error) {
+		log(`GAGAL: ${error instanceof Error ? error.message : error}`);
+		try {
+			rmSync(sementara, { force: true });
+			if (existsSync(cadangan)) {
+				for (const akhiran of ['', '-wal', '-shm']) {
+					rmSync(target + akhiran, { force: true });
+					if (existsSync(cadangan + akhiran)) renameSync(cadangan + akhiran, target + akhiran);
+				}
+				log('agent.db lama dikembalikan utuh');
 			}
 		} catch (balik) {
 			log(`pengembalian gagal: ${balik instanceof Error ? balik.message : balik}`);

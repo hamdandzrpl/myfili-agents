@@ -4,7 +4,7 @@ import { basename, resolve } from 'node:path';
 import { devJid } from '../notifikasi.ts';
 import { buatPaket, daftarPaket, ukuranTeks } from '../backup/paket.ts';
 import { PulihError, rencanaPulihkan, terapkanPulihkan } from '../backup/pulihkan.ts';
-import { jamPaketBackup, simpanRingkasBackup } from '../backup/jadwal.ts';
+import { setiapHariMemori, simpanMemoriBackup } from '../backup/jadwal.ts';
 import { bacaSidik, paksaJam } from '../backup/sidik.ts';
 import { cocokkanPaket } from '../backup/cocokkan.ts';
 import { backupAktif } from '../backup/tujuan.ts';
@@ -37,7 +37,7 @@ export function backupPaketTool(jid: string) {
 	return defineTool({
 		name: 'backup_paket',
 		description:
-			'Buat backup seluruh aplikasi sekarang dan kirim berkasnya ke WhatsApp Anda. Satu perintah, tanpa pilihan mode: paket selalu berisi 3 database utama, terenkripsi, dan langsung masuk antrean kirim kalau BACKUP_PASSPHRASE diisi. Pakai saat dev minta backup segera atau sebelum tindakan berisiko.',
+			'Buat backup memori sekarang dan kirim berkasnya ke WhatsApp Anda. Isinya agent.db TANPA riwayat chat (profil, pengingat, permintaan, nama bot) plus memori-ringkasan.txt yang bisa dibaca langsung. Pembukuan tidak ikut karena sudah ada di Google Sheets. Pakai saat dev minta backup segera atau sebelum tindakan berisiko.',
 		input: v.object({}),
 		async run() {
 			if (!devJid(jid)) return bukanDev(jid);
@@ -52,7 +52,7 @@ export function backupPaketTool(jid: string) {
 			}
 			try {
 				catatLaju('backup');
-				const hasil = buatPaket({ mode: 'ringkas' });
+				const hasil = buatPaket({ mode: 'memori' });
 				// Paket dibuat lokal. Berkas ke WhatsApp hanya kalau BACKUP_PASSPHRASE
 				// ada (lihat src/backup/kirim-wa.ts). Kegagalan kirim bukan kegagalan
 				// backup: berkas tetap tersimpan di server.
@@ -153,8 +153,9 @@ export function daftarBackupTool(jid: string) {
 
 			// Ringkasan untuk menjawab "terakhir kapan" tanpa menebak. Status kirim
 			// dibaca dengan penjagaan yang sama: kalau tabel tidak terbaca, daftar
-			// paket tetap tampil.
-			const ringkas = semua.filter((p) => p.mode === 'ringkas' && !p.rusak);
+			// paket tetap tampil. Paket memori adalah jalur utama sekarang; paket
+			// ringkas (3 database) hanya untuk keadaan darurat.
+			const ringkas = semua.filter((p) => p.mode === 'memori' && !p.rusak);
 			const terbaru = ringkas[0];
 			const waktuTerbaru = terbaru ? waktuPaketMs(terbaru.waktu) : null;
 			const umurJam =
@@ -165,7 +166,7 @@ export function daftarBackupTool(jid: string) {
 				belumTerkirim = daftarBackupTercatat()
 					.filter((b) => b.status === 'antre' || b.status === 'gagal')
 					.map((b) => b.nama)
-					.filter((nama) => ringkas.some((p) => p.nama === nama));
+					.filter((nama) => semua.some((p) => p.nama === nama));
 			} catch (error) {
 				console.warn(
 					'[backup] status kirim tidak terbaca:',
@@ -173,11 +174,10 @@ export function daftarBackupTool(jid: string) {
 				);
 			}
 
-			const jam = jamPaketBackup();
 			const paksa = paksaJam();
 			const jadwal =
-				`tiap ${jam} jam (dicek), dibuat hanya kalau data berubah; ` +
-				`paket dibuat ulang tiap ${paksa} jam walau tidak berubah`;
+				`memori dicek tiap jam, dibuat hanya kalau sudah lewat ${setiapHariMemori()} hari ` +
+				`sejak paket terakhir dan ada perubahan; paket dibuat ulang tiap ${paksa} jam walau tidak berubah`;
 
 			return {
 				output: {
@@ -191,7 +191,7 @@ export function daftarBackupTool(jid: string) {
 						jumlah_ringkas: ringkas.length,
 						belum_terkirim: belumTerkirim,
 						jadwal,
-						retensi_ringkas: simpanRingkasBackup(),
+						retensi_ringkas: simpanMemoriBackup(),
 					},
 				},
 			};
