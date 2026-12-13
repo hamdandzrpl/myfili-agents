@@ -235,11 +235,18 @@ export function pulihkanDariSheetsTool(jid: string) {
 
 				const hasil = await terapkanPulihSheet(pengguna.usaha_id, { paksa: data.paksa === true });
 				if (!hasil.ok) return { output: hasil };
+				const catatanDibuang =
+					hasil.dibuang && hasil.dibuang.length > 0
+						? ` Sebanyak ${hasil.dibuang.reduce((n, d) => n + d.jumlah, 0)} baris sisa cermin lama ` +
+							`(${hasil.dibuang.map((d) => `${d.tabel}: ${d.jumlah}`).join(', ')}) dibuang karena induknya ` +
+							'tidak ada di sheet — baris itu bukan milik buku ini.'
+						: '';
 				return {
 					output: {
 						...hasil,
 						catatan:
-							'Database baru sudah disiapkan dan sidiknya cocok. Belum ada data yang ditukar. Minta pemilik me-restart server; saat boot, database lama disimpan ke pembukuan.sebelum-pulih-<waktu>.db dan yang baru dipakai.',
+							'Database baru sudah disiapkan dan sidiknya cocok. Belum ada data yang ditukar. Minta pemilik me-restart server; saat boot, database lama disimpan ke pembukuan.sebelum-pulih-<waktu>.db dan yang baru dipakai.' +
+							catatanDibuang,
 					},
 				};
 			} catch (error) {

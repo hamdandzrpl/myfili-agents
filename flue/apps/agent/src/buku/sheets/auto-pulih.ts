@@ -34,6 +34,7 @@ export type HasilAutoPulih = {
 	alasan?: string;
 	usaha_id?: number;
 	stamp?: string;
+	dibuang?: Array<{ tabel: string; induk: string; jumlah: number }>;
 };
 
 export function autoPulihAktif(): boolean {
@@ -186,7 +187,7 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 		if (dariEnv) {
 			simpanPenanda(usahaId, { id: sheetId, url: `https://docs.google.com/spreadsheets/d/${sheetId}/edit` });
 		}
-		return { ok: true, kode: 'siap', usaha_id: usahaId, stamp: hasil.stamp };
+		return { ok: true, kode: 'siap', usaha_id: usahaId, stamp: hasil.stamp, dibuang: hasil.dibuang };
 	} finally {
 		// Tutup database live: pulihkan-boot.mjs harus bisa memindah berkasnya
 		// (Windows mengunci berkas yang masih terbuka).

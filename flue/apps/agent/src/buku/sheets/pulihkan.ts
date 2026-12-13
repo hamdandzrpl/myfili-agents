@@ -169,9 +169,108 @@ export type HasilTerapkanSheet = {
 	direktori?: string;
 	per_tabel?: Array<{ tabel: string; baris: number }>;
 	sidik?: string;
+	/** Baris anak yang induknya tidak ada di sheet dan dibuang (bukan hilang diam-diam). */
+	dibuang?: Dibuang[];
 	alasan?: string;
 	kode?: string;
 };
+
+export type Dibuang = { tabel: string; induk: string; jumlah: number };
+
+// Buang baris anak yang induknya tidak ada di sheet.
+//
+// Kenapa aman: satu spreadsheet hanya memuat SATU buku, dan setiap tabel induk
+// yang punya `usaha_id` selalu ikut tercermin. Jadi baris anak tanpa induk di
+// sheet ini pasti bukan milik buku ini — sisa cermin versi lama yang menulis
+// baris semua buku ke satu sheet (lihat LEWAT_INDUK di sinkron.ts). Dulu
+// baris-baris itu membuat PRAGMA foreign_key_check menolak SELURUH pemulihan,
+// sehingga database kosong tidak pernah bisa dipulihkan sama sekali.
+//
+// Yang dibuang selalu dicatat dan dilaporkan ke pemanggil; tidak pernah
+// diam-diam. Induk dibaca dari PRAGMA foreign_key_list, jadi tabel baru ikut
+// terlindungi tanpa perlu didaftarkan di sini.
+function buangAnakYatim(k: DatabaseSync, perTabel: Map<string, BarisData[]>): Dibuang[] {
+	const dibuang: Dibuang[] = [];
+	const dicermin = new Set(tabelCermin());
+	// Diulang beberapa kali: membuang baris induk bisa membuat cucunya yatim
+	// (mis. payroll dibuang -> payroll_baris). Induk dulu, anak kemudian.
+	for (let putaran = 0; putaran < 3; putaran += 1) {
+		let berubah = false;
+		for (const tabel of URUTAN_PULIH) {
+			const baris = perTabel.get(tabel);
+			if (!baris || baris.length === 0) continue;
+			let fk: Array<{ from?: string; table?: string }>;
+			try {
+				fk = k.prepare(`PRAGMA foreign_key_list(${tabel})`).all() as Array<{ from?: string; table?: string }>;
+			} catch {
+				continue; // tabel tidak dikenal skema sekarang: biarkan sisipTabel yang memutuskan
+			}
+			let sisa = baris;
+			for (const f of fk) {
+				const kolom = String(f.from ?? '');
+				const induk = String(f.table ?? '');
+				// Hanya induk yang ikut dicerminkan. Induk yang tidak dicerminkan
+				// (kalau ada) tidak boleh dipakai menghakimi baris anak.
+				if (!kolom || !dicermin.has(induk)) continue;
+				// Induk yang barisnya habis = himpunan kosong, bukan "lewatkan".
+				// Kalau dilewati, sheet yang kehilangan SELURUH jurnal justru lolos
+				// dengan semua jurnal_baris yatimnya ikut disisipkan.
+				const idInduk = new Set((perTabel.get(induk) ?? []).map((b) => String(b.data.id ?? '')));
+				const sebelum = sisa.length;
+				sisa = sisa.filter((b) => {
+					const nilai = b.data[kolom];
+					// Kolom opsional (mis. payroll.jurnal_id) boleh kosong: itu bukan pelanggaran.
+					if (nilai === null || nilai === undefined) return true;
+					return idInduk.has(String(nilai));
+				});
+				const jumlah = sebelum - sisa.length;
+				if (jumlah > 0) {
+					dibuang.push({ tabel, induk, jumlah });
+					berubah = true;
+				}
+			}
+			if (sisa.length !== baris.length) perTabel.set(tabel, sisa);
+		}
+		if (!berubah) break;
+	}
+	return dibuang;
+}
+
+// Pembanding saat ada baris yatim yang dibuang.
+//
+// Sidik Status tidak bisa dipakai lagi (Status ditulis cermin versi lama yang
+// memuat baris buku lain), dan menghitung ulang sidik dari baris yang SUDAH
+// dibersihkan tidak membuktikan apa pun: hasilnya selalu sama dengan database
+// hasil. Jadi yang dipakai adalah hitungan, yang benar-benar mengikat:
+//
+//   - jumlah baris di _data SEBELUM dibersihkan harus SAMA dengan
+//     `jumlah_baris_data` di Status (Status versi lama ikut menghitung baris
+//     yatim, jadi angkanya harus pas),
+//   - jumlah baris `jurnal` harus SAMA dengan `jumlah_jurnal` di Status
+//     (baris jurnal tidak pernah yatim, jadi ini murni pembanding).
+//
+// Dengan begitu baris yang hilang (sheet terpotong, ada yang menghapus baris)
+// tetap tertangkap; yang dimaafkan hanya baris yatim yang memang bukan milik
+// buku ini.
+function periksaHitungan(
+	sebelum: { jumlah_baris: number; jumlah_jurnal: number },
+	status: { jumlah_baris_data: number; jumlah_jurnal: number },
+): string | null {
+	if (status.jumlah_baris_data > 0 && sebelum.jumlah_baris !== status.jumlah_baris_data) {
+		return (
+			`Jumlah baris di tab _data (${sebelum.jumlah_baris}) tidak sama dengan catatan tab Status ` +
+			`(${status.jumlah_baris_data}). Ada baris yang hilang atau bertambah setelah sinkron ` +
+			'terakhir. Pemulihan dibatalkan.'
+		);
+	}
+	if (status.jumlah_jurnal > 0 && sebelum.jumlah_jurnal !== status.jumlah_jurnal) {
+		return (
+			`Jumlah jurnal di tab _data (${sebelum.jumlah_jurnal}) tidak sama dengan catatan tab Status ` +
+			`(${status.jumlah_jurnal}). Pemulihan dibatalkan supaya tidak memulihkan data yang tidak lengkap.`
+		);
+	}
+	return null;
+}
 
 function sisipTabel(k: DatabaseSync, tabel: string, baris: BarisData[]): number {
 	if (baris.length === 0) return 0;
@@ -251,7 +350,27 @@ export async function terapkanPulihSheet(
 
 		const per_tabel: Array<{ tabel: string; baris: number }> = [];
 		const k = new DatabaseSync(jalurDb);
+		let dibuang: Dibuang[] = [];
+		let alasanHitungan: string | null = null;
 		try {
+			// Hitung dulu SEBELUM membersihkan: Status versi lama ikut menghitung
+			// baris yatim, jadi pembandingnya adalah isi sheet apa adanya.
+			const sebelum = {
+				jumlah_baris: [...perTabel.values()].reduce((n, b) => n + b.length, 0),
+				jumlah_jurnal: (perTabel.get('jurnal') ?? []).length,
+			};
+
+			// Buang baris anak yang induknya tidak ada di sheet (sisa cermin versi
+			// lama). Dilakukan SEBELUM menyisip supaya foreign_key_check tidak
+			// menolak seluruh pemulihan karena baris yang bukan milik buku ini.
+			dibuang = buangAnakYatim(k, perTabel);
+			if (dibuang.length > 0) {
+				alasanHitungan = periksaHitungan(sebelum, {
+					jumlah_baris_data: angka(pratinjau.sheet?.jumlah_baris_data),
+					jumlah_jurnal: angka(pratinjau.sheet?.jumlah_jurnal),
+				});
+			}
+
 			k.exec('PRAGMA foreign_keys = OFF');
 			k.exec('BEGIN IMMEDIATE');
 			try {
@@ -310,11 +429,18 @@ export async function terapkanPulihSheet(
 			}
 		}
 		if (pratinjau.sheet?.sidik && sidikBaru !== pratinjau.sheet.sidik) {
-			throw new Error(
-				'Sidik data sheet tidak cocok dengan tab Status. Ada baris yang hilang atau berubah setelah ' +
-					'sinkron terakhir. Pemulihan dibatalkan.',
-			);
+			// Kalau ada baris yatim yang dibuang, sidik Status memang tidak akan
+			// cocok lagi (Status ditulis dari sheet versi lama). Gantinya dipakai
+			// pemeriksaan hitungan di atas, yang tetap menangkap baris sah yang
+			// hilang. Selain kasus itu, pagar sidik berlaku persis seperti dulu.
+			if (dibuang.length === 0) {
+				throw new Error(
+					'Sidik data sheet tidak cocok dengan tab Status. Ada baris yang hilang atau berubah setelah ' +
+						'sinkron terakhir. Pemulihan dibatalkan.',
+				);
+			}
 		}
+		if (alasanHitungan) throw new Error(alasanHitungan);
 
 		// Penanda yang dibaca pulihkan-boot.mjs. Ditulis paling akhir, setelah
 		// seluruh staging lengkap dan terverifikasi.
@@ -328,6 +454,7 @@ export async function terapkanPulihSheet(
 					berkas: 'pembukuan.db',
 					per_tabel,
 					sidik: sidikBaru,
+					dibuang,
 					sumber: 'google-sheets',
 				},
 				null,
@@ -343,6 +470,7 @@ export async function terapkanPulihSheet(
 			direktori: `data/restore-sheets/${stamp}`,
 			per_tabel,
 			sidik: sidikBaru,
+			dibuang,
 		};
 	} catch (error) {
 		rmSync(resolve(akarRestoreSheets(), 'rencana.json'), { force: true });

@@ -717,6 +717,86 @@ bagian('14. Cermin satu buku tidak memuat baris jurnal buku lain');
 }
 
 // ---------------------------------------------------------------------------
+// 15. Sheet kotor dari cermin versi lama: baris yatim dibuang, bukan menolak
+// ---------------------------------------------------------------------------
+bagian('15. Sheet berisi baris yatim (cermin lama) tetap bisa dipulihkan');
+{
+	// Meniru sheet di panel: tab _data memuat baris jurnal_baris milik buku LAIN
+	// (cermin versi lama menulis semua buku ke satu sheet). Induknya tidak ada di
+	// sheet ini, jadi dulu pemulihan ditolak "melanggar relasi antar tabel".
+	await sinkron.sinkronUsaha(usahaId, { paksa: true });
+	const id = sinkron.spreadsheetTersimpan(usahaId);
+	const tab = sheet.get(id).tab;
+	const data = tab.get('_data');
+
+	// Sisipkan baris jurnal_baris "milik buku lain": jurnal_id 999999 tidak ada.
+	// Kolom mengikuti baris jurnal_baris yang sudah ada supaya bentuknya sah.
+	const contoh = data.find((r) => r[0] === 'jurnal_baris');
+	const asing = JSON.parse(contoh[2]);
+	asing.id = 999001;
+	asing.jurnal_id = 999999;
+	data.push(['jurnal_baris', '999001', JSON.stringify(asing)]);
+	tab.set('_data', data);
+
+	// Status ikut disesuaikan: cermin versi lama juga menghitung baris yatim,
+	// jadi jumlah_baris_data memang lebih besar dari jumlah baris sah. Itu yang
+	// membuat pembanding jumlah baris tetap bisa membedakan "baris yatim
+	// dimaafkan" dari "baris sah hilang".
+	const status = tab.get('Status');
+	const idxBaris = status.findIndex((r) => r[0] === 'jumlah_baris_data');
+	const asliBaris = status[idxBaris][1];
+	status[idxBaris] = ['jumlah_baris_data', String(data.length - 1)];
+	tab.set('Status', status);
+	cek('sheet dibuat berisi baris yatim', Number(status[idxBaris][1]) === data.length - 1, {
+		jumlah_baris_data: status[idxBaris][1],
+		baris: data.length - 1,
+	});
+
+	const hasil = await pulih.terapkanPulihSheet(usahaId, { paksa: true });
+	cek('pemulihan TIDAK ditolak karena relasi', hasil.ok === true, { kode: hasil.kode, alasan: hasil.alasan });
+	cek('baris yatim dilaporkan, bukan hilang diam-diam', (hasil.dibuang ?? []).length > 0, hasil.dibuang);
+	cek(
+		'laporan menyebut jurnal_baris',
+		(hasil.dibuang ?? []).some((d) => d.tabel === 'jurnal_baris'),
+		hasil.dibuang,
+	);
+
+	if (hasil.ok) {
+		const dbHasil = new DatabaseSync(resolve(AKAR, 'restore-sheets', hasil.stamp, 'pembukuan.db'), {
+			readOnly: true,
+		});
+		const yatim = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal_baris WHERE jurnal_id = 999999').get().n;
+		const nJ = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal').get().n;
+		const nB = dbHasil.prepare('SELECT COUNT(*) AS n FROM jurnal_baris').get().n;
+		dbHasil.close();
+		cek('baris yatim tidak ikut masuk database', yatim === 0, yatim);
+		cek('baris sah tetap utuh (2 baris per jurnal)', nB === nJ * 2, { nJ, nB });
+	}
+	rmSync(resolve(AKAR, 'restore-sheets'), { recursive: true, force: true });
+
+	// Pagar tetap berlaku: kalau baris SAH hilang, jumlahnya tidak cocok dengan
+	// Status dan pemulihan harus ditolak — bukan dimaafkan sebagai "yatim".
+	// Baris yatim tetap ada (supaya jalur "dibuang" aktif), tapi satu baris
+	// jurnal_baris sah dihapus, jadi hitungan tidak lagi cocok.
+	const tanpaSatu = data.filter((r, i) => i > 0 && !(r[0] === 'jurnal_baris' && r[1] === '999001'));
+	const contohBaris = tanpaSatu.findIndex((r) => r[0] === 'jurnal_baris');
+	tanpaSatu.splice(contohBaris, 1);
+	tanpaSatu.push(['jurnal_baris', '999001', JSON.stringify(asing)]);
+	tab.set('_data', tanpaSatu);
+	const statusBersih = tab.get('Status');
+	const ditolak = await pulih.terapkanPulihSheet(usahaId, { paksa: true });
+	cek('baris sah hilang -> tetap ditolak', ditolak.ok === false, { kode: ditolak.kode, alasan: ditolak.alasan });
+	cek('alasan menyebut jumlah baris', /jumlah baris/i.test(ditolak.alasan ?? ''), ditolak.alasan);
+	rmSync(resolve(AKAR, 'restore-sheets'), { recursive: true, force: true });
+
+	// Pulihkan isi sheet supaya bagian berikutnya tidak terpengaruh.
+	statusBersih[idxBaris] = ['jumlah_baris_data', asliBaris];
+	tab.set('Status', statusBersih);
+	tab.set('_data', data.filter((r) => !(r[0] === 'jurnal_baris' && r[1] === '999001')));
+	await sinkron.sinkronUsaha(usahaId, { paksa: true });
+}
+
+// ---------------------------------------------------------------------------
 // 11. pulihkan-boot.mjs benar-benar menukar database saat boot
 // ---------------------------------------------------------------------------
 bagian('11. Boot menukar database dari sheet (cadangan dibuat, rencana dibersihkan)');

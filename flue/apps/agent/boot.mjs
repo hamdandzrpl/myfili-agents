@@ -70,7 +70,14 @@ try {
 	const { autoPulihSheets } = await import('./src/buku/sheets/auto-pulih.ts');
 	const hasil = await autoPulihSheets();
 	if (hasil.ok) {
-		console.log(`[sheets] database kosong; pemulihan disiapkan dari sheet (usaha ${hasil.usaha_id}, ${hasil.stamp})`);
+		const dibuang = hasil.dibuang ?? [];
+		const jumlah = dibuang.reduce((n, d) => n + d.jumlah, 0);
+		console.log(
+			`[sheets] database kosong; pemulihan disiapkan dari sheet (usaha ${hasil.usaha_id}, ${hasil.stamp})` +
+				(jumlah > 0
+					? `; ${jumlah} baris sisa cermin lama dibuang (${dibuang.map((d) => `${d.tabel}: ${d.jumlah}`).join(', ')})`
+					: ''),
+		);
 	} else if (hasil.kode !== 'mati' && hasil.kode !== 'tidak_kosong') {
 		console.log(`[sheets] pemulihan otomatis tidak jalan (${hasil.kode})${hasil.alasan ? `: ${hasil.alasan}` : ''}`);
 	}
