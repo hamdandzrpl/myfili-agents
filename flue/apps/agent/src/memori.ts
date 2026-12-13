@@ -679,6 +679,27 @@ export function alamatKirim(jid: string): string {
 	return balas ? balas : jid;
 }
 
+// Kebalikan alamatKirim: dari alamat balas (mis. "<angka>@lid") kembali ke
+// identitas nomor telepon yang tersimpan. Dipakai saat WhatsApp memberi LID
+// tanpa senderPn sehingga nomor aslinya tidak ikut: tanpa ini, nomor yang
+// SUDAH terdaftar di pembukuan tetap dianggap asing karena bentuk jid-nya beda.
+export function jidDariAlamat(balas: string): string | undefined {
+	if (!balas) return undefined;
+	const baris = koneksi()
+		.prepare('SELECT jid FROM alamat_kirim WHERE balas = ? ORDER BY diperbarui DESC LIMIT 1')
+		.get(balas) as { jid?: string } | undefined;
+	const jid = baris?.jid?.trim();
+	return jid ? jid : undefined;
+}
+
+// Daftar pasangan identitas <-> alamat balas yang pernah tercatat. Dipakai
+// tool diagnosa untuk menjawab "kenapa nomor ini tidak dikenali" tanpa menebak.
+export function daftarAlamatKirim(batas = 50): Array<{ jid: string; balas: string; diperbarui: string }> {
+	return koneksi()
+		.prepare('SELECT jid, balas, diperbarui FROM alamat_kirim ORDER BY diperbarui DESC LIMIT ?')
+		.all(batas) as Array<{ jid: string; balas: string; diperbarui: string }>;
+}
+
 export function tandaiTerkirim(id: number): void {
 	koneksi().prepare('UPDATE outbox SET terkirim = ? WHERE id = ?').run(sekarang(), id);
 }

@@ -122,6 +122,21 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Identitas `@lid` + tool `diagnosa_akses` (2026-12-13 keduabelas)**: klien yang **sudah**
+  didaftarkan (`tambah_pengguna`) tetap hanya dapat chat biasa karena WhatsApp memberi
+  `remoteJid "<angka>@lid"` **tanpa** `key.senderPn`; identitas jatuh ke `@lid` sementara tabel
+  `pengguna` menyimpan nomor telepon, jadi `peranBuku()` tidak menemukan apa pun.
+  Perbaikan: `jidDariAlamat(balas)` di `src/memori.ts` (kebalikan `alamatKirim()`),
+  `peranBuku()` = `cariPeran(jid) ?? peranBukuLewatAlamat(jid)` (cadangan dipasang di
+  `peranBuku`, bukan `aksesBuku`, supaya `konteksPemilik`/`konteksKeuangan`/`konteksKelola`
+  dan tool gaji ikut tertutup), dan `identitasPesan()` memulihkan nomor dari `alamat_kirim`
+  kalau `senderPn` kosong (urutan: `senderPn` dulu, lid tak dikenal tidak ditebak, nomor biasa
+  tidak tersentuh). Tool baru khusus nomor dev, **hanya membaca**: `diagnosa_akses(nomor)`
+  (izin chat, terdaftar/tidak, peran, pembukuan nyala/mati, bentuk `@lid`, daftar nomor di buku
+  yang sama) dan `daftar_alamat_kirim(batas)`. Nomor yang benar-benar tidak terdaftar tetap
+  ditolak. Uji baru `test/uji-identitas-lid.mjs` (**31 cek**, tanpa jaringan), suite penuh
+  **0 gagal**, `npx vite build` sukses, boot nyata `/healthz` 200. Laporan:
+  `artifacts/2026-12-13-klien-lid-tidak-terbaca.md`. **Belum diuji di panel.**
 - **Pengingat masa aktif server dari Google Sheet (2026-12-13 kesebelas)**: modul baru
   `src/masa-aktif/` (`pengaturan`, `status`, `sumber`, `logika`, `kelola`) membaca **satu baris**
   milik deployment ini dari tab Google Sheet (`project_id` dicocokkan dengan `MASA_AKTIF_ID`),

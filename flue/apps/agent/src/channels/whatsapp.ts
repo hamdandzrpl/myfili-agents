@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import qrcode from 'qrcode-terminal';
 import { laporGalat } from '../log.ts';
-import { simpanArsip, simpanAlamatKirim, tandaiBackupTerkirim, alamatKirim, type ItemOutbox } from '../memori.ts';
+import { simpanArsip, simpanAlamatKirim, tandaiBackupTerkirim, alamatKirim, jidDariAlamat, type ItemOutbox } from '../memori.ts';
 import { bacaBerkasKeluar } from '../buku/berkas.ts';
 import { periksaPaketBackup } from '../backup/kirim-wa.ts';
 import { catatKirimSukses, namaPaketDariJalur } from '../backup/kirim-berkala.ts';
@@ -706,8 +706,18 @@ export function identitasPesan(
 	if (!jidBalas || pesan.key.fromMe) return undefined;
 	if (jidBalas.endsWith('@g.us') || jidBalas === 'status@broadcast') return undefined;
 
-	const pn = pesan.key.senderPn?.trim();
-	if (!jidBalas.endsWith('@lid') || !pn) return { jid: jidBalas, jidBalas };
+	const pn = pesan.key.senderPn?.trim() ?? pesan.key.participantPn?.trim();
+	if (!jidBalas.endsWith('@lid') || !pn) {
+		// Bentuk "@lid" tanpa nomor: coba balik lewat peta alamat kirim. Nomor
+		// yang pernah menghubungi kita sebelumnya sudah tercatat, jadi identitas
+		// bisa dipulihkan tanpa menebak. Ini yang membuat klien terdaftar tetap
+		// dikenali walau WhatsApp tidak mengirim senderPn.
+		if (jidBalas.endsWith('@lid')) {
+			const nomor = jidDariAlamat(jidBalas);
+			if (nomor && nomor !== jidBalas) return { jid: nomor, jidBalas };
+		}
+		return { jid: jidBalas, jidBalas };
+	}
 	// senderPn bisa memuat akhiran perangkat ("<nomor>:<perangkat>@...").
 	const nomor = pn.split('@')[0]?.split(':')[0] ?? '';
 	if (!nomor) return { jid: jidBalas, jidBalas };

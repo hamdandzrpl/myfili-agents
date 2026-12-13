@@ -15,7 +15,21 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `Branch kerja` di bagian 0 dan blok STATUS BRANCH di `AGENTS.md`, `docs/STATUS.md`,
 > `docs/RULES.md`, `docs/NEXT-SESSION.md` menjadi "BEBAS — boleh commit ke main lagi".
 
-> **Pembaruan terakhir: 2026-12-13 (kesebelas).** **Pengingat masa aktif server dari Google Sheet.**
+> **Pembaruan terakhir: 2026-12-13 (keduabelas).** **Klien terdaftar tetap hanya dapat chat biasa
+> (`@lid`).** Sebabnya: WhatsApp kadang mengirim `remoteJid "<angka>@lid"` **tanpa**
+> `key.senderPn`, jadi identitas jatuh ke `@lid` sementara tabel `pengguna` menyimpan nomor
+> telepon — nomor yang SUDAH didaftarkan tetap dianggap asing. Perbaikan: `jidDariAlamat()` di
+> `src/memori.ts`, `peranBuku()` = `cariPeran() ?? peranBukuLewatAlamat()` (dipasang di
+> `peranBuku` supaya `konteksPemilik`/`konteksKeuangan`/`konteksKelola` dan tool gaji ikut
+> tertutup), dan `identitasPesan()` memulihkan nomor dari `alamat_kirim` kalau `senderPn` kosong.
+> Tool baru khusus dev, hanya membaca: `diagnosa_akses(nomor)`, `daftar_alamat_kirim(batas)`.
+> Nomor yang benar-benar tidak terdaftar tetap ditolak; lid tak dikenal tidak ditebak. Uji baru
+> `test/uji-identitas-lid.mjs` (**31 cek**), suite penuh **0 gagal**, build sukses, boot nyata
+> `/healthz` 200. Laporan: `artifacts/2026-12-13-klien-lid-tidak-terbaca.md`. **Belum diuji di
+> panel.** Tindakan panel: upload zip baru, restart, lalu dari nomor dev kirim
+> "diagnosa akses 0821...".
+>
+> **Pembaruan 2026-12-13 (kesebelas).** **Pengingat masa aktif server dari Google Sheet.**
 > Modul baru `src/masa-aktif/` (`pengaturan`, `status`, `sumber`, `logika`, `kelola`). Membaca **satu
 > baris** milik deployment ini dari tab Google Sheet (`project_id` == `MASA_AKTIF_ID`), menghitung
 > sisa hari, lalu mengantrekan pengingat WhatsApp ke nomor klien. Titik bawaan

@@ -54,6 +54,7 @@ import {
 	rencanaPulihkanTool,
 	terapkanPulihkanTool,
 } from '../tools/backup.ts';
+import { daftarAlamatTool, diagnosaAksesTool } from '../tools/diagnosa-akses.ts';
 import {
 	aturGajiTool,
 	catatAbsensiTool,
@@ -319,6 +320,11 @@ export function Agent({ id }: AgentProps) {
 		useTool(rencanaPulihkanTool(jid));
 		useTool(terapkanPulihkanTool(jid));
 
+		// Diagnosa akses pembukuan: kenapa satu nomor cuma bisa chat biasa.
+		// Hanya membaca, jadi tidak perlu DEVTOOLS_ENABLED.
+		useTool(diagnosaAksesTool(jid));
+		useTool(daftarAlamatTool(jid));
+
 		// Devtools (reset, restart, matikan, diagnosa) hanya kalau
 		// DEVTOOLS_ENABLED=true. Default mati: restart/matikan di produksi
 		// adalah risiko yang tidak perlu sampai penjaga boot-loop terbukti.
@@ -392,6 +398,8 @@ Di sini kamu boleh memakai tool admin:
 - daftar_permintaan: melihat permintaan hapus memori dari user.
 - putuskan_permintaan: menyetujui atau menolak permintaan. Ini satu-satunya jalur yang benar-benar menghapus data user.
 - lihat_galat: membaca galat terbaru di server.
+- diagnosa_akses: memeriksa kenapa satu nomor klien hanya bisa chat biasa dan tidak mendapat fitur pembukuan (apakah nomor ada di daftar izin chat, apakah terdaftar di tabel pengguna, perannya apa, apakah datang sebagai "@lid"). Pakai tool ini dulu sebelum menjawab "kenapa klien saya tidak bisa", jangan menebak.
+- daftar_alamat_kirim: melihat pasangan identitas nomor dan alamat balas yang pernah tercatat.
 - kirim_ke_dev: menaruh pesan ke antrean notifikasi.
 - backup_paket: membuat backup seluruh aplikasi sekarang dan mengirim berkasnya ke WhatsApp Anda. TIDAK ada pilihan mode; cukup panggil tanpa argumen. Kalau dev minta "backup", langsung pakai tool ini, jangan tanya mode.
 - daftar_backup: melihat paket backup yang ada beserta waktu, ukuran, dan apakah sudah terkirim.

@@ -6,6 +6,7 @@ import {
 	simpanPengaturan,
 	waktuIso,
 } from './db.ts';
+import { jidDariAlamat } from '../memori.ts';
 
 // Chart of Accounts (COA), kategori bahasa user -> akun, dan akses peran.
 // Seed dibuat saat atur_usaha; owner bisa menambah akun/kategori di fase
@@ -318,8 +319,11 @@ export type KonteksPengguna = {
 };
 
 export function peranBuku(jid: string): KonteksPengguna | undefined {
-	const k = koneksiBuku();
+	return cariPeran(jid) ?? peranBukuLewatAlamat(jid);
+}
 
+function cariPeran(jid: string): KonteksPengguna | undefined {
+	const k = koneksiBuku();
 	// Buku aktif yang dipilih nomor ini (Sesi E). Baris buku_aktif hanya
 	// berlaku kalau nomor memang terdaftar dan aktif di buku itu; kalau tidak
 	// (misalnya perannya dicabut), jatuh ke perilaku lama di bawah.
@@ -347,10 +351,27 @@ export function peranBuku(jid: string): KonteksPengguna | undefined {
 	return konteksDariBaris(baris);
 }
 
+// Cadangan saat WhatsApp memberi identitas "@lid" tanpa senderPn.
+//
+// Pada bentuk itu nomor telepon aslinya tidak ikut, jadi jid yang masuk ke
+// agent bukan nomor. Nomor yang SUDAH terdaftar tetap harus dikenali: alamat
+// balas pernah dicatat di tabel `alamat_kirim`, jadi kita cari balik nomor
+// pemilik alamat itu lalu periksa sekali lagi. Tanpa ini, klien yang sudah
+// didaftarkan pemilik tetap dianggap nomor asing dan hanya bisa jadi chatbot.
+//
+// Sengaja dipanggil dari peranBuku(), bukan hanya dari aksesBuku(): semua
+// gerbang tool (konteksKeuangan/konteksPemilik/konteksKelola, tool gaji) juga
+// memakai peranBuku(), jadi perbaikan di satu titik ini ikut menutup semuanya.
+export function peranBukuLewatAlamat(jid: string): KonteksPengguna | undefined {
+	if (!jid.endsWith('@lid')) return undefined;
+	const nomor = jidDariAlamat(jid);
+	if (!nomor || nomor === jid) return undefined;
+	return cariPeran(nomor);
+}
+
 function konteksDariBaris(
 	baris: Usaha & { peran?: string; nama_pengguna?: string | null },
-): KonteksPengguna {
-	return {
+): KonteksPengguna {	return {
 		usaha_id: Number(baris.id),
 		peran: String(baris.peran),
 		nama: baris.nama_pengguna ?? null,
