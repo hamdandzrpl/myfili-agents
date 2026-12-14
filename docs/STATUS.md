@@ -18,6 +18,20 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **`bangun_ulang_daftar` tidak pernah membuat ulang tab `Daftar` (2026-12-14, lanjutan 3):**
+  ditemukan saat menyusun panduan uji, bukan saat menguji panel. `tulisTab()` selalu
+  membersihkan tab dulu, dan Google menolak `:clear` untuk tab yang tidak ada
+  (`400 Unable to parse range`); galat itu ditelan `catch` di `tulisDaftar()`, lalu
+  `bangunUlangDaftar()` tetap mengembalikan `ok: true`. Jadi pemilik melihat "berhasil"
+  padahal tab `Daftar` tidak kembali. Perbaikan: `tulisDaftar()` memanggil
+  `pastikanTab(id, [TAB_DAFTAR])` sebelum menulis dan mengembalikan `boolean`;
+  `bangunUlangDaftar()` memberi `ok: false` + kode **`gagal_tulis_daftar`** kalau gagal,
+  dan menghitung `sesudah` dengan membaca ulang tab. Sinkron rutin kini juga memulihkan
+  `Daftar` yang dihapus pemilik. Uji lama tidak menangkapnya karena tiruan Google
+  **membuat** tab yang tidak ada pada `:clear`; tiruan itu sekarang **ketat** (400).
+  `uji-sheets-daftar.mjs` **65 cek / 0 gagal**, suite **70 berkas / 0 GAGAL**, build
+  sukses, boot nyata `/healthz` 200. Laporan: `artifacts/2026-12-14-bangun-ulang-daftar.md`.
+  **Belum diuji di panel.**
 - **Tab `Daftar` Google Sheets tidak lagi mengecil (2026-12-14, lanjutan 2):** pemilik melihat
   `Daftar` hanya memuat buku 3/5/6 padahal `_data#7`, `Buku#7`, `Rekap#7`, `Status#7` ada.
   Tiga cacat satu keluarga: (1) `Daftar` disusun **hanya dari berkas penanda lokal**

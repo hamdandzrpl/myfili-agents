@@ -466,9 +466,55 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 ## 0. Kondisi paling baru (2026-12-14) — baca ini dulu
 
 **Branch kerja:** `batas-expired` (BEKU — jangan commit ke `main`). Laporan terbaru:
-`artifacts/2026-12-14-sheets-daftar-lengkap.md`.
+`artifacts/2026-12-14-bangun-ulang-daftar.md`.
 
-### Sesi 2026-12-14 (paling baru): tab `Daftar` Sheets tidak lagi mengecil
+### Sesi 2026-12-14 (paling baru): `bangun_ulang_daftar` tidak pernah membuat ulang tab `Daftar`
+
+Ditemukan saat menyusun panduan uji untuk pemilik (`artifacts/data-dummy-2026-12-14/`),
+bukan saat menguji panel. Skenario: pemilik menghapus tab `Daftar` lalu meminta
+"bangun ulang daftar sheets".
+
+Rantai sebabnya:
+
+1. `tulisTab()` selalu memanggil `kosongkanTab()` dulu (supaya baris lama tidak
+   tertinggal saat isi menyusut).
+2. Google menolak `values/...:clear` untuk tab yang **tidak ada**:
+   `400 Unable to parse range: Daftar!A1`.
+3. Galat itu ditelan `catch` di `tulisDaftar()` (disengaja: kegagalan menulis peta
+   tidak boleh menggagalkan cermin).
+4. `bangunUlangDaftar()` **tidak memeriksa** hasilnya, selalu `ok: true`.
+
+Akibatnya pemilik melihat "Tab Daftar ditulis ulang: 0 -> 3 buku" padahal tabnya
+masih tidak ada.
+
+Perbaikan:
+
+- `sinkron.ts`: `tulisDaftar()` memanggil `pastikanTab(id, [TAB_DAFTAR])` **sebelum**
+  menulis, dan mengembalikan `boolean` (dulu `void`). `tulisDaftarSekarang()` ikut
+  `boolean`.
+- `rapikan.ts`: `bangunUlangDaftar()` mengembalikan `ok:false` + kode
+  **`gagal_tulis_daftar`** kalau penulisan gagal, dan menghitung `sesudah` dengan
+  **membaca ulang** tab, bukan menebak dari database.
+- Efek samping bagus: sinkron rutin kini juga memulihkan `Daftar` yang dihapus
+  pemilik, tanpa aksi manual.
+
+**Kenapa uji lama tidak menangkapnya:** tiruan Google di `test/uji-sheets-daftar.mjs`
+melonggarkan `:clear` — tab yang tidak ada justru **dibuat** diam-diam. Sekarang
+tiruan itu **ketat** (400 untuk tab yang tidak ada), dengan komentar agar tidak
+dilonggarkan lagi, plus cek baru "Daftar benar-benar punya baris".
+
+**Bukti:** `test/uji-sheets-daftar.mjs` **65 cek / 0 gagal** (naik dari 64);
+skrip bukti `artifacts/data-dummy-2026-12-14/skrip/bukti-daftar-hapus.mjs`
+(tiruan ketat, membuktikan sebelum = gagal / sesudah = 4 baris); suite penuh
+**70 berkas / 0 GAGAL**; `npx vite build` sukses; boot nyata `PORT=5099`
+`/healthz` **200 ok**.
+
+**Tidak berubah:** format `_data#N`/`Status#N`/`Daftar` 8 kolom, `sidikCermin()`,
+`TABEL_SIDIK`, `.abk`, `.xlsx`, skema DB. Tidak ada env/dependency baru.
+
+**Belum diuji di panel maupun Google Sheets sungguhan.**
+
+### Sesi 2026-12-14 (sebelumnya): tab `Daftar` Sheets tidak lagi mengecil
 
 Pemilik melihat tab `Daftar` hanya memuat buku 3/5/6 padahal `_data#7`, `Buku#7`, `Rekap#7`,
 `Status#7` ada. Desain lengkap (disetujui pemilik) di

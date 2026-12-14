@@ -135,6 +135,8 @@ export async function periksaSheets(usahaId: number): Promise<KeadaanRapi> {
 // hanya petanya yang dibangun ulang.
 export async function bangunUlangDaftar(usahaId: number): Promise<{
 	ok: boolean;
+	kode?: string;
+	alasan?: string;
 	spreadsheet_id?: string;
 	sebelum: number;
 	sesudah: number;
@@ -145,9 +147,27 @@ export async function bangunUlangDaftar(usahaId: number): Promise<{
 
 	// `tulisDaftarSekarang` memakai penyusun yang sama dengan sinkron, jadi aturan
 	// penyusunan `Daftar` hanya ada di satu tempat.
-	await tulisDaftarSekarang(keadaan.spreadsheet_id, usahaId);
+	//
+	// Hasilnya DIPERIKSA. Sebelumnya fungsi ini selalu mengembalikan `ok: true`
+	// walau penulisan gagal — sehingga pemilik melihat "berhasil" padahal tab
+	// `Daftar` tetap tidak ada.
+	const tertulis = await tulisDaftarSekarang(keadaan.spreadsheet_id, usahaId);
+	if (!tertulis) {
+		return {
+			ok: false,
+			kode: 'gagal_tulis_daftar',
+			alasan:
+				`Tab ${TAB_DAFTAR} gagal ditulis ke spreadsheet ${keadaan.spreadsheet_id}. ` +
+				'Data buku tidak disentuh. Periksa izin Editor untuk service account, lalu coba lagi.',
+			spreadsheet_id: keadaan.spreadsheet_id,
+			sebelum,
+			sesudah: keadaan.buku.length,
+			teks: '',
+		};
+	}
 
-	const sesudah = keadaan.buku.length;
+	// Hitung ulang dari tab yang benar-benar tertulis, bukan dari perkiraan.
+	const sesudah = (await bacaDaftar(keadaan.spreadsheet_id)).length;
 	return {
 		ok: true,
 		spreadsheet_id: keadaan.spreadsheet_id,

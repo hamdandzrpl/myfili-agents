@@ -141,10 +141,20 @@ globalThis.fetch = async (url, init = {}) => {
 		return json({});
 	}
 
+	// Tiruan ini SENGAJA ketat: Google asli menolak menulis/menghapus isi tab
+	// yang tidak ada dengan 400 "Unable to parse range". Versi longgar
+	// sebelumnya justru MEMBUAT tab diam-diam, sehingga bug nyata "Daftar yang
+	// dihapus pemilik tidak pernah dibuat ulang" lolos dari uji ini
+	// (ditemukan 2026-12-14). Jangan dilonggarkan lagi.
+	const tidakAda = (tab) =>
+		json({ error: { code: 400, message: `Unable to parse range: ${tab}!A1` } }, 400);
+
 	if (u.includes(':clear')) {
 		const id = /\/v4\/spreadsheets\/([^/]+)\/values\//.exec(u)?.[1];
 		const { tab } = uraiRange(/\/values\/([^:]+):clear/.exec(u)?.[1] ?? '');
-		sheet.get(id)?.tab.set(tab, []);
+		const s = sheet.get(id);
+		if (!s?.tab.has(tab)) return tidakAda(tab);
+		s.tab.set(tab, []);
 		return json({});
 	}
 
@@ -153,6 +163,7 @@ globalThis.fetch = async (url, init = {}) => {
 		const { tab } = uraiRange(/\/values\/([^:]+):append/.exec(u)?.[1] ?? '');
 		const body = JSON.parse(String(init.body ?? '{}'));
 		const s = sheet.get(id);
+		if (!s?.tab.has(tab)) return tidakAda(tab);
 		s.tab.set(tab, [...(s.tab.get(tab) ?? []), ...(body.values ?? [])]);
 		return json({});
 	}
@@ -161,7 +172,9 @@ globalThis.fetch = async (url, init = {}) => {
 		const id = /\/v4\/spreadsheets\/([^/]+)\/values\//.exec(u)?.[1];
 		const { tab } = uraiRange(/\/values\/([^/?]+)/.exec(u)?.[1] ?? '');
 		const body = JSON.parse(String(init.body ?? '{}'));
-		sheet.get(id)?.tab.set(tab, body.values ?? []);
+		const s = sheet.get(id);
+		if (!s?.tab.has(tab)) return tidakAda(tab);
+		s.tab.set(tab, body.values ?? []);
 		return json({});
 	}
 
@@ -170,6 +183,7 @@ globalThis.fetch = async (url, init = {}) => {
 		const { tab } = uraiRange(/\/values\/([^/?]+)/.exec(u)?.[1] ?? '');
 		const s = sheet.get(id);
 		if (!s) return json({ error: { message: 'not found' } }, 404);
+		if (!s.tab.has(tab)) return tidakAda(tab);
 		return json({ values: s.tab.get(tab) ?? [] });
 	}
 
@@ -272,6 +286,9 @@ cek('Daftar kembali dibuat', sheet.get(sheetId).tab.has('Daftar'));
 d = daftarSheet(sheetId);
 cek('Daftar hasil bangun ulang memuat 2 buku', d.length === 2, d);
 cek('nama buku ikut pulih dari Status', d.find((x) => x.usaha_id === id1)?.nama === 'Warung Satu', d);
+// Regresi 2026-12-14: dulu `tulisDaftar` gagal diam-diam karena tabnya sudah
+// dihapus, tetapi `bangunUlangDaftar` tetap melaporkan ok=true.
+cek('Daftar benar-benar punya baris, bukan cuma tab kosong', bacaTabSheet(sheetId, 'Daftar').length === 3);
 
 // ---------------------------------------------------------------------------
 bagian('5. Status#2 dihapus -> tampil tanpa_status, bukan hilang');

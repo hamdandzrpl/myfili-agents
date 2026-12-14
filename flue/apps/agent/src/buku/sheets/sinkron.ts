@@ -425,21 +425,41 @@ async function susunDaftarLengkap(id: string, info: InfoSpreadsheet, usahaId: nu
 // Tulis tab `Daftar`. Ditulis setiap sinkron supaya pemulihan otomatis saat boot
 // tahu ada berapa buku di spreadsheet ini. Kegagalannya tidak boleh
 // menggagalkan cermin: tab ini hanya peta.
-async function tulisDaftar(id: string, info: InfoSpreadsheet, usahaId: number): Promise<void> {
+//
+// `pastikanTab` WAJIB dipanggil lebih dulu. `tulisTab` selalu membersihkan tab
+// sebelum menulis, dan Google menolak `:clear` untuk range yang tabnya tidak ada
+// (400 "Unable to parse range"). Tanpa baris ini, `Daftar` yang DIHAPUS pemilik
+// tidak pernah kembali: penulisan gagal, galatnya ditelan `catch` di bawah, dan
+// pemanggil mengira semuanya beres. Ditemukan 2026-12-14 saat menguji justru
+// skenario "pemilik menghapus tab Daftar".
+//
+// Mengembalikan `true` kalau tab benar-benar tertulis, supaya pemanggil
+// (`bangunUlangDaftar`) tidak melaporkan sukses palsu.
+async function tulisDaftar(id: string, info: InfoSpreadsheet, usahaId: number): Promise<boolean> {
 	try {
-		const baris = await susunDaftarLengkap(id, info, usahaId);
+		// Tab mungkin sudah dihapus pemilik. `tulisTab` selalu membersihkan tab
+		// lebih dulu, dan Google menolak `:clear` untuk tab yang tidak ada
+		// (400 "Unable to parse range"), jadi tabnya harus dibuat dulu.
+		await pastikanTab(id, [TAB_DAFTAR]);
+		const infoBaru = info.tab.includes(TAB_DAFTAR) ? info : await infoSpreadsheet(id);
+		const baris = await susunDaftarLengkap(id, infoBaru, usahaId);
 		await tulisTab(id, TAB_DAFTAR, susunDaftar(baris));
+		return true;
 	} catch (error) {
 		console.warn(`[sheets] gagal menulis tab ${TAB_DAFTAR}:`, error instanceof Error ? error.message : error);
+		return false;
 	}
 }
 
 // Tulis ulang `Daftar` tanpa menyentuh data buku. Dipakai `rapikan_sheets`
 // (aksi bangun_ulang_daftar) untuk memperbaiki spreadsheet yang daftarnya sudah
 // terlanjur mengecil. Tidak menghitung sidik dan tidak mengunggah `_data`.
-export async function tulisDaftarSekarang(id: string, usahaId: number): Promise<void> {
+//
+// Mengembalikan `false` kalau tab gagal ditulis. Pemanggil harus melaporkan
+// kegagalan itu, bukan "berhasil" — lihat `bangunUlangDaftar`.
+export async function tulisDaftarSekarang(id: string, usahaId: number): Promise<boolean> {
 	const info = await infoSpreadsheet(id);
-	await tulisDaftar(id, info, usahaId);
+	return await tulisDaftar(id, info, usahaId);
 }
 
 // Tentukan spreadsheet mana yang dipakai untuk satu buku.

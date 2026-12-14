@@ -122,6 +122,18 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **`bangun_ulang_daftar` kini benar-benar membuat ulang tab `Daftar` (2026-12-14 kelimabelas)**:
+  ditemukan saat menyusun panduan uji panel, bukan saat menguji panel. `tulisTab()` selalu
+  membersihkan tab dulu, dan Google menolak `:clear` untuk tab yang tidak ada
+  (`400 Unable to parse range`); galatnya ditelan `catch` di `tulisDaftar()`, lalu
+  `bangunUlangDaftar()` tetap `ok: true`. Perbaikan: `tulisDaftar()` memanggil
+  `pastikanTab(id, [TAB_DAFTAR])` sebelum menulis dan mengembalikan `boolean`;
+  `bangunUlangDaftar()` memberi `ok: false` + kode **`gagal_tulis_daftar`** kalau gagal dan
+  menghitung `sesudah` dengan membaca ulang tab. Sinkron rutin kini juga memulihkan `Daftar`
+  yang dihapus pemilik. Uji lama tak menangkapnya karena tiruan Google **membuat** tab yang
+  tidak ada pada `:clear`; tiruan itu sekarang **ketat** (400). `uji-sheets-daftar.mjs`
+  **65 cek**, suite **70 berkas / 0 GAGAL**, build sukses, boot `/healthz` 200. Laporan:
+  `artifacts/2026-12-14-bangun-ulang-daftar.md`. **Belum diuji di panel.**
 - **Tab `Daftar` Sheets tidak lagi mengecil (2026-12-14 keempatbelas)**: pemilik melihat
   `Daftar` hanya memuat buku 3/5/6 padahal `_data#7` dkk. ada. Tiga cacat: `tulisDaftar()`
   menyaring lewat berkas penanda lokal (`data/sheets.json`), `auto-pulih.ts` berhenti di
