@@ -122,6 +122,23 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Tab `Daftar` Sheets tidak lagi mengecil (2026-12-14 keempatbelas)**: pemilik melihat
+  `Daftar` hanya memuat buku 3/5/6 padahal `_data#7` dkk. ada. Tiga cacat: `tulisDaftar()`
+  menyaring lewat berkas penanda lokal (`data/sheets.json`), `auto-pulih.ts` berhenti di
+  `Daftar` selama tidak kosong, dan `pastikanSpreadsheet()` menghapus penanda lalu membuat
+  spreadsheet baru diam-diam. Perbaikan: **judul tab jadi sumber kebenaran**; `Daftar` selalu
+  GABUNGAN (tab + penanda + database) sehingga tidak bisa mengecil dan boleh dihapus pemilik;
+  `Status#N` dapat `nama`/`pemilik_jid`/`tipe_buku`/`spreadsheet_id` + `versi_sheets=3`; kolom
+  `keadaan` (`lengkap`/`tanpa_status`/`kosong`/`yatim`/`arsip`) + `tab_data` di `Daftar`; ID
+  rusak → kode **`spreadsheet_hilang`** (bot berhenti, tidak membuat berkas baru); tool baru
+  pemilik **`rapikan_sheets`** (aksi `periksa`/`bangun_ulang_daftar`/`arsipkan_yatim`/
+  `pulihkan_yatim`/`lupakan_spreadsheet`, semua aksi perusak wajib `konfirmasi: true`, tidak
+  ada rename tab otomatis saat sinkron rutin). Format `_data#N`, `sidikCermin()`, `.abk`,
+  `.xlsx`, dan skema DB **tidak berubah**. Uji baru `test/uji-sheets-daftar.mjs` (**64 cek**),
+  `uji-sheets.mjs` 137 cek, suite **66 berkas LULUS / 0 GAGAL**, build sukses, boot nyata
+  `/healthz` 200. Laporan: `artifacts/2026-12-14-sheets-daftar-lengkap.md`. **Belum diuji di
+  panel.** Jangan jalankan `pulihkan_dari_sheets` pada data pemilik sebelum perbaikan ini
+  terpasang.
 - **Admin di buku orang lain bisa punya buku sendiri (2026-12-13 ketigabelas)**: nomor yang
   didaftarkan sebagai **admin** di buku orang lain (mis. "Pertanian") sebelumnya **terkunci
   total** — bot menjawab "buku baru belum bisa saya buat dari sini". Sebabnya satu bendera

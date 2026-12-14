@@ -20,6 +20,11 @@ import { DatabaseSync } from 'node:sqlite';
 const AKAR = resolve('data/uji-sheets');
 rmSync(AKAR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 mkdirSync(AKAR, { recursive: true });
+// Penanda Sheets (`data/sheets.json`) berada di cwd, bukan di AKAR. Sejak
+// 2026-12-14 penanda yang menunjuk spreadsheet hilang TIDAK lagi dibuang
+// diam-diam, jadi sisa run sebelumnya membuat uji ini gagal di sinkron pertama.
+// Uji harus selalu mulai tanpa penanda.
+rmSync(resolve('data', 'sheets.json'), { force: true });
 
 process.env.BUKU_DB = resolve(AKAR, 'pembukuan.db');
 process.env.BUKU_ENABLED = 'true';
@@ -366,8 +371,14 @@ cek('jumlah baris data > 0', (s1.baris_data ?? 0) > 0, s1.baris_data);
 	const peta = Object.fromEntries(status.slice(1).map((r) => [r[0], r[1]]));
 	cek('Status memuat sidik', peta.sidik === sidikLokal, peta.sidik);
 	cek('Status memuat jumlah_jurnal', Number(peta.jumlah_jurnal) > 0, peta.jumlah_jurnal);
-	cek('Status memuat versi_sheets = 2', peta.versi_sheets === '2', peta.versi_sheets);
+	cek('Status memuat versi_sheets = 3', peta.versi_sheets === '3', peta.versi_sheets);
 	cek('Status menyebut usaha_id', peta.usaha_id === String(usahaId), peta.usaha_id);
+	// Empat baris identitas baru (2026-12-14): tanpa ini tab Daftar tidak bisa
+	// dibangun ulang tanpa membaca `_data` yang bisa ribuan baris.
+	cek('Status memuat nama buku', peta.nama === 'Warung Uji', peta.nama);
+	cek('Status memuat pemilik_jid', peta.pemilik_jid === OWNER, peta.pemilik_jid);
+	cek('Status memuat tipe_buku', Boolean(peta.tipe_buku), peta.tipe_buku);
+	cek('Status memuat spreadsheet_id', peta.spreadsheet_id === s1.spreadsheet_id, peta.spreadsheet_id);
 
 	const buku = tab.get(`Buku#${usahaId}`);
 	cek('tab Buku punya baris jurnal', buku.length > 1, buku.length);
@@ -376,11 +387,13 @@ cek('jumlah baris data > 0', (s1.baris_data ?? 0) > 0, s1.baris_data);
 
 	// Tab Daftar: peta buku -> tab, dipakai pemulihan otomatis saat boot.
 	const daftar = tab.get('Daftar');
-	cek('Daftar punya judul', JSON.stringify(daftar[0]) === JSON.stringify(['usaha_id', 'nama', 'pemilik_jid', 'tipe_buku', 'terakhir_sinkron']), daftar[0]);
+	cek('Daftar punya judul', JSON.stringify(daftar[0]) === JSON.stringify(['usaha_id', 'nama', 'pemilik_jid', 'tipe_buku', 'keadaan', 'jumlah_jurnal', 'terakhir_sinkron', 'tab_data']), daftar[0]);
 	const barisDaftar = daftar.find((r) => Number(r[0]) === usahaId);
 	cek('Daftar memuat buku ini', Boolean(barisDaftar), barisDaftar);
 	cek('Daftar memuat nama buku', String(barisDaftar?.[1] ?? '') === 'Warung Uji', barisDaftar?.[1]);
 	cek('Daftar memuat pemilik', String(barisDaftar?.[2] ?? '') === OWNER, barisDaftar?.[2]);
+	cek('Daftar menandai buku lengkap', String(barisDaftar?.[4] ?? '') === 'lengkap', barisDaftar?.[4]);
+	cek('Daftar menyebut tab datanya', String(barisDaftar?.[7] ?? '') === `_data#${usahaId}`, barisDaftar?.[7]);
 }
 
 // ---------------------------------------------------------------------------

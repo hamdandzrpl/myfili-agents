@@ -93,13 +93,35 @@ function sidikStatus(baris: Array<Array<unknown>>): string {
 
 // Buku mana saja yang ada di spreadsheet ini.
 //
-// Urutan: tab `Daftar` dulu (paling akurat, memuat nama + pemilik). Kalau tab
-// itu belum ada (sheet dari versi lama), judul tab `Status#<id>` dipakai sebagai
-// cadangan; nama/pemiliknya lalu dibaca dari `_data#<id>` saat memeriksa.
+// SEJAK 2026-12-14 ini GABUNGAN, bukan "Daftar dulu, tab kalau Daftar kosong".
+// Versi lama mempercayai `Daftar` sepenuhnya, jadi buku yang tab `_data#N`-nya
+// utuh tetapi tidak terdaftar TIDAK PERNAH dipulihkan. Kejadian nyata: Daftar
+// hanya memuat buku 3/5/6 sementara tab #7 ada, sehingga restore meninggalkan
+// buku 7 di sheet dan menimpa database dengan data yang lebih sedikit.
+//
+// Daftar tetap dipakai untuk melengkapi nama/pemilik (judul tab tidak
+// menyimpannya), tetapi keberadaan buku ditentukan judul tab.
 async function kandidatBuku(sheetId: string, tabTersedia: string[]): Promise<BukuDaftar[]> {
+	const dariTab = daftarDariTab(tabTersedia);
+	if (dariTab.length === 0) return [];
 	const dariDaftar = await bacaDaftar(sheetId, tabTersedia);
-	if (dariDaftar.length > 0) return dariDaftar;
-	return daftarDariTab(tabTersedia);
+	const hasil = new Map(dariTab.map((b) => [b.usaha_id, b]));
+	for (const b of dariDaftar) {
+		const ada = hasil.get(b.usaha_id);
+		if (!ada) {
+			hasil.set(b.usaha_id, b);
+			continue;
+		}
+		hasil.set(b.usaha_id, {
+			...ada,
+			nama: b.nama || ada.nama,
+			pemilik_jid: b.pemilik_jid || ada.pemilik_jid,
+			tipe_buku: b.tipe_buku || ada.tipe_buku,
+			terakhir: b.terakhir || ada.terakhir,
+			jumlah_jurnal: b.jumlah_jurnal ?? ada.jumlah_jurnal,
+		});
+	}
+	return [...hasil.values()].sort((a, b) => a.usaha_id - b.usaha_id);
 }
 
 export async function autoPulihSheets(): Promise<HasilAutoPulih> {
@@ -177,10 +199,24 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 		return { ok: false, kode: 'tanpa_dev', alasan: 'WA_DEV_NUMBER kosong; pemulihan otomatis hanya untuk nomor dev.' };
 	}
 
-	// Periksa pemilik tiap buku. `Daftar` memuatnya; kalau kosong (sheet lama),
-	// dibaca dari `_data#<id>` baris `usaha`.
+	// Periksa pemilik tiap buku. `Status#N`/`Daftar` memuatnya; kalau kosong
+	// (sheet lama), dibaca dari `_data#<id>` baris `usaha`.
+	//
+	// Buku yang tabnya tidak lengkap DILEWATI dengan alasan yang disebut, bukan
+	// menggagalkan seluruh pemulihan. Satu tab rusak tidak boleh membuat buku
+	// lain ikut tertinggal — kehilangan buku kedua hanya karena buku pertama
+	// tidak lengkap adalah kegagalan yang lebih besar.
 	const milikDev: number[] = [];
+	const dilewati: Array<{ usaha_id: number; kode: string; alasan: string }> = [];
 	for (const b of kandidat) {
+		if (b.keadaan === 'arsip') {
+			dilewati.push({
+				usaha_id: b.usaha_id,
+				kode: 'arsip',
+				alasan: 'Tabnya sudah diarsipkan pemilik, jadi tidak dipulihkan otomatis.',
+			});
+			continue;
+		}
 		let pemilik = normalisasiIzin(b.pemilik_jid);
 		if (!pemilik) {
 			try {
@@ -191,7 +227,15 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 				// Tidak bisa dibaca: buku ini dianggap bukan milik dev.
 			}
 		}
-		if (pemilik && pemilik === dev) milikDev.push(b.usaha_id);
+		if (!pemilik || pemilik !== dev) {
+			dilewati.push({
+				usaha_id: b.usaha_id,
+				kode: 'bukan_pemilik',
+				alasan: 'Pemiliknya bukan WA_DEV_NUMBER; pemulihan otomatis hanya untuk pemilik yang sama.',
+			});
+			continue;
+		}
+		milikDev.push(b.usaha_id);
 	}
 
 	if (milikDev.length === 0) {
@@ -199,31 +243,44 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 			ok: false,
 			kode: 'bukan_pemilik',
 			alasan: 'Tidak ada buku di spreadsheet ini yang pemiliknya WA_DEV_NUMBER; pemulihan otomatis hanya untuk pemilik yang sama.',
+			dilewati,
 		};
 	}
 
 	// Sidik wajib ada untuk setiap buku yang akan dipulihkan: tanpa itu, isi
-	// sheet belum lengkap dan tidak bisa diverifikasi.
+	// sheet belum lengkap dan tidak bisa diverifikasi. Buku tanpa sidik
+	// dikeluarkan dari daftar pulih (bukan menggagalkan semuanya).
+	const siap: number[] = [];
 	for (const id of milikDev) {
 		const tab = info.tab.includes(tabStatus(id)) ? tabStatus(id) : TAB_STATUS;
 		let status: Array<Array<unknown>>;
 		try {
 			status = await bacaTab(sheetId, tab);
 		} catch (error) {
-			if (error instanceof SheetsError) return { ok: false, kode: error.kode, alasan: error.message };
+			if (error instanceof SheetsError) return { ok: false, kode: error.kode, alasan: error.message, dilewati };
 			throw error;
 		}
 		if (!sidikStatus(status)) {
-			return {
-				ok: false,
+			dilewati.push({
+				usaha_id: id,
 				kode: 'tanpa_sidik',
 				alasan: `Tab ${tab} tidak memuat sidik; isi sheet belum lengkap sehingga tidak bisa diverifikasi.`,
-			};
+			});
+			continue;
 		}
+		siap.push(id);
+	}
+	if (siap.length === 0) {
+		return {
+			ok: false,
+			kode: 'tanpa_sidik',
+			alasan: 'Tidak ada buku yang isinya lengkap di spreadsheet ini. Jalankan sinkron_sheets supaya sheet ditulis ulang.',
+			dilewati,
+		};
 	}
 
 	try {
-		const hasil = await terapkanPulihSheet(milikDev, { sheetId });
+		const hasil = await terapkanPulihSheet(siap, { sheetId });
 		if (!hasil.ok) {
 			return {
 				ok: false,
@@ -231,12 +288,12 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 				alasan: hasil.alasan,
 				usaha_id: hasil.usaha_id,
 				usaha_ids: hasil.usaha_ids,
-				dilewati: hasil.dilewati,
+				dilewati: [...dilewati, ...(hasil.dilewati ?? [])],
 			};
 		}
 		// Baru setelah staging terbukti sah: catat penanda supaya boot dan
 		// sinkron berikutnya tahu buku ini memakai spreadsheet itu.
-		for (const id of hasil.usaha_ids ?? milikDev) {
+		for (const id of hasil.usaha_ids ?? siap) {
 			simpanPenanda(id, { id: sheetId, url: `https://docs.google.com/spreadsheets/d/${sheetId}/edit` });
 		}
 		return {
@@ -246,7 +303,7 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 			usaha_ids: hasil.usaha_ids,
 			stamp: hasil.stamp,
 			dibuang: hasil.dibuang,
-			dilewati: hasil.dilewati,
+			dilewati: [...dilewati, ...(hasil.dilewati ?? [])],
 		};
 	} finally {
 		// Tutup database live: pulihkan-boot.mjs harus bisa memindah berkasnya

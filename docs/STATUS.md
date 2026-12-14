@@ -18,6 +18,27 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Tab `Daftar` Google Sheets tidak lagi mengecil (2026-12-14, lanjutan 2):** pemilik melihat
+  `Daftar` hanya memuat buku 3/5/6 padahal `_data#7`, `Buku#7`, `Rekap#7`, `Status#7` ada.
+  Tiga cacat satu keluarga: (1) `Daftar` disusun **hanya dari berkas penanda lokal**
+  `data/sheets.json`, jadi penanda yang hilang membuat buku lenyap dari daftar walau tabnya
+  utuh; (2) `auto-pulih.ts` berhenti di `Daftar` selama daftarnya tidak kosong, jadi buku yang
+  tidak terdaftar **tidak pernah dipulihkan**; (3) `pastikanSpreadsheet()` menghapus penanda
+  lalu **membuat spreadsheet baru diam-diam** saat ID rusak, memecah data ke dua berkas.
+  Perbaikan: **judul tab jadi sumber kebenaran**; `Daftar` selalu GABUNGAN (tab + penanda +
+  database) sehingga tidak bisa mengecil, dan boleh dihapus pemilik. `Status#N` dapat 4 baris
+  identitas (`nama`, `pemilik_jid`, `tipe_buku`, `spreadsheet_id`) + `versi_sheets=3` supaya
+  daftar bisa dibangun ulang tanpa membaca `_data` yang ribuan baris. Kolom baru `keadaan`
+  (`lengkap`/`tanpa_status`/`kosong`/`yatim`/`arsip`) + `tab_data`; buku tidak lengkap
+  **ditampilkan**, bukan disembunyikan. ID rusak → kode **`spreadsheet_hilang`**, bot berhenti
+  dan tidak membuat berkas baru. Tool baru pemilik **`rapikan_sheets`** (5 aksi: `periksa`,
+  `bangun_ulang_daftar`, `arsipkan_yatim`, `pulihkan_yatim`, `lupakan_spreadsheet`) — semua
+  aksi perusak wajib `konfirmasi: true`; tidak ada rename tab otomatis saat sinkron rutin.
+  Format `_data#N`, `sidikCermin()`, `.abk`, `.xlsx`, dan skema DB **tidak berubah**. Uji baru
+  `test/uji-sheets-daftar.mjs` (**64 cek**, Google ditiru), `uji-sheets.mjs` 137 cek; suite
+  **66 berkas LULUS / 0 GAGAL**, build sukses, boot nyata `/healthz` 200. Laporan:
+  `artifacts/2026-12-14-sheets-daftar-lengkap.md`. **Belum diuji di panel / sheet sungguhan.**
+  **Jangan jalankan `pulihkan_dari_sheets` pada data pemilik sebelum perbaikan ini terpasang.**
 - **Ekspor rekap jadi SATU berkas penuh (2026-12-14, lanjutan):** permintaan pemilik dari
   `sisatest.txt` A2 — *"ini Namanya rekap harian, harusnya total semuanya"*. Dokumen baru
   `dokumenPembukuanLengkap()` (`src/buku/dokumen.ts`): judul **"Rekap Pembukuan"**, nama berkas

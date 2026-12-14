@@ -230,8 +230,8 @@ Yang harus terlihat di spreadsheet setelah sinkron:
 
 | Tab | Isi |
 |---|---|
-| `Daftar` | peta buku: id, nama, pemilik, waktu sinkron terakhir |
-| `Status#1` | kapan terakhir sinkron, jumlah jurnal, sidik data buku 1 |
+| `Daftar` | peta buku: id, nama, pemilik, **keadaan**, jumlah jurnal, waktu sinkron terakhir, nama tab data |
+| `Status#1` | kapan terakhir sinkron, jumlah jurnal, sidik data buku 1, nama/pemilik buku, id spreadsheet |
 | `Buku#1` | daftar jurnal buku 1 yang bisa dibaca manusia (tanggal, keterangan, debit, kredit) |
 | `Rekap#1` | rekap per bulan + saldo kas buku 1 |
 | `_data#1` | data mentah buku 1 untuk pemulihan. **Jangan diedit.** |
@@ -247,6 +247,47 @@ otomatis ke `#<nomor buku>`, bukan diduplikasi — jadi Anda tidak perlu meminda
 
 Sinkron berikutnya berjalan otomatis tiap 15 menit (kalau `BUKU_SHEETS_MENIT` diisi).
 Kalau data tidak berubah, bot tidak mengunggah ulang — hemat kuota.
+
+### 7d. Arti kolom `keadaan` di tab `Daftar`
+
+Sejak 2026-12-14, `Daftar` memuat **semua** buku yang tabnya ada di spreadsheet, dan
+menuliskan keadaannya. Tidak ada buku yang disembunyikan.
+
+| `keadaan` | Arti | Bisa dipulihkan? |
+|---|---|---|
+| `lengkap` | Tab data ada, tab Status ada dan bersidik | Ya |
+| `tanpa_status` | Tab datanya ada, tetapi `Status#N` tidak ada atau tanpa sidik | Tidak — isinya belum bisa diverifikasi. Jalankan sinkron supaya Status ditulis ulang |
+| `kosong` | Tab datanya ada tetapi tidak memuat satu baris pun | Tidak |
+| `yatim` | Tabnya masih ada, tetapi bukunya sudah tidak ada di database | Hanya lewat `rapikan_sheets` dengan `konfirmasi` |
+| `arsip` | Tabnya sudah diganti nama berawalan `arsip_` | Tidak (memang disengaja) |
+
+**Penting:** tab `Daftar` hanya **peta**, bukan sumber kebenaran. Sumber kebenarannya
+adalah judul tab `_data#N` yang benar-benar ada. Kalau `Daftar` terhapus atau isinya
+mengecil, bot membangunnya ulang dari tab yang ada — data buku tidak ikut hilang.
+
+### 7e. Kalau `Daftar` terlihat tidak lengkap
+
+Kirim ke bot:
+
+> periksa sheets
+
+Bot menampilkan setiap buku yang tabnya ada beserta keadaannya, plus catatan kalau ada
+buku yang tabnya utuh tetapi tidak terdaftar. Kalau memang daftarnya tidak lengkap:
+
+> bangun ulang daftar sheets
+
+Yang dilakukan: menulis ulang tab `Daftar` dari tab yang benar-benar ada. Tab `_data`,
+`Buku`, `Rekap`, `Status` **tidak disentuh sama sekali**. Ini aman dan boleh diulang.
+
+Untuk buku `yatim` (sudah dihapus dari database tetapi tabnya masih ada), bot menanyakan
+dulu. Dua pilihan:
+
+- **arsipkan** — tab diganti nama menjadi berawalan `arsip_`. Isinya **tidak dihapus**,
+  hanya tidak lagi dianggap buku hidup.
+- **pulihkan** — buku dihidupkan kembali ke database dari isi tabnya. Tidak menimpa buku
+  yang sudah ada; kalau nomor bukunya bentrok, dilewati dengan alasan.
+
+Keduanya wajib Anda setujui lebih dulu; bot tidak melakukannya sendiri.
 
 ---
 
@@ -264,6 +305,7 @@ Bot selalu menyebut kode dan penjelasan. Artinya:
 | `folder_tidak_siap` | Folder tujuan tidak bisa dipakai | Pastikan folder dibagikan ke email robot sebagai Editor |
 | `tidak_ada_akses` | Spreadsheet ada tapi belum dibagikan | Bagikan spreadsheet ke email robot sebagai Editor (langkah 7a) |
 | `tidak_ditemukan` | ID spreadsheet salah atau berkasnya dihapus | Periksa `BUKU_SHEETS_ID`, atau buat spreadsheet baru |
+| `spreadsheet_hilang` | Spreadsheet yang pernah dipakai sudah tidak bisa dibuka | Bot **sengaja berhenti** dan tidak membuat berkas baru, supaya data tidak terpecah. Kalau `BUKU_SHEETS_ID` diisi, perbaiki nilainya di `.env`. Kalau tidak, pastikan dulu berkas lama memang hilang, lalu jalankan `rapikan_sheets` aksi `lupakan_spreadsheet` |
 | `batas_laju` | Google menolak karena terlalu sering | Tunggu beberapa menit, coba lagi |
 | `kredensial_salah` | Kunci ditolak Google | Kunci sudah dicabut/dihapus; buat kunci baru (langkah 4) |
 | `jaringan` | Server tidak bisa menghubungi Google | Cek koneksi server, coba lagi |
@@ -316,8 +358,10 @@ Pagar yang berlaku (semua disengaja):
   `data/ctl/jangan-pulih.json`. Hapus berkas itu kalau memang ingin memulihkan.
 - **Beberapa buku sekaligus sekarang didukung**, asalkan semuanya ada di satu spreadsheet
   (buku yang menunjuk ke spreadsheet berbeda membuat bot menolak: `spreadsheet_ganda`). Bot
-  membaca tab `Daftar` untuk tahu ada berapa buku, memulihkan semuanya sekaligus. Kalau satu
-  buku tabnya tidak lengkap, buku itu **dilewati dan dilaporkan**, buku lain tetap dipulihkan.
+  menentukan ada berapa buku dari **judul tab** (`_data#N`) yang benar-benar ada, lalu
+  memakai tab `Daftar` dan `Status#N` untuk nama/pemiliknya. Jadi `Daftar` yang hilang atau
+  tidak lengkap tidak lagi membuat buku tertinggal. Kalau satu buku tabnya tidak lengkap,
+  buku itu **dilewati dan dilaporkan**, buku lain tetap dipulihkan.
 - Kalau tidak ada `data/sheets.json` **dan** `BUKU_SHEETS_ID` kosong, tidak ada yang bisa
   dipulihkan (`tanpa_penanda`). Isi salah satunya.
 - `pemilik_jid` di sheet harus sama dengan `WA_DEV_NUMBER` untuk setiap buku yang dipulihkan.

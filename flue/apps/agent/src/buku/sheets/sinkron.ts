@@ -35,7 +35,7 @@ import {
 	tabRekap,
 	tabStatus,
 } from './tab.ts';
-import { bacaDaftar, susunDaftar, type BukuDaftar } from './daftar.ts';
+import { bacaDaftar, daftarDariTab, gabungDaftar, lengkapiDariStatus, susunDaftar, uraiStatus, type BukuDaftar } from './daftar.ts';
 import { uraiData } from './data-tab.ts';
 
 // Cermin Google Sheets untuk pembukuan. Arahnya SATU: SQLite -> Sheets.
@@ -351,40 +351,95 @@ async function siapkanTab(id: string, usahaId: number): Promise<void> {
 	await pastikanTab(id, [TAB_DAFTAR, ...tabCermin(usahaId)]);
 }
 
-// Tulis tab `Daftar`: peta buku -> tab miliknya. Ditulis setiap sinkron supaya
-// pemulihan otomatis saat boot tahu ada berapa buku di spreadsheet ini.
+// Susun isi tab `Daftar` untuk satu spreadsheet.
 //
-// Yang dicantumkan hanya buku yang benar-benar menulis ke spreadsheet ini:
-// penanda buku itu menunjuk ke id ini, atau buku itu sedang disinkronkan
-// sekarang. Tanpa penyaring ini, spreadsheet milik buku 1 akan mendaftarkan
-// buku 2 yang tabnya tidak ada di sana.
-async function tulisDaftar(id: string, usahaId: number): Promise<void> {
+// SEJAK 2026-12-14 daftar ini GABUNGAN, bukan hasil penyaringan. Tiga sumber:
+//   1. judul tab yang benar-benar ada (`_data#N`, `Status#N`, ...) — otoritatif
+//   2. berkas penanda lokal — untuk nama/pemilik yang belum tertulis di sheet
+//   3. database — untuk menandai buku yang tabnya ada tetapi sudah dihapus
+//
+// Versi lama hanya memakai sumber 2, sehingga penanda yang hilang membuat buku
+// lenyap dari daftar padahal tabnya utuh. Itu penyebab laporan "data buku 7
+// hilang dari Daftar" pada 2026-12-14. Sekarang tidak mungkin mengecil lagi.
+//
+// Biaya: satu permintaan `infoSpreadsheet` (sudah dimiliki pemanggil) + satu
+// bacaan `Status#N` per buku. `Status#N` hanya ~15 baris, jadi jauh lebih murah
+// daripada membaca `_data#N` yang bisa ribuan baris.
+async function susunDaftarLengkap(id: string, info: InfoSpreadsheet, usahaId: number): Promise<BukuDaftar[]> {
 	const k = koneksiBuku();
-	const baris: BukuDaftar[] = [];
-	for (const u of daftarUsaha()) {
+	const database = daftarUsaha();
+
+	const dariTab = daftarDariTab(info.tab);
+	const dariPenanda: BukuDaftar[] = [];
+	for (const u of database) {
 		const penanda = bacaPenanda(u.id);
-		const keSini = penanda.id?.trim() === id || u.id === usahaId;
-		if (!keSini) continue;
-		// Identitas buku dibaca dari DATABASE, bukan dari penanda: penanda bisa
-		// belum memuatnya (buku yang disinkronkan sebelum versi ini), sedangkan
-		// database selalu punya. Penanda hanya cadangan.
+		if (penanda.id?.trim() !== id) continue;
 		const b = k.prepare('SELECT pemilik_jid, tipe_buku FROM usaha WHERE id = ?').get(u.id) as
 			| { pemilik_jid?: string; tipe_buku?: string }
 			| undefined;
-		baris.push({
+		dariPenanda.push({
 			usaha_id: u.id,
 			nama: u.nama,
 			pemilik_jid: String(b?.pemilik_jid ?? penanda.pemilik_jid ?? '').trim(),
 			tipe_buku: String(b?.tipe_buku ?? penanda.tipe_buku ?? '').trim() || 'usaha',
-			terakhir: u.id === usahaId ? waktuIso() : (penanda.terakhir?.trim() ?? ''),
+			terakhir: penanda.terakhir?.trim() ?? '',
+			keadaan: 'lengkap',
+			tab_data: tabData(u.id),
+			jumlah_jurnal: null,
 		});
 	}
+
+	const gabung = gabungDaftar(dariPenanda, dariTab, database.map((u) => u.id));
+
+	// Lengkapi identitas + keadaan dari `Status#N`. Buku yang tab statusnya tidak
+	// ada tetap ditampilkan dengan keadaan apa adanya — bukan dibuang.
+	const hasil: BukuDaftar[] = [];
+	for (const b of gabung) {
+		if (b.keadaan === 'arsip') {
+			hasil.push(b);
+			continue;
+		}
+		const adaData = info.tab.includes(tabData(b.usaha_id));
+		const adaStatus = info.tab.includes(tabStatus(b.usaha_id));
+		if (!adaStatus) {
+			hasil.push({ ...b, keadaan: b.keadaan === 'yatim' ? 'yatim' : 'tanpa_status' });
+			continue;
+		}
+		try {
+			const status = uraiStatus(await bacaTab(id, tabStatus(b.usaha_id)));
+			const lengkap = lengkapiDariStatus(b, status, adaData);
+			hasil.push(b.usaha_id === usahaId ? { ...lengkap, terakhir: waktuIso() } : lengkap);
+		} catch (error) {
+			// Satu tab status tidak terbaca tidak boleh menggagalkan seluruh daftar.
+			console.warn(
+				`[sheets] gagal membaca ${tabStatus(b.usaha_id)}:`,
+				error instanceof Error ? error.message : error,
+			);
+			hasil.push({ ...b, keadaan: b.keadaan === 'yatim' ? 'yatim' : 'tanpa_status' });
+		}
+	}
+
+	return hasil.sort((a, b) => a.usaha_id - b.usaha_id);
+}
+
+// Tulis tab `Daftar`. Ditulis setiap sinkron supaya pemulihan otomatis saat boot
+// tahu ada berapa buku di spreadsheet ini. Kegagalannya tidak boleh
+// menggagalkan cermin: tab ini hanya peta.
+async function tulisDaftar(id: string, info: InfoSpreadsheet, usahaId: number): Promise<void> {
 	try {
+		const baris = await susunDaftarLengkap(id, info, usahaId);
 		await tulisTab(id, TAB_DAFTAR, susunDaftar(baris));
 	} catch (error) {
-		// Daftar hanya alat bantu; kegagalannya tidak boleh menggagalkan cermin.
 		console.warn(`[sheets] gagal menulis tab ${TAB_DAFTAR}:`, error instanceof Error ? error.message : error);
 	}
+}
+
+// Tulis ulang `Daftar` tanpa menyentuh data buku. Dipakai `rapikan_sheets`
+// (aksi bangun_ulang_daftar) untuk memperbaiki spreadsheet yang daftarnya sudah
+// terlanjur mengecil. Tidak menghitung sidik dan tidak mengunggah `_data`.
+export async function tulisDaftarSekarang(id: string, usahaId: number): Promise<void> {
+	const info = await infoSpreadsheet(id);
+	await tulisDaftar(id, info, usahaId);
 }
 
 // Tentukan spreadsheet mana yang dipakai untuk satu buku.
@@ -414,7 +469,23 @@ export async function pastikanSpreadsheet(usahaId: number): Promise<InfoSpreadsh
 			await cekSpreadsheetMilikPemilik(dipaksa);
 			simpanPenanda(usahaId, { id: dipaksa, url: `https://docs.google.com/spreadsheets/d/${dipaksa}/edit` });
 		}
-		await siapkanTab(dipaksa, usahaId);
+		try {
+			await siapkanTab(dipaksa, usahaId);
+		} catch (error) {
+			// ID dari `.env` rusak atau berkasnya hilang. `lupakan_spreadsheet`
+			// TIDAK menolong di sini karena env selalu menang, jadi pesannya
+			// menyuruh memperbaiki `.env` — bukan menghapus penanda.
+			if (error instanceof SheetsError && error.kode === 'tidak_ditemukan') {
+				throw new SheetsError(
+					'spreadsheet_hilang',
+					`Spreadsheet BUKU_SHEETS_ID (${dipaksa}) tidak bisa dibuka lagi. Periksa nilainya di .env: ` +
+						'kalau berkasnya dihapus atau dipindah, isi dengan ID spreadsheet yang masih ada. ' +
+						'Bot TIDAK membuat spreadsheet baru, supaya data tidak terpecah ke dua berkas.',
+					{ spreadsheet_id: dipaksa },
+				);
+			}
+			throw error;
+		}
 		// Simpan identitas buku di penanda: dipakai tab `Daftar` dan pagar
 		// pemulihan otomatis (hanya buku milik nomor dev).
 		simpanPenanda(usahaId, {
@@ -432,13 +503,25 @@ export async function pastikanSpreadsheet(usahaId: number): Promise<InfoSpreadsh
 			await siapkanTab(tersimpan, usahaId);
 			return await infoSpreadsheet(tersimpan);
 		} catch (error) {
-			// Spreadsheet dihapus atau ID basi: buat yang baru, jangan berhenti
-			// selamanya karena satu ID rusak.
 			if (error instanceof SheetsError && error.kode === 'tidak_ditemukan') {
-				simpanPenanda(usahaId, { id: '', url: '' });
-			} else {
-				throw error;
+				// SEBELUMNYA: penanda dihapus lalu spreadsheet BARU dibuat. Itu
+				// memecah data ke dua berkas tanpa memberi tahu siapa pun: buku
+				// yang tabnya masih ada di spreadsheet lama tidak pernah disinkron
+				// lagi, dan pemilik mengira datanya hilang.
+				//
+				// Sekarang berhenti dan menyebut jalan keluarnya. Membuat
+				// spreadsheet baru hanya boleh terjadi kalau memang belum pernah
+				// ada penanda (lihat cabang 3 di bawah).
+				throw new SheetsError(
+					'spreadsheet_hilang',
+					`Spreadsheet ${tersimpan} tidak bisa dibuka lagi (mungkin dihapus atau dipindah). ` +
+						'Bot TIDAK membuat spreadsheet baru, supaya data tidak terpecah ke dua berkas. ' +
+						'Kalau berkasnya memang sudah tidak ada, jalankan rapikan_sheets dengan aksi ' +
+						'"lupakan_spreadsheet", lalu sinkron ulang.',
+					{ spreadsheet_id: tersimpan },
+				);
 			}
+			throw error;
 		}
 	}
 
@@ -574,6 +657,18 @@ function jumlahJurnal(k: DatabaseSync, usahaId: number): number {
 	return Number(b?.n ?? 0);
 }
 
+// Identitas buku dari DATABASE, bukan dari penanda: penanda bisa belum memuatnya
+// (buku yang disinkronkan sebelum versi ini), sedangkan database selalu punya.
+function identitasBuku(k: DatabaseSync, usahaId: number): { pemilik_jid: string; tipe_buku: string } {
+	const b = k.prepare('SELECT pemilik_jid, tipe_buku FROM usaha WHERE id = ?').get(usahaId) as
+		| { pemilik_jid?: string; tipe_buku?: string }
+		| undefined;
+	return {
+		pemilik_jid: String(b?.pemilik_jid ?? '').trim(),
+		tipe_buku: String(b?.tipe_buku ?? '').trim() || 'usaha',
+	};
+}
+
 // Sinkron satu buku. Idempoten: memanggilnya dua kali menghasilkan sheet yang
 // sama, bukan baris dobel.
 export async function sinkronUsaha(
@@ -626,13 +721,23 @@ export async function sinkronUsaha(
 	const statusBaris: Baris[] = [
 		['kunci', 'nilai'],
 		['usaha_id', String(usahaId)],
+		// Empat baris identitas. Tanpa ini, untuk tahu nama/pemilik sebuah buku
+		// `Daftar` harus membaca `_data#N` yang bisa ribuan baris — itu sebabnya
+		// versi lama bergantung pada berkas penanda lokal dan bukunya bisa
+		// "hilang" dari daftar. `Status#N` hanya ~15 baris, jadi membaca satu tab
+		// per buku sangat murah.
+		['nama', String(k.prepare('SELECT nama FROM usaha WHERE id = ?').get(usahaId)?.nama ?? '')],
+		['pemilik_jid', String(bacaPenanda(usahaId).pemilik_jid || identitasBuku(k, usahaId).pemilik_jid)],
+		['tipe_buku', String(bacaPenanda(usahaId).tipe_buku || identitasBuku(k, usahaId).tipe_buku)],
+		// Deteksi data terpecah: buku ini terakhir ditulis ke spreadsheet mana.
+		['spreadsheet_id', info.id],
 		['terakhir_sinkron', terakhir],
 		['terakhir_sinkron_wib', tanggalPendek(tanggalWib())],
 		['jumlah_baris_data', jumlahData],
 		['jumlah_baris_buku', Math.max(0, bukuBaris.length - 1)],
 		['jumlah_jurnal', jumlahJurnal(k, usahaId)],
 		['sidik', sidik],
-		['versi_sheets', '2'],
+		['versi_sheets', '3'],
 		[
 			'catatan',
 			`Tab ${tabData(usahaId)} adalah salinan lengkap buku ini. Tab ${tabBuku(usahaId)}/${tabRekap(usahaId)} hanya untuk dibaca.`,
@@ -652,7 +757,7 @@ export async function sinkronUsaha(
 		// menolak sheet yang isinya belum lengkap.
 		await tulisTab(info.id, tabStatus(usahaId), statusBaris);
 		// Daftar terakhir sekali lagi: `terakhir_sinkron` buku ini ikut segar.
-		await tulisDaftar(info.id, usahaId);
+		await tulisDaftar(info.id, info, usahaId);
 	} catch (error) {
 		if (error instanceof SheetsError) {
 			return {

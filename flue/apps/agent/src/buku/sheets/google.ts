@@ -32,6 +32,8 @@ export type KodeSheets =
 	| 'kredensial_salah'
 	| 'kuota_penuh'
 	| 'folder_tidak_siap'
+	| 'spreadsheet_hilang'
+	| 'belum_pernah_sinkron'
 	| 'jaringan'
 	| 'galat_google';
 

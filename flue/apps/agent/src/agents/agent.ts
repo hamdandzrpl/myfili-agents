@@ -80,6 +80,7 @@ import { sekarangWib } from '../waktu.ts';
 import {
 	pratinjauPulihSheetsTool,
 	pulihkanDariSheetsTool,
+	rapikanSheetsTool,
 	ringkasSheetsUntukInstruksi,
 	sinkronSheetsTool,
 	statusSheetsTool,
@@ -266,6 +267,7 @@ export function Agent({ id }: AgentProps) {
 		useTool(statusSheetsTool(jid));
 		if (sheetsAktif()) {
 			useTool(sinkronSheetsTool(jid));
+			useTool(rapikanSheetsTool(jid));
 			useTool(pratinjauPulihSheetsTool(jid));
 			useTool(pulihkanDariSheetsTool(jid));
 		}

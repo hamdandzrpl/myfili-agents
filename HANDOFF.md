@@ -465,7 +465,62 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ## 0. Kondisi paling baru (2026-12-14) — baca ini dulu
 
-### Sesi 2026-12-14: tiga bug dari uji manual HP (laporan: `artifacts/2026-12-14-bug-uji-manual-hp.md`)
+**Branch kerja:** `batas-expired` (BEKU — jangan commit ke `main`). Laporan terbaru:
+`artifacts/2026-12-14-sheets-daftar-lengkap.md`.
+
+### Sesi 2026-12-14 (paling baru): tab `Daftar` Sheets tidak lagi mengecil
+
+Pemilik melihat tab `Daftar` hanya memuat buku 3/5/6 padahal `_data#7`, `Buku#7`, `Rekap#7`,
+`Status#7` ada. Desain lengkap (disetujui pemilik) di
+`artifacts/2026-12-14-desain-sheets.md`; laporan hasil kerja di
+`artifacts/2026-12-14-sheets-daftar-lengkap.md`.
+
+Tiga cacat, satu keluarga:
+
+1. **`Daftar` disusun hanya dari berkas penanda lokal** `data/sheets.json`
+   (`tulisDaftar()` lama menyaring `penanda.id !== spreadsheet_ini -> continue`). Penanda
+   hilang/rusak/reinstall = buku lenyap dari daftar walau tabnya utuh.
+2. **`auto-pulih.ts` berhenti di `Daftar`** selama daftarnya tidak kosong
+   (`if (dariDaftar.length > 0) return dariDaftar;`), jadi buku yang tidak terdaftar **tidak
+   pernah dipulihkan** — pemulihan lalu menimpa database dengan data yang lebih sedikit.
+3. **`pastikanSpreadsheet()` menghapus penanda lalu membuat spreadsheet baru diam-diam**
+   saat ID tidak ditemukan — data terpecah ke dua berkas tanpa pemberitahuan.
+
+Perbaikan (prinsip: **judul tab adalah sumber kebenaran**, `Daftar` hanya peta):
+
+- `tab.ts`: `idDariTabData()`, `idDariTabBuku()`, `AWALAN_ARSIP` (`arsip_`), `tabDataArsip()`
+  dkk., `tabDiarsipkan()`.
+- `daftar.ts`: `KeadaanBuku` (`lengkap`/`tanpa_status`/`kosong`/`yatim`/`arsip`);
+  `JUDUL_DAFTAR` 8 kolom (+`keadaan`, +`tab_data`); `gabungDaftar()`; `uraiStatus()` +
+  `lengkapiDariStatus()`.
+- `sinkron.ts`: `susunDaftarLengkap()` (gabungan tab + penanda + database, membaca `Status#N`
+  ~15 baris per buku); `tulisDaftarSekarang()`; `Status#N` +`nama`/`pemilik_jid`/`tipe_buku`/
+  `spreadsheet_id` dan `versi_sheets=3`; `pastikanSpreadsheet()` → `spreadsheet_hilang` di
+  **kedua** jalur (`BUKU_SHEETS_ID` dan penanda).
+- `auto-pulih.ts`: `kandidatBuku()` = gabungan tab + `Daftar`; buku non-lengkap masuk
+  `dilewati[]` dengan alasan, bukan menggagalkan semua.
+- `rapikan.ts` (**baru**) + tool **`rapikan_sheets`** (khusus pemilik, 5 aksi): `periksa`
+  (baca saja), `bangun_ulang_daftar`, `arsipkan_yatim`, `pulihkan_yatim`, `lupakan_spreadsheet`.
+  Semua aksi perusak wajib `konfirmasi: true`. **Tidak ada rename tab otomatis** saat sinkron
+  rutin — mengganti nama tab bisa gagal separuh jalan.
+
+**Tidak berubah:** format `_data#N`, `sidikCermin()`, `TABEL_SIDIK`, `.abk`, `.xlsx`, skema DB.
+Sheet lama tetap terbaca; tidak perlu migrasi manual.
+
+**Bukti:** `test/uji-sheets-daftar.mjs` **64 cek / 0 gagal** (Google ditiru, tanpa jaringan),
+`test/uji-sheets.mjs` **137 cek / 0 gagal** (dua cek lama diubah karena memang disengaja
+berubah: `versi_sheets` 2→3, judul `Daftar` 5→8 kolom; uji kini membersihkan
+`data/sheets.json` di awal — penanda basi tidak lagi dibuang diam-diam). Suite penuh
+**66 berkas / 0 gagal**. `npx vite build` sukses. Boot nyata `/healthz` **200 ok**.
+
+**BAHAYA — jangan jalankan `pulihkan_dari_sheets` pada data pemilik sebelum perbaikan ini
+terpasang di panel.** Kode lama hanya memulihkan buku yang ada di `Daftar` lalu menimpa
+database.
+
+**Belum diuji di panel maupun di spreadsheet sungguhan.** Urutan uji yang disarankan ada di
+`artifacts/2026-12-14-sheets-daftar-lengkap.md` bagian 6 (10 langkah, pakai spreadsheet baru).
+
+### Sesi 2026-12-14 (sebelumnya): tiga bug dari uji manual HP (laporan: `artifacts/2026-12-14-bug-uji-manual-hp.md`)
 
 1. **`[JADWAL] laporan-mingguan gagal — mintaModel is not defined`** (bug kode nyata,
    ada sejak commit awal `fff9984`). `laporanMingguan()` memanggil `mintaModel` yang tidak

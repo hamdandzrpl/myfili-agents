@@ -25,6 +25,7 @@ import {
 	pratinjauPulihSheet,
 	terapkanPulihSheet,
 } from '../buku/sheets/pulihkan.ts';
+import { arsipkanYatim, bangunUlangDaftar, lupakanSpreadsheet, periksaSheets, pulihkanYatim } from '../buku/sheets/rapikan.ts';
 import { tabData, tabStatus } from '../buku/sheets/tab.ts';
 
 // Tool Google Sheets: sinkron cermin, cek status, dan pemulihan dari sheet.
@@ -279,6 +280,93 @@ export function pulihkanDariSheetsTool(jid: string) {
 	});
 }
 
+export function rapikanSheetsTool(jid: string) {
+	return defineTool({
+		name: 'rapikan_sheets',
+		description:
+			'Periksa dan rapikan tab "Daftar" di Google Sheets. Aksi "periksa" (bawaan) hanya MEMBACA: menampilkan setiap buku yang tabnya ada beserta keadaannya (lengkap / tanpa_status / kosong / yatim / arsip), plus catatan kalau ada buku yang tabnya utuh tetapi tidak terdaftar. Aksi "bangun_ulang_daftar" menulis ulang tab Daftar dari tab yang benar-benar ada — pakai ini kalau pemilik mengeluh "buku saya hilang dari daftar sheet" padahal tabnya masih ada; tab data tidak disentuh. Aksi "arsipkan_yatim" mengganti nama tab buku yang sudah dihapus dari database menjadi berawalan "arsip_" (isi tidak dihapus, wajib konfirmasi=true). Aksi "pulihkan_yatim" menghidupkan kembali buku yatim ke database dari tabnya (wajib konfirmasi=true, tidak menimpa buku yang sudah ada). Aksi "lupakan_spreadsheet" menghapus penanda lokal supaya sinkron boleh membuat spreadsheet baru — HANYA setelah pemilik memastikan berkas lama benar-benar hilang (wajib konfirmasi=true).',
+		input: v.object({
+			aksi: v.optional(
+				v.picklist(['periksa', 'bangun_ulang_daftar', 'arsipkan_yatim', 'pulihkan_yatim', 'lupakan_spreadsheet']),
+			),
+			konfirmasi: v.optional(
+				v.pipe(
+					v.boolean(),
+					v.description('Wajib true untuk aksi yang mengubah sesuatu. Jangan diisi tanpa persetujuan pemilik.'),
+				),
+			),
+			usaha_ids: v.optional(
+				v.pipe(
+					v.array(v.number()),
+					v.description('Batasi aksi ke id buku tertentu. Kosong = semua buku yang cocok.'),
+				),
+			),
+		}),
+		async run({ data }) {
+			try {
+				const pengguna = konteksPemilik(jid);
+				const aksi = data.aksi ?? 'periksa';
+				const usahaId = pengguna.usaha_id;
+
+				if (!sheetsAktif()) {
+					return {
+						output: {
+							ok: false,
+							kode: 'mati',
+							alasan: 'Sinkron Sheets dimatikan. Set BUKU_SHEETS=true di .env lalu restart server.',
+						},
+					};
+				}
+
+				if (aksi === 'periksa') {
+					const k = await periksaSheets(usahaId);
+					const baris = [
+						`Spreadsheet: ${k.url}`,
+						`Buku menurut tab: ${k.buku.length} (${Object.entries(k.ringkas)
+							.map(([a, n]) => `${a} ${n}`)
+							.join(', ') || 'tidak ada'})`,
+						...k.buku.map(
+							(b) =>
+								`- buku ${b.usaha_id} "${b.nama || '-'}": ${b.keadaan}` +
+								(b.jumlah_jurnal !== null ? `, ${b.jumlah_jurnal} jurnal` : '') +
+								(b.terakhir ? `, sinkron ${b.terakhir}` : ''),
+						),
+						...(k.tab_lain.length > 0 ? [`Tab lain (bukan milik bot): ${k.tab_lain.join(', ')}`] : []),
+						...k.catatan,
+					];
+					return { output: { ...k, teks: baris.join('\n') } };
+				}
+
+				if (aksi === 'bangun_ulang_daftar') {
+					const hasil = await bangunUlangDaftar(usahaId);
+					return { output: hasil };
+				}
+
+				if (aksi === 'arsipkan_yatim') {
+					const hasil = await arsipkanYatim(usahaId, {
+						konfirmasi: data.konfirmasi === true,
+						usaha_ids: data.usaha_ids,
+					});
+					return { output: hasil };
+				}
+
+				if (aksi === 'pulihkan_yatim') {
+					const hasil = await pulihkanYatim(usahaId, {
+						konfirmasi: data.konfirmasi === true,
+						usaha_ids: data.usaha_ids,
+					});
+					return { output: hasil };
+				}
+
+				const hasil = lupakanSpreadsheet(usahaId, { konfirmasi: data.konfirmasi === true });
+				return { output: hasil };
+			} catch (error) {
+				return galat(error);
+			}
+		},
+	});
+}
+
 // Ringkas untuk instruksi model: apakah fitur menyala dan di mana spreadsheetnya.
 export function ringkasSheetsUntukInstruksi(jid: string): string | undefined {
 	if (!sheetsAktif()) return undefined;
@@ -302,6 +390,9 @@ export function ringkasSheetsUntukInstruksi(jid: string): string | undefined {
 				jedaMenitSheets() === 0 ? 'hanya lewat tool' : `tiap ${jedaMenitSheets()} menit`
 			}.`,
 			'Kalau pemilik bertanya di mana datanya: berikan tautan di atas apa adanya, jangan mengarang.',
+			'Kalau pemilik bilang buku tertentu tidak muncul di tab Daftar padahal tabnya ada, JANGAN menyimpulkan datanya hilang:',
+			'jalankan rapikan_sheets aksi "periksa" dulu, lalu "bangun_ulang_daftar" kalau memang daftarnya tidak lengkap.',
+			'Tab Daftar hanya peta; tab data (#id) adalah isinya. Tab Daftar boleh dihapus pemilik dan akan dibangun ulang.',
 			'Sheet adalah SALINAN, bukan tempat menulis. Pencatatan tetap lewat tool pembukuan biasa.',
 		].join('\n');
 	} catch {
