@@ -7,6 +7,7 @@ import type {
 	HasilRekapHarian,
 	HasilRekapPeriode,
 	HasilRincianJurnal,
+	HasilRiwayatTransaksi,
 } from './laporan.ts';
 import {
 	akhirBulan,
@@ -78,6 +79,7 @@ const JUDUL_BERKAS: Record<string, string> = {
 	daftar_jurnal: 'Daftar-Jurnal',
 	rincian_jurnal: 'Rincian-Jurnal',
 	rekap_gaji: 'Rekap-Gaji',
+	riwayat: 'Riwayat-Transaksi',
 };
 
 export function periodeBerkas(jenis: string, dari: string, sampai: string, tanggal?: string): string {
@@ -137,6 +139,47 @@ function dasar(opsi: {
 		tabel: opsi.tabel,
 		catatan: opsi.catatan ?? [],
 		namaBerkas: `${JUDUL_BERKAS[opsi.jenis] ?? 'Laporan'}_${periode}_${slugBerkas(opsi.usaha)}`,
+	};
+}
+
+// Tabel riwayat penuh untuk berkas ekspor.
+//
+// Dipasang di SETIAP ekspor laporan (rekap harian, rekap periode, laba rugi,
+// neraca, arus kas), bukan hanya rekap. Alasannya dari kejadian nyata
+// 2026-12-14: user membuka XLSX rekap harian, melihat tiga baris, dan panik
+// mengira seluruh datanya hilang. Laporan tetap menjawab pertanyaannya, tetapi
+// berkasnya sekarang selalu memuat seluruh catatan supaya bisa diperiksa ulang.
+export function tabelRiwayatPenuh(namaUsaha: string, h: HasilRiwayatTransaksi): TabelDok {
+	const baris = h.transaksi.map((t) => [
+		t.nomor,
+		tanggalPendek(t.tanggal),
+		t.jenis,
+		t.keterangan,
+		t.jumlah,
+		t.akun_kas.join(', ') || '-',
+		t.lawan.join(', ') || '-',
+		...(t.dibalik_oleh ? [`dibalik ${t.dibalik_oleh}`] : t.dikoreksi_oleh ? [`dikoreksi ${t.dikoreksi_oleh}`] : ['']),
+	]);
+
+	return {
+		judul: `Seluruh Transaksi — ${namaUsaha}`,
+		kolom: [
+			{ label: 'Nomor', lebar: 1.2 },
+			{ label: 'Tanggal' },
+			{ label: 'Jenis' },
+			{ label: 'Keterangan', lebar: 2.4 },
+			{ label: 'Nilai', rata: 'kanan', jenis: 'angka' },
+			{ label: 'Kas/Bank', lebar: 1.2 },
+			{ label: 'Lawan', lebar: 1.8 },
+			{ label: 'Status', lebar: 1.2 },
+		],
+		baris,
+		catatan:
+			h.jumlah === 0
+				? 'Belum ada transaksi yang tercatat di buku ini.'
+				: h.dipotong
+					? `Ditampilkan ${h.transaksi.length} dari ${h.jumlah} transaksi (batas ${h.batas}). Sisanya bisa dilihat lewat laporan Daftar Jurnal dengan periode lebih sempit.`
+					: undefined,
 	};
 }
 
@@ -561,6 +604,34 @@ export function dokumenRincianJurnal(namaUsaha: string, h: HasilRincianJurnal): 
 		],
 		dari: h.dari,
 		sampai: h.sampai,
+	});
+}
+
+// Dokumen khusus "Seluruh Transaksi": satu tabel berisi semua catatan buku,
+// tanpa ringkasan periode. Dipakai jenis ekspor `riwayat` dan menjadi isi
+// berkas ketika user minta "semua data saya" atau "jangan harian".
+export function dokumenRiwayat(namaUsaha: string, h: HasilRiwayatTransaksi): Dokumen {
+	const totalNilai = h.transaksi.reduce((n, t) => n + t.jumlah, 0);
+	return dasar({
+		jenis: 'riwayat',
+		judul: 'Seluruh Transaksi',
+		usaha: namaUsaha,
+		periode:
+			h.dari && h.sampai ? periodeTeks(h.dari, h.sampai) : 'seluruh catatan',
+		ringkasan: [
+			{ label: 'Jumlah transaksi', nilai: String(h.jumlah), angka: h.jumlah },
+			{ label: 'Baris di berkas', nilai: String(h.transaksi.length), angka: h.transaksi.length },
+			{ label: 'Total nilai', nilai: rupiah(totalNilai), angka: totalNilai },
+		],
+		tabel: [tabelRiwayatPenuh(namaUsaha, h)],
+		catatan: [
+			'Berkas ini memuat seluruh catatan buku, bukan hanya periode tertentu.',
+			...(h.dipotong
+				? [`Ditampilkan ${h.transaksi.length} dari ${h.jumlah} transaksi (batas ${h.batas}).`]
+				: []),
+		],
+		dari: h.dari ?? tanggalWib(),
+		sampai: h.sampai ?? tanggalWib(),
 	});
 }
 

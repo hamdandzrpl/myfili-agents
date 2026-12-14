@@ -463,7 +463,42 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ---
 
-## 0. Kondisi paling baru (2026-12-13) — baca ini dulu
+## 0. Kondisi paling baru (2026-12-14) — baca ini dulu
+
+### Sesi 2026-12-14: tiga bug dari uji manual HP (laporan: `artifacts/2026-12-14-bug-uji-manual-hp.md`)
+
+User menguji zip `21:55` / `b4b9448` di HP dan menemukan bug. Tiga diperbaiki, satu
+sengaja ditunda:
+
+1. **`[JADWAL] laporan-mingguan gagal — mintaModel is not defined`** (bug kode nyata,
+   ada sejak commit awal `fff9984`). `laporanMingguan()` memanggil `mintaModel` yang tidak
+   pernah ada; nama benar `panggilModel`. Ikut diperbaiki: `jalankanJob()` kini menulis kunci
+   harian **juga saat gagal**, jadi satu kegagalan = satu kabar (dulu 5 pesan, 08:01–08:05,
+   karena dicoba ulang tiap menit dalam jendela toleransi 5 menit). Uji baru
+   `test/uji-jadwal-mingguan.mjs` (10 cek). **`uji-jadwal.mjs` akhirnya didaftarkan** ke suite —
+   sebelumnya tidak pernah ikut, itu sebabnya bug ini lolos.
+2. **Gambar dashboard terkirim, teks model tidak.** Gambar masuk antrean di `useAgentFinish`
+   (sebelum balasan selesai), teks sesudah balasan selesai — jadi balasan tanpa teks = gambar
+   saja. Dua penyebab ditutup: `catatPemakaian` tidak pernah melempar lagi (angka `NaN` →
+   `angkaAman()`, penulisan DB `try/catch`; hook `useResponseFinish` fail-fast), hook di
+   `agent.ts` dibungkus `try/catch`, dan `format-wa.ts` dapat aturan **"SETIAP balasan wajib
+   berisi kalimat"**. Uji baru `test/uji-pemakaian-aman.mjs` (9 cek).
+3. **Ekspor terasa "data hilang".** `rekap_periode` tidak punya daftar transaksi sama sekali.
+   Sekarang `riwayatTransaksi()` + `tabelRiwayatPenuh()`: setiap XLSX/CSV/ZIP membawa tabel
+   "Seluruh Transaksi" (semua catatan, batas 2000, dipotong **diberitahu**); PDF/PNG tetap
+   ringkas. Jenis ekspor baru **`riwayat`**; `batas` tool naik 500 → 2000. Uji baru
+   `test/uji-ekspor-riwayat.mjs` (30 cek).
+
+**Bukti:** suite penuh **34 berkas LULUS / 0 GAGAL** (naik dari 30), `npx vite build` sukses,
+boot nyata `PORT=3999` `/healthz` **200 ok** + log boot bersih. **Belum diuji di panel.**
+
+**Ditunda (menunggu keputusan user):** `Media upload failed on all hosts` saat kirim slip PDF
+(galat server WhatsApp, bukan kode kita — antrean sudah retry 5x; usulan: naikkan batas
+percobaan berkas atau tambah jalur cadangan PNG). `koneksi terputus (kode 428)` =
+`connectionClosed` dari WhatsApp, `sambung()` sudah auto-reconnect. Log backup
+`dilewati: belum_jatuh_tempo` memang desainnya.
+
+### Kondisi 2026-12-13 (masih berlaku untuk sisanya)
 
 | Hal | Nilai |
 |---|---|
@@ -472,7 +507,6 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 | **Branch kerja** | **`batas-expired`** (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`). **Commit/push HANYA ke branch ini. `main` terkunci sampai user menyuruh merge.** Setelah merge, ubah baris ini menjadi "BEBAS — boleh commit ke main lagi". |
 | Working tree | **bersih** (2026-12-13, sesudah commit `8775b66`). Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-13.zip` (1.007,5 KB, 105 entry). |
 | Uji terakhir | **2835 cek / 0 gagal / 1 dilewati** (2026-12-13, sesudah salinan `.xlsx`) |
-| `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
 | Skema DB | **tidak berubah** oleh backup memori maupun salinan `.xlsx` — tidak perlu migrasi |
 | Status panel | **tidak ada yang terbukti di panel.** Semua bukti = lokal |
 

@@ -22,10 +22,13 @@ call :jalankan uji-saldo-minus.mjs
 call :jalankan uji-sesuaikan-saldo.mjs
 call :jalankan uji-faktur.mjs
 call :jalankan uji-ekspor.mjs
+call :jalankan uji-ekspor-riwayat.mjs
 call :jalankan uji-dashboard.mjs
 call :jalankan uji-jadwal-buku.mjs
 call :jalankan uji-jadwal-gaji.mjs
 call :jalankan uji-jadwal-rekap-gaji.mjs
+call :jalankan uji-jadwal.mjs
+call :jalankan uji-jadwal-mingguan.mjs
 call :jalankan uji-backup.mjs
 call :jalankan uji-backup-paket.mjs
 call :jalankan uji-backup-pulih.mjs
@@ -71,6 +74,7 @@ call :jalankan uji-log-wa.mjs
 call :jalankan uji-suara.mjs
 call :jalankan uji-nametag.mjs
 call :jalankan uji-pemakaian.mjs
+call :jalankan uji-pemakaian-aman.mjs
 call :jalankan uji-ringkas.mjs
 call :jalankan e2e-buku.mjs
 call :jalankan e2e-gaji.mjs

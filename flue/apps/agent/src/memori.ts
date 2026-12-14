@@ -1111,24 +1111,47 @@ export type MasukanPemakaian = {
 	total: number;
 };
 
+// Angka dari model bisa datang sebagai NaN/Infinity/pecahan (mis. provider yang
+// melaporkan usage tidak lengkap). `Math.max(0, NaN)` tetap NaN, dan NaN yang
+// masuk ke SQLite bisa melempar. Karena fungsi ini dipanggil dari
+// `useResponseFinish` yang fail-fast, satu angka aneh bisa menggagalkan seluruh
+// balasan user. Jadi semua angka dinormalkan di sini.
+function angkaAman(n: unknown): number {
+	const x = Number(n);
+	if (!Number.isFinite(x) || x <= 0) return 0;
+	return Math.trunc(x);
+}
+
 // Dicatat sekali per balasan (dari useResponseFinish). Angka 0 dibuang supaya
 // percakapan internal yang tidak memakai model tidak menambah baris.
+//
+// Tidak pernah melempar: pencatatan biaya adalah efek samping, bukan bagian
+// dari jawaban. Kalau database sedang tidak bisa ditulisi, biarkan baris ini
+// hilang dan lanjutkan balasan user.
 export function catatPemakaian(data: MasukanPemakaian): void {
-	if (!data.total || data.total <= 0) return;
-	koneksi()
-		.prepare(
-			`INSERT INTO pemakaian (jid, waktu, input, output, cache_read, cache_write, total)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		)
-		.run(
-			data.jid ?? null,
-			sekarang(),
-			Math.max(0, Math.trunc(data.input)),
-			Math.max(0, Math.trunc(data.output)),
-			Math.max(0, Math.trunc(data.cache_read)),
-			Math.max(0, Math.trunc(data.cache_write)),
-			Math.max(0, Math.trunc(data.total)),
+	const total = angkaAman(data.total);
+	if (total <= 0) return;
+	try {
+		koneksi()
+			.prepare(
+				`INSERT INTO pemakaian (jid, waktu, input, output, cache_read, cache_write, total)
+				 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			)
+			.run(
+				data.jid ?? null,
+				sekarang(),
+				angkaAman(data.input),
+				angkaAman(data.output),
+				angkaAman(data.cache_read),
+				angkaAman(data.cache_write),
+				total,
+			);
+	} catch (error) {
+		console.warn(
+			'[pemakaian] gagal menyimpan pemakaian token:',
+			error instanceof Error ? error.message : error,
 		);
+	}
 }
 
 export type RingkasPemakaian = {

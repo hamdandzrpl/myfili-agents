@@ -162,16 +162,29 @@ export function Agent({ id }: AgentProps) {
 
 	// Pengukuran biaya: satu baris per balasan. Tidak memanggil model, tidak
 	// mengubah jawaban; hanya supaya pemakaian token bisa dibaca apa adanya.
+	//
+	// WAJIB dibungkus try/catch: useResponseFinish fail-fast — satu galat di
+	// sini menggagalkan seluruh balasan, dan gambar dashboard yang sudah masuk
+	// antrean di useAgentFinish tetap berangkat tanpa teks. Itulah gejala
+	// "gambar datang, pesan tidak". Pencatatan biaya tidak boleh membunuh
+	// jawaban user.
 	useResponseFinish(({ response }) => {
-		const u = response.usage;
-		catatPemakaian({
-			jid: user ? jid : undefined,
-			input: u.input,
-			output: u.output,
-			cache_read: u.cacheRead,
-			cache_write: u.cacheWrite,
-			total: u.totalTokens,
-		});
+		try {
+			const u = response.usage;
+			catatPemakaian({
+				jid: user ? jid : undefined,
+				input: u.input,
+				output: u.output,
+				cache_read: u.cacheRead,
+				cache_write: u.cacheWrite,
+				total: u.totalTokens,
+			});
+		} catch (error) {
+			console.warn(
+				'[pemakaian] gagal mencatat pemakaian token:',
+				error instanceof Error ? error.message : error,
+			);
+		}
 	});
 
 	useTool(webSearch);

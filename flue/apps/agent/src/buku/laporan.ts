@@ -862,6 +862,148 @@ export function cariTransaksi(usahaId: number, filter: FilterCari = {}): HasilCa
 }
 
 // ---------------------------------------------------------------------------
+// Riwayat penuh (semua transaksi, tanpa batas periode)
+// ---------------------------------------------------------------------------
+//
+// Kenapa ada fungsi terpisah dari cariTransaksi/daftarJurnal:
+//   - cariTransaksi dibatasi 50 baris karena dipakai chat, dan filternya
+//     opsional sehingga pemanggil harus tahu tanggalnya.
+//   - daftarJurnal wajib diberi rentang tanggal.
+// Untuk berkas ekspor, user justru ingin melihat SEMUA yang pernah dicatat
+// supaya tidak menyangka datanya hilang (kejadian 2026-12-14: ekspor harian
+// hanya berisi transaksi hari itu, terlihat seperti data hilang).
+//
+// Batasnya sengaja besar tetapi tetap ada: satu buku dengan puluhan ribu baris
+// akan membuat PDF/XLSX lambat dan berat untuk dikirim lewat WhatsApp. Baris
+// yang terpotong DIBERITAHU, tidak dibuang diam-diam.
+
+export type HasilRiwayatTransaksi = {
+	jumlah: number;
+	/** true kalau jumlah baris melebihi `batas` dan daftar dipotong. */
+	dipotong: boolean;
+	batas: number;
+	dari: string | null;
+	sampai: string | null;
+	transaksi: Array<{
+		nomor: string;
+		tanggal: string;
+		jenis: string;
+		keterangan: string;
+		jumlah: number;
+		akun_kas: string[];
+		lawan: string[];
+		dibalik_oleh?: string;
+		dikoreksi_oleh?: string;
+	}>;
+};
+
+const MAKS_RIWAYAT = 2000;
+
+export function riwayatTransaksi(
+	usahaId: number,
+	batas = MAKS_RIWAYAT,
+): HasilRiwayatTransaksi {
+	const jumlahBatas = Math.max(1, Math.min(MAKS_RIWAYAT, Math.trunc(batas)));
+
+	const total = koneksiBuku()
+		.prepare("SELECT COUNT(*) AS n FROM jurnal WHERE usaha_id = ? AND status = 'final'")
+		.get(usahaId) as { n?: number } | undefined;
+	const jumlahTotal = Number(total?.n ?? 0);
+
+	const rentang = koneksiBuku()
+		.prepare(
+			"SELECT MIN(tanggal) AS dari, MAX(tanggal) AS sampai FROM jurnal WHERE usaha_id = ? AND status = 'final'",
+		)
+		.get(usahaId) as { dari?: string | null; sampai?: string | null } | undefined;
+
+	// Urut lama -> baru: berkas dibaca dari atas seperti buku catatan, dan
+	// saldo berjalan akan masuk akal kalau nanti ditambahkan.
+	const baris = koneksiBuku()
+		.prepare(
+			`SELECT j.id, j.nomor, j.tanggal, j.jenis, j.keterangan, t.total
+			 FROM jurnal j
+			 JOIN (SELECT jurnal_id, SUM(debit) AS total FROM jurnal_baris GROUP BY jurnal_id) t
+			   ON t.jurnal_id = j.id
+			 WHERE j.usaha_id = ? AND j.status = 'final'
+			 ORDER BY j.tanggal ASC, j.id ASC
+			 LIMIT ?`,
+		)
+		.all(usahaId, jumlahBatas) as Array<{
+		id: number;
+		nomor: string;
+		tanggal: string;
+		jenis: string;
+		keterangan: string;
+		total: number;
+	}>;
+
+	const ids = baris.map((b) => b.id);
+	const rincian =
+		ids.length > 0
+			? (koneksiBuku()
+					.prepare(
+						`SELECT b.jurnal_id, b.debit, b.kredit, a.nama, a.is_kas
+						 FROM jurnal_baris b JOIN akun a ON a.id = b.akun_id
+						 WHERE b.jurnal_id IN (${ids.map(() => '?').join(',')})
+						 ORDER BY b.id ASC`,
+					)
+					.all(...ids) as Array<{
+					jurnal_id: number;
+					debit: number;
+					kredit: number;
+					nama: string;
+					is_kas: number;
+				}>)
+			: [];
+
+	const balik =
+		ids.length > 0
+			? (koneksiBuku()
+					.prepare(
+						`SELECT reversal_dari, nomor FROM jurnal
+						 WHERE reversal_dari IN (${ids.map(() => '?').join(',')})`,
+					)
+					.all(...ids) as Array<{ reversal_dari: number; nomor: string }>)
+			: [];
+	const koreksi =
+		ids.length > 0
+			? (koneksiBuku()
+					.prepare(
+						`SELECT koreksi_dari, nomor FROM jurnal
+						 WHERE koreksi_dari IN (${ids.map(() => '?').join(',')})`,
+					)
+					.all(...ids) as Array<{ koreksi_dari: number; nomor: string }>)
+			: [];
+
+	const petaBalik = new Map(balik.map((b) => [Number(b.reversal_dari), b.nomor]));
+	const petaKoreksi = new Map(koreksi.map((b) => [Number(b.koreksi_dari), b.nomor]));
+
+	const transaksi = baris.map((j) => {
+		const lines = rincian.filter((r) => r.jurnal_id === j.id);
+		return {
+			nomor: j.nomor,
+			tanggal: j.tanggal,
+			jenis: j.jenis,
+			keterangan: j.keterangan,
+			jumlah: Number(j.total),
+			akun_kas: lines.filter((r) => Number(r.is_kas) === 1).map((r) => r.nama),
+			lawan: lines.filter((r) => Number(r.is_kas) !== 1).map((r) => r.nama),
+			...(petaBalik.has(j.id) ? { dibalik_oleh: petaBalik.get(j.id) } : {}),
+			...(petaKoreksi.has(j.id) ? { dikoreksi_oleh: petaKoreksi.get(j.id) } : {}),
+		};
+	});
+
+	return {
+		jumlah: jumlahTotal,
+		dipotong: jumlahTotal > transaksi.length,
+		batas: jumlahBatas,
+		dari: rentang?.dari ?? null,
+		sampai: rentang?.sampai ?? null,
+		transaksi,
+	};
+}
+
+// ---------------------------------------------------------------------------
 // Buku besar per akun
 // ---------------------------------------------------------------------------
 

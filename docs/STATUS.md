@@ -1,6 +1,6 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-13 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-14 (Asia/Jakarta)**.
 
 > **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.**
 > Commit/push hanya ke branch **`batas-expired`**
@@ -18,6 +18,23 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Tiga bug dari uji manual HP (2026-12-14):** user menguji zip `21:55` / `b4b9448` di HP.
+  (1) `[JADWAL] laporan-mingguan gagal — mintaModel is not defined`: `laporanMingguan()` di
+  `src/jadwal.ts` memanggil fungsi yang tidak pernah ada (nama benar `panggilModel`), ada sejak
+  commit awal; `jalankanJob()` kini menulis kunci harian **juga saat gagal** sehingga satu
+  kegagalan = satu kabar (dulu 5 pesan 08:01–08:05). (2) **Gambar dashboard terkirim, teks
+  model tidak**: gambar masuk antrean di `useAgentFinish` sebelum balasan selesai, teks sesudah;
+  `catatPemakaian` sekarang tidak pernah melempar (angka `NaN` → `angkaAman()`, tulis DB
+  `try/catch`; hook `useResponseFinish` fail-fast), hook di `agent.ts` dibungkus `try/catch`, dan
+  `format-wa.ts` dapat aturan "SETIAP balasan wajib berisi kalimat". (3) **Ekspor terasa data
+  hilang**: `rekap_periode` dulu tanpa daftar transaksi; sekarang `riwayatTransaksi()` +
+  `tabelRiwayatPenuh()` menambah tabel "Seluruh Transaksi" ke setiap XLSX/CSV/ZIP (PDF/PNG tetap
+  ringkas), jenis ekspor baru `riwayat`, `batas` naik 500 → 2000. Uji baru:
+  `uji-jadwal-mingguan.mjs` (10), `uji-ekspor-riwayat.mjs` (30), `uji-pemakaian-aman.mjs` (9);
+  `uji-jadwal.mjs` akhirnya didaftarkan ke suite. Suite **34 berkas LULUS / 0 GAGAL**, build
+  sukses, boot nyata `/healthz` 200. Laporan: `artifacts/2026-12-14-bug-uji-manual-hp.md`.
+  **Belum diuji di panel.** Ditunda: `Media upload failed on all hosts` (galat server WhatsApp)
+  dan log backup `dilewati: belum_jatuh_tempo` (memang desainnya).
 - **Admin di buku orang lain bisa punya buku sendiri (2026-12-13, ketigabelas):** nomor yang
   didaftarkan sebagai **admin** di buku orang lain ("Pertanian") sebelumnya **terkunci total** —
   bot menjawab "buku baru belum bisa saya buat dari sini". Sebabnya satu bendera dipakai untuk

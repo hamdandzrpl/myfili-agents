@@ -174,6 +174,12 @@ async function jalankanJob(job: Job, d: Date): Promise<void> {
 		tulisJob(job.nama, kunci);
 	} catch (error) {
 		console.error(`[jadwal] ${job.nama} gagal:`, error);
+		// Kunci tetap ditulis walau gagal. Tanpa ini, job dicoba ulang tiap menit
+		// selama jendela toleransi dan dev menerima lima pesan galat identik
+		// (terjadi pada laporan-mingguan 2026-12-14). Satu kegagalan per hari
+		// dengan satu kabar lebih baik daripada lima kabar yang sama; job
+		// berikutnya tetap jalan pada jadwalnya sendiri.
+		tulisJob(job.nama, kunci);
 		antreKeDev(
 			`[JADWAL] ${job.nama} gagal\nPesan: ${error instanceof Error ? error.message : String(error)}`,
 		);
@@ -408,7 +414,21 @@ async function laporanMingguan(): Promise<void> {
 			: []),
 	];
 
-	const disusun = await mintaModel(`jadwal-laporan-${kunciHari(new Date())}`, angka.join('\n'));
+	// Sama seperti laporanGalat: kalau model tidak bisa dipakai, angka mentahnya
+	// tetap terkirim. Nama fungsinya `panggilModel`; dulu baris ini memanggil
+	// `mintaModel` yang tidak pernah ada, sehingga job gagal tiap Senin 08:00
+	// dan diulang tiap menit selama jendela toleransi (lima pesan galat).
+	const disusun = await panggilModel(`jadwal-laporan-${kunciHari(new Date())}`, {
+		type: 'jadwal.laporan',
+		body: [
+			'Susun laporan mingguan singkat untuk pemilik bot berdasarkan data di bawah ini.',
+			'Sebutkan hal yang perlu diperhatikan, jangan mengarang di luar data.',
+			'Jangan sebut istilah teknis yang tidak perlu, dan jangan pakai daftar bernomor.',
+			'',
+			angka.join('\n'),
+		].join('\n'),
+		attributes: { sumber: 'jadwal' },
+	});
 	antreKeDev(disusun ?? ['Laporan mingguan', ...angka].join('\n'));
 }
 

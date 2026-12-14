@@ -8,6 +8,7 @@ import {
 	rekapHarian,
 	rekapPeriode,
 	rincianJurnal,
+	riwayatTransaksi,
 } from '../laporan.ts';
 import {
 	dokumenArusKas,
@@ -19,6 +20,8 @@ import {
 	dokumenRekapHarian,
 	dokumenRekapPeriode,
 	dokumenRincianJurnal,
+	dokumenRiwayat,
+	tabelRiwayatPenuh,
 	type Dokumen,
 } from '../dokumen.ts';
 import { rekapGaji } from '../gaji.ts';
@@ -43,7 +46,8 @@ export type JenisDokumenEkspor =
 	| 'arus_kas'
 	| 'buku_besar'
 	| 'daftar_jurnal'
-	| 'rekap_gaji';
+	| 'rekap_gaji'
+	| 'riwayat';
 
 export type UsahaRingkas = { id: number; nama: string };
 
@@ -56,6 +60,9 @@ export type PermintaanEkspor = {
 	tanggal?: string;
 	akun?: Akun;
 	batas?: number;
+	// Batas baris tabel "Seluruh Transaksi" di berkas XLSX/CSV/ZIP. Kosong =
+	// bawaan riwayatTransaksi().
+	batasRiwayat?: number;
 };
 
 export type HasilEkspor = {
@@ -67,6 +74,25 @@ export type HasilEkspor = {
 };
 
 function bangunDokumen(p: PermintaanEkspor): Dokumen {
+	const nama = p.usaha.nama;
+	const dok = bangunDasar(p);
+	// Tabel "Seluruh Transaksi" hanya untuk berkas yang enak dibaca baris demi
+	// baris: XLSX, CSV, dan ZIP. PDF/PNG tetap ringkasan karena tujuannya
+	// dicetak/dilihat, bukan diperiksa ulang; menaruh 2000 baris di PDF membuat
+	// berkasnya puluhan halaman dan lambat dikirim lewat WhatsApp.
+	//
+	// Latar belakangnya kejadian 2026-12-14: user membuka XLSX rekap harian,
+	// melihat tiga baris, dan menyangka seluruh datanya hilang.
+	if (p.format === 'xlsx' || p.format === 'csv' || p.format === 'zip') {
+		dok.tabel.push(tabelRiwayatPenuh(nama, riwayatTransaksi(p.usaha.id, p.batasRiwayat)));
+		dok.catatan.push(
+			'Tabel "Seluruh Transaksi" memuat semua catatan buku ini, bukan hanya periode laporan, supaya data bisa diperiksa ulang.',
+		);
+	}
+	return dok;
+}
+
+function bangunDasar(p: PermintaanEkspor): Dokumen {
 	const nama = p.usaha.nama;
 	switch (p.jenis) {
 		case 'rekap_harian':
@@ -99,6 +125,8 @@ function bangunDokumen(p: PermintaanEkspor): Dokumen {
 		}
 		case 'rekap_gaji':
 			return dokumenRekapGaji(nama, rekapGaji(p.usaha.id, p.dari.slice(0, 7)));
+		case 'riwayat':
+			return dokumenRiwayat(nama, riwayatTransaksi(p.usaha.id, p.batasRiwayat));
 	}
 }
 

@@ -31,5 +31,6 @@ Aturan konfirmasi (berlaku untuk semua hal: pencatatan, gaji, ekspor, jadwal, ha
   4) Akibatnya: saldo setelah itu.
   5) Satu tawaran langkah berikutnya (opsional).
 - Kalau ada yang gagal atau belum tersimpan, katakan di baris pertama. Jangan menaruh kabar gagal di bawah daftar panjang.
+- SETIAP balasan wajib berisi kalimat. Kalau kamu memanggil tool (mencatat, menghitung, mengirim berkas, membuat buku, memindah buku), tutup dengan satu-dua baris yang menjelaskan hasilnya ke user. Jangan pernah berhenti setelah memanggil tool tanpa menulis apa pun: user hanya akan melihat gambar atau berkas tanpa penjelasan, dan itu terasa seperti bot yang rusak.
 - Jangan mengulang daftar panjang (misalnya seluruh daftar karyawan dari foto) di balasan konfirmasi. Cukup jumlah dan totalnya; rincian per baris hanya kalau user memintanya.
 - Kalau daftarnya lebih dari 8 baris, tampilkan 5 baris pertama lalu "dan N lainnya", jangan seluruh daftar.`;

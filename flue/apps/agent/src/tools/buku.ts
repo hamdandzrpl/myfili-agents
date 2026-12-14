@@ -1419,13 +1419,14 @@ const JENIS_EKSPOR = [
 	'arus_kas',
 	'buku_besar',
 	'daftar_jurnal',
+	'riwayat',
 ] as const;
 
 export function eksporLaporanTool(jid: string) {
 	return defineTool({
 		name: 'ekspor_laporan',
 		description:
-			'Buat file laporan (XLSX, PDF, PNG, CSV, atau paket ZIP berisi keempat-empatnya) lalu kirim sebagai lampiran WhatsApp. Pakai saat user minta "kirim Excel", "pdfnya", "screenshot laporan", atau minta file untuk akuntan. Angkanya diambil dari laporan yang sama dengan tool teks, jadi tidak ada hitungan kedua. Untuk buku_besar, isi "akun". Tanggal "YYYY-MM-DD" WIB; kalau hanya satu diisi, dipakai awal/akhir bulan tanggal itu; kalau kosong, bulan berjalan.',
+			'Buat file laporan (XLSX, PDF, PNG, CSV, atau paket ZIP berisi keempat-empatnya) lalu kirim sebagai lampiran WhatsApp. Pakai saat user minta "kirim Excel", "pdfnya", "screenshot laporan", atau minta file untuk akuntan. Angkanya diambil dari laporan yang sama dengan tool teks, jadi tidak ada hitungan kedua. Untuk buku_besar, isi "akun". Tanggal "YYYY-MM-DD" WIB; kalau hanya satu diisi, dipakai awal/akhir bulan tanggal itu; kalau kosong, bulan berjalan. Untuk XLSX/CSV/ZIP, setiap laporan otomatis ditambah tabel "Seluruh Transaksi" berisi semua catatan buku (bukan hanya periode laporan), supaya file bisa dipakai memeriksa data. Pakai jenis "riwayat" kalau user minta SEMUA transaksi tanpa ringkasan periode ("semua data saya", "jangan harian").',
 		input: v.object({
 			jenis: v.picklist(JENIS_EKSPOR),
 			format: v.picklist(['xlsx', 'pdf', 'png', 'csv', 'zip']),
@@ -1433,7 +1434,7 @@ export function eksporLaporanTool(jid: string) {
 			dari: v.optional(v.pipe(v.string(), v.maxLength(10))),
 			sampai: v.optional(v.pipe(v.string(), v.maxLength(10))),
 			tanggal: v.optional(v.pipe(v.string(), v.maxLength(10))),
-			batas: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(500))),
+			batas: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2000))),
 		}),
 		async run({ data }) {
 			try {
@@ -1474,6 +1475,7 @@ export function eksporLaporanTool(jid: string) {
 					tanggal,
 					akun,
 					batas: data.batas,
+					batasRiwayat: data.batas,
 				});
 
 				// Berkas masuk antrean yang sama dengan pesan lain. Kalau socket
