@@ -217,7 +217,7 @@ tanpa riwayat chat) + `memori-ringkasan.txt` yang bisa dibaca di HP. `pembukuan.
 
 Salinan **pembukuan** tidak ikut di paket `.abk`. Pembukuan disalin terpisah: bot mengekspor
 spreadsheet cermin dari Google Drive sebagai `.xlsx` lalu mengirimnya ke nomor **pemilik buku**
-(`usaha.pemilik_jid`), tiap `BACKUP_XLSX_HARI` hari (default 2). Satu berkas per spreadsheet, jadi
+(`usaha.pemilik_jid`), tiap `BACKUP_XLSX_HARI` hari (default 1 = sehari sekali). Satu berkas per spreadsheet, jadi
 buku yang berbagi satu spreadsheet tidak mengirim berkas kembar. Untuk memulihkan: buka `.xlsx`
 itu di Google Sheets (File > Import), lalu jalankan sinkron/pulihkan seperti biasa. Bot **hanya
 membaca** spreadsheet; tidak ada data yang ditulis balik ke Google.
@@ -240,9 +240,9 @@ BACKUP_ENABLED=true
 BACKUP_PASSPHRASE=kalimat_panjang_yang_anda_ingat
 WA_DEV_NUMBER=628xxxxxxxxxx
 # opsional
-BACKUP_MEMORI_HARI=2
+BACKUP_MEMORI_HARI=1
 BACKUP_SIMPAN_MEMORI=8
-BACKUP_XLSX_HARI=2
+BACKUP_XLSX_HARI=1
 BACKUP_SIMPAN_XLSX=8
 ```
 

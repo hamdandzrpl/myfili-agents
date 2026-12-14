@@ -18,6 +18,15 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Salinan `.xlsx` pembukuan ke WhatsApp kini sehari sekali (2026-12-14, lanjutan 4):** bawaan
+  `BACKUP_XLSX_HARI` diturunkan **2 → 1** atas permintaan pemilik (dulu pemilik harus menunggu dua
+  hari untuk salinan pembukuan terbaru). Nilai tidak sah (0, 31, bukan angka) jatuh ke **1**, bukan
+  2 lagi. Retensi `BACKUP_SIMPAN_XLSX` tetap **8**, jadi dengan kiriman harian riwayat di disk
+  menjadi 8 hari (dulu 16) — pemilik bisa menaikkan ke 14 kalau ingin dua minggu. `BACKUP_MEMORI_HARI`
+  **tidak** diubah (tetap 2); keempat env backup memori/xlsx sekarang didokumentasikan di
+  `.env.example` (sebelumnya hanya di `AGENTS.md`). Uji `uji-sheets-xlsx.mjs` ditulis ulang untuk
+  gerbang 1 hari (**62 cek / 0 gagal**), suite penuh 70 berkas / 0 GAGAL, build sukses.
+  **Belum diuji di panel.**
 - **`bangun_ulang_daftar` tidak pernah membuat ulang tab `Daftar` (2026-12-14, lanjutan 3):**
   ditemukan saat menyusun panduan uji, bukan saat menguji panel. `tulisTab()` selalu
   membersihkan tab dulu, dan Google menolak `:clear` untuk tab yang tidak ada
@@ -128,7 +137,7 @@ relevan; jangan biarkan status basi.
 - **Salinan pembukuan `.xlsx` ke WhatsApp pemilik (2026-12-13, kesepuluh):** pembukuan kini punya
   **dua** salinan terpisah — (a) cermin Google Sheets (sumber data saat pulih) dan (b) berkas
   `.xlsx` hasil **ekspor Drive** yang dikirim ke WhatsApp pemilik tiap `BACKUP_XLSX_HARI` hari
-  (default 2). Pemulihan cukup: pemilik buka/impor `.xlsx` itu ke Google Sheets, lalu sinkron/pulihkan
+  (default **1** = sehari sekali, diubah dari 2 pada 2026-12-14). Pemulihan cukup: pemilik buka/impor `.xlsx` itu ke Google Sheets, lalu sinkron/pulihkan
   seperti biasa (tidak ada kode impor XLSX). `src/buku/sheets/xlsx.ts` + `eksporXlsx()`/`MIME_XLSX`
   di `google.ts`; job `sheets-xlsx` (tiap jam menit 0); `jalan_job sheets-xlsx` +
   `JADWAL_UJI=sheets-xlsx`. Satu ekspor per **spreadsheet** → satu berkas per pemilik (buku dalam

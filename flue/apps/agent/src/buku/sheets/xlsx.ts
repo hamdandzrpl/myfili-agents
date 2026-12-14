@@ -25,9 +25,9 @@ import { spreadsheetTersimpan } from './sinkron.ts';
 //     satu berkas per buku (kalau tidak, pemilik menerima berkas kembar).
 //   - Tujuan: pemilik buku (usaha.pemilik_jid). Kalau tidak ada, dilewati —
 //     jangan kirim data pembukuan ke nomor yang tidak jelas.
-//   - Jarak kirim: BACKUP_XLSX_HARI hari (default 2) sejak kiriman sukses
-//     terakhir untuk spreadsheet itu, dicatat di penanda (berkas), bukan DB,
-//     supaya tidak mengubah sidik cermin.
+//   - Jarak kirim: BACKUP_XLSX_HARI hari (default **1** = sehari sekali) sejak
+//     kiriman sukses terakhir untuk spreadsheet itu, dicatat di penanda (berkas),
+//     bukan DB, supaya tidak mengubah sidik cermin.
 //   - Berkas ditulis lewat tulisEkspor, jadi pagar path/ukuran di berkas.ts
 //     tetap berlaku. Tidak ada berkas mentah dari luar yang dikirim.
 
@@ -44,14 +44,21 @@ export type HasilXlsx = {
 	tujuan?: string;
 };
 
-// Jarak hari antar kiriman .xlsx. Default 2 hari. Nilai 1..30; selain itu 2.
+// Jarak hari antar kiriman .xlsx. Default **1 hari** (sehari sekali). Nilai
+// 1..30; selain itu 1.
+//
+// Dulu bawaannya 2 hari. Diubah 2026-12-14 atas permintaan pemilik: salinan
+// pembukuan di WhatsApp diinginkan sehari sekali, bukan dua hari sekali.
+// Perhatikan retensinya: `simpanXlsx()` bawaan 8, jadi dengan kiriman harian
+// riwayat di disk tinggal 8 hari (dulu 16). Naikkan `BACKUP_SIMPAN_XLSX` kalau
+// ingin riwayat lebih panjang.
 export function setiapHariXlsx(): number {
 	const teks = process.env.BACKUP_XLSX_HARI?.trim();
-	if (!teks) return 2;
+	if (!teks) return 1;
 	const n = Number(teks);
 	if (!Number.isInteger(n) || n < 1 || n > 30) {
-		console.warn(`[sheets] BACKUP_XLSX_HARI tidak sah (${teks}); memakai 2.`);
-		return 2;
+		console.warn(`[sheets] BACKUP_XLSX_HARI tidak sah (${teks}); memakai 1.`);
+		return 1;
 	}
 	return n;
 }
@@ -60,9 +67,10 @@ export function xlsxAktif(): boolean {
 	return sheetsAktif();
 }
 
-// Berapa berkas .xlsx disimpan per buku. Default 8 (kira-kira 16 hari pada
-// kiriman tiap 2 hari). Berkas lama dihapus supaya disk panel tidak penuh —
-// yang dikirim sudah ada di WhatsApp pemilik.
+// Berapa berkas .xlsx disimpan per buku. Default 8 (kira-kira **8 hari** pada
+// kiriman harian sejak bawaan setiapHariXlsx() = 1). Berkas lama dihapus supaya
+// disk panel tidak penuh — yang dikirim sudah ada di WhatsApp pemilik.
+// Naikkan ke 14 kalau ingin riwayat dua minggu.
 export function simpanXlsx(): number {
 	const teks = process.env.BACKUP_SIMPAN_XLSX?.trim();
 	if (!teks) return 8;

@@ -180,23 +180,32 @@ function require_sep() {
 }
 
 // ---------------------------------------------------------------------------
-// 2. Gerbang jarak hari
+// 2. Gerbang jarak hari (bawaan 1 hari = sehari sekali)
 // ---------------------------------------------------------------------------
-bagian('2. Gerbang 2 hari');
+bagian('2. Gerbang 1 hari');
 {
 	const eksporSebelum = panggilanEkspor;
-	const lewat1 = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 24 * 3_600_000) });
-	cek('hari ke-1 dilewati', lewat1[0]?.dilewati === true, lewat1[0]?.alasan);
-	cek('alasan belum_jatuh_tempo', lewat1[0]?.alasan === 'belum_jatuh_tempo', lewat1[0]?.alasan);
+	const kurang = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 23 * 3_600_000) });
+	cek('23 jam dilewati', kurang[0]?.dilewati === true, kurang[0]?.alasan);
+	cek('alasan belum_jatuh_tempo', kurang[0]?.alasan === 'belum_jatuh_tempo', kurang[0]?.alasan);
 	cek('tidak menghubungi Google saat dilewati', panggilanEkspor === eksporSebelum, panggilanEkspor);
 	cek('tidak menambah outbox', outbox().length === 1, outbox().length);
 
-	const paksa = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 24 * 3_600_000), paksa: true });
-	cek('paksa mengirim walau belum 2 hari', paksa[0]?.ok === true, paksa[0]?.alasan);
-	cek('paksa menambah outbox', outbox().length === 2, outbox().length);
+	const sehari = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 24 * 3_600_000 + 5_000) });
+	cek('lewat 24 jam mengirim lagi', sehari[0]?.ok === true, sehari[0]?.alasan);
+	cek('kiriman harian menambah outbox', outbox().length === 2, outbox().length);
 
-	const lewat2 = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 3 * 24 * 3_600_000 + 5_000) });
-	cek('lewat 2 hari (dihitung dari kiriman terakhir) mengirim lagi', lewat2[0]?.ok === true, lewat2[0]?.alasan);
+	const paksa = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 25 * 3_600_000), paksa: true });
+	cek('paksa mengirim walau belum 1 hari', paksa[0]?.ok === true, paksa[0]?.alasan);
+	cek('paksa menambah outbox', outbox().length === 3, outbox().length);
+
+	// Dihitung dari kiriman SUKSES TERAKHIR (paksa tadi di +25 jam), bukan dari awal.
+	const belum = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 48 * 3_600_000) });
+	cek('23 jam sesudah kiriman terakhir dilewati', belum[0]?.dilewati === true, belum[0]?.alasan);
+
+	const besok = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 49 * 3_600_000 + 5_000) });
+	cek('24 jam sesudah kiriman terakhir mengirim', besok[0]?.ok === true, besok[0]?.alasan);
+	cek('total outbox 4', outbox().length === 4, outbox().length);
 }
 
 // ---------------------------------------------------------------------------
@@ -213,16 +222,18 @@ bagian('3. Dua buku satu spreadsheet');
 
 	// Pemilik sama, spreadsheet sama: SATU ekspor, SATU baris antrean.
 	const sebelum = outbox().length;
+	const eksporSebelum = panggilanEkspor;
 	const hasil = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 30 * 24 * 3_600_000), paksa: true });
 	cek('dua buku pemilik sama: dua hasil', hasil.filter((h) => h.ok).length === 2, hasil.length);
-	cek('dua buku pemilik sama: satu ekspor', panggilanEkspor === 4, panggilanEkspor);
+	cek('dua buku pemilik sama: satu ekspor', panggilanEkspor - eksporSebelum === 1, panggilanEkspor - eksporSebelum);
 	cek('dua buku pemilik sama: satu baris antrean', outbox().length - sebelum === 1, outbox().length - sebelum);
 
 	// Pemilik berbeda, spreadsheet sama: tetap SATU ekspor, dua baris.
 	koneksiBuku().prepare('UPDATE usaha SET pemilik_jid = ? WHERE id = ?').run(LAIN, usaha2);
 	const sebelum2 = outbox().length;
+	const eksporSebelum2 = panggilanEkspor;
 	const hasil2 = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 40 * 24 * 3_600_000), paksa: true });
-	cek('dua pemilik: satu ekspor', panggilanEkspor === 5, panggilanEkspor);
+	cek('dua pemilik: satu ekspor', panggilanEkspor - eksporSebelum2 === 1, panggilanEkspor - eksporSebelum2);
 	cek('dua pemilik: dua baris antrean', outbox().length - sebelum2 === 2, outbox().length - sebelum2);
 	cek(
 		'tujuan berbeda per pemilik',
@@ -316,15 +327,15 @@ bagian('6. Penjadwal per jam');
 // ---------------------------------------------------------------------------
 bagian('7. Env dan MIME');
 {
-	cek('bawaan 2 hari', xlsx.setiapHariXlsx() === 2, xlsx.setiapHariXlsx());
+	cek('bawaan 1 hari (sehari sekali)', xlsx.setiapHariXlsx() === 1, xlsx.setiapHariXlsx());
 	process.env.BACKUP_XLSX_HARI = '5';
 	cek('nilai sah dibaca', xlsx.setiapHariXlsx() === 5, xlsx.setiapHariXlsx());
 	process.env.BACKUP_XLSX_HARI = '0';
-	cek('0 tidak sah -> 2', xlsx.setiapHariXlsx() === 2, xlsx.setiapHariXlsx());
+	cek('0 tidak sah -> 1', xlsx.setiapHariXlsx() === 1, xlsx.setiapHariXlsx());
 	process.env.BACKUP_XLSX_HARI = '31';
-	cek('31 tidak sah -> 2', xlsx.setiapHariXlsx() === 2, xlsx.setiapHariXlsx());
+	cek('31 tidak sah -> 1', xlsx.setiapHariXlsx() === 1, xlsx.setiapHariXlsx());
 	process.env.BACKUP_XLSX_HARI = 'abc';
-	cek('bukan angka -> 2', xlsx.setiapHariXlsx() === 2, xlsx.setiapHariXlsx());
+	cek('bukan angka -> 1', xlsx.setiapHariXlsx() === 1, xlsx.setiapHariXlsx());
 	delete process.env.BACKUP_XLSX_HARI;
 	cek('MIME_XLSX diekspor', google.MIME_XLSX === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 }

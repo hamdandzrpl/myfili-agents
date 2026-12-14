@@ -629,8 +629,9 @@ Dua pekerjaan terbaru (2026-12-13, keduanya **belum di panel**):
    `google.ts`): spreadsheet cermin diekspor lewat Drive `files/<id>/export`, ditulis ke
    `data/ekspor/<usaha_id>/`, lalu diantrekan ke WhatsApp **pemilik**. Job `sheets-xlsx` dicek
    tiap jam menit 0; jarak hari dijaga di penanda `xlsx_terakhir` (`data/sheets.json`).
-   Satu berkas per spreadsheet (buku satu pemilik tidak mengirim berkas kembar). Env baru
-   `BACKUP_XLSX_HARI` (2) + `BACKUP_SIMPAN_XLSX` (8). Bukti: `test/uji-sheets-xlsx.mjs` (58 cek),
+   Satu berkas per spreadsheet (buku satu pemilik tidak mengirim berkas kembar). Env
+   `BACKUP_XLSX_HARI` (**1** sejak 2026-12-14; dulu 2) + `BACKUP_SIMPAN_XLSX` (8). Bukti:
+   `test/uji-sheets-xlsx.mjs` (62 cek),
    laporan `artifacts/2026-12-13-salinan-pembukuan-xlsx.md`. **Tidak menulis apa pun ke Google.**
 
 Cara verifikasi cepat:
