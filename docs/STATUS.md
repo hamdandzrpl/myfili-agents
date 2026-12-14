@@ -18,6 +18,15 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Ekspor rekap jadi SATU berkas penuh (2026-12-14, lanjutan):** permintaan pemilik dari
+  `sisatest.txt` A2 — *"ini Namanya rekap harian, harusnya total semuanya"*. Dokumen baru
+  `dokumenPembukuanLengkap()` (`src/buku/dokumen.ts`): judul **"Rekap Pembukuan"**, nama berkas
+  **`Rekap_<dari>_<sampai>_<usaha>`**, tabel "Seluruh Transaksi" di depan, ringkasan + tabel
+  laporan asli tetap di bawahnya. `bangunDokumen()` memakainya untuk semua jenis XLSX/CSV/ZIP
+  kecuali `rekap_gaji` (data karyawan) dan `riwayat` (memang tanpa ringkasan). PDF/PNG tetap
+  ringkas. Deskripsi `ekspor_laporan` diperbarui supaya model menyebut apa adanya.
+  `uji-ekspor-riwayat` 30 → **39 cek**; suite **34 berkas LULUS / 0 GAGAL**, build sukses, boot
+  `/healthz` 200. Laporan: `artifacts/2026-12-14-ekspor-satu-berkas.md`. **Belum diuji di panel.**
 - **Tiga bug dari uji manual HP (2026-12-14):** user menguji zip `21:55` / `b4b9448` di HP.
   (1) `[JADWAL] laporan-mingguan gagal — mintaModel is not defined`: `laporanMingguan()` di
   `src/jadwal.ts` memanggil fungsi yang tidak pernah ada (nama benar `panggilModel`), ada sejak

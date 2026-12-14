@@ -467,9 +467,6 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ### Sesi 2026-12-14: tiga bug dari uji manual HP (laporan: `artifacts/2026-12-14-bug-uji-manual-hp.md`)
 
-User menguji zip `21:55` / `b4b9448` di HP dan menemukan bug. Tiga diperbaiki, satu
-sengaja ditunda:
-
 1. **`[JADWAL] laporan-mingguan gagal — mintaModel is not defined`** (bug kode nyata,
    ada sejak commit awal `fff9984`). `laporanMingguan()` memanggil `mintaModel` yang tidak
    pernah ada; nama benar `panggilModel`. Ikut diperbaiki: `jalankanJob()` kini menulis kunci
@@ -489,6 +486,16 @@ sengaja ditunda:
    ringkas. Jenis ekspor baru **`riwayat`**; `batas` tool naik 500 → 2000. Uji baru
    `test/uji-ekspor-riwayat.mjs` (30 cek).
 
+**Lanjutan sesi yang sama (`fdc4def`, laporan `artifacts/2026-12-14-ekspor-satu-berkas.md`):**
+pemilik menulis di `sisatest.txt` A2 *"ini Namanya rekap harian, harusnya total semuanya"*.
+Jadi bukan cuma tabel tambahan — bentuk berkasnya diubah: `dokumenPembukuanLengkap()` memberi
+judul **"Rekap Pembukuan"** dan nama berkas **`Rekap_<dari>_<sampai>_<usaha>`**, dengan tabel
+"Seluruh Transaksi" di depan. Ringkasan + tabel laporan asli tetap di bawahnya, jadi pertanyaan
+"rekap hari ini" tetap terjawab. `bangunDokumen()` memakai dokumen ini untuk semua jenis
+XLSX/CSV/ZIP **kecuali** `rekap_gaji` (data karyawan) dan `riwayat` (memang tanpa ringkasan).
+PDF/PNG tetap ringkas. `uji-ekspor-riwayat` naik 30 → **39 cek**. Suite tetap **34 berkas
+LULUS / 0 GAGAL**, build sukses, boot `/healthz` 200.
+
 **Bukti:** suite penuh **34 berkas LULUS / 0 GAGAL** (naik dari 30), `npx vite build` sukses,
 boot nyata `PORT=3999` `/healthz` **200 ok** + log boot bersih. **Belum diuji di panel.**
 
@@ -502,10 +509,10 @@ percobaan berkas atau tambah jalur cadangan PNG). `koneksi terputus (kode 428)` 
 
 | Hal | Nilai |
 |---|---|
-| HEAD ter-push | `cee6c93` "fix: bug dari uji manual HP (jadwal mingguan, teks hilang, ekspor riwayat)" |
+| HEAD ter-push | `fdc4def` "feat(ekspor): rekap jadi SATU berkas berisi seluruh catatan" |
 | Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `batas-expired` |
 | **Branch kerja** | **`batas-expired`** (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`). **Commit/push HANYA ke branch ini. `main` terkunci sampai user menyuruh merge.** Setelah merge, ubah baris ini menjadi "BEBAS — boleh commit ke main lagi". |
-| Working tree | **bersih** (2026-12-14, sesudah commit `51a7a63`); `fortesting.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-14.zip` (1.058,5 KB, 112 entry, isi `dist/` dari `cee6c93`, tanpa `.env`/`data/`/`auth_state/`/`node_modules`). |
+| Working tree | **bersih** (2026-12-14, sesudah commit `fdc4def`); `fortesting.txt` dan `sisatest.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-14.zip` (1.060,6 KB, 112 entry, isi `dist/` dari `fdc4def`, tanpa `.env`/`data/`/`auth_state/`/`node_modules`). |
 | Uji terakhir | **34 berkas LULUS / 0 GAGAL** (2026-12-14, sesudah perbaikan 3 bug uji manual HP) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
 | Skema DB | **tidak berubah** oleh backup memori maupun salinan `.xlsx` — tidak perlu migrasi |
