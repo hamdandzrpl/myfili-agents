@@ -1,5 +1,11 @@
 # MULAI SESI BARU
 
+> **SESI BERIKUTNYA (2026-12-14): Sheets terhubung tapi tidak ada data masuk.**
+> Jangan pakai prompt umum di bawah untuk ini. Tempel prompt singkat dari
+> **`artifacts/2026-12-14-SESI-BERIKUTNYA-sheets-kosong.md`** — di situ ada 4 dugaan
+> berperingkat, bukti yang harus diminta dulu sebelum patch, dan daftar koreksi atas
+> klaim yang salah di sesi sebelumnya.
+
 > **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.** Commit/push hanya ke branch
 > `batas-expired` (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`).
 > **Jangan commit/push ke `main`** sampai user menyuruh merge. Setelah merge, ubah blok ini

@@ -15,6 +15,13 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `Branch kerja` di bagian 0 dan blok STATUS BRANCH di `AGENTS.md`, `docs/STATUS.md`,
 > `docs/RULES.md`, `docs/NEXT-SESSION.md` menjadi "BEBAS — boleh commit ke main lagi".
 
+> **PRIORITAS SESI BERIKUTNYA (2026-12-14): Sheets terhubung tapi tidak ada data masuk.**
+> Chat umum jalan, spreadsheet ada dan bisa dibuka pemilik, tetapi sinkron tidak menulis
+> apa pun. Belum ada perbaikan kode. Diagnosis lengkap + 4 dugaan berperingkat + prompt
+> siap tempel ada di **`artifacts/2026-12-14-SESI-BERIKUTNYA-sheets-kosong.md`**.
+> Dokumen itu juga memuat **koreksi atas tiga klaim salah** yang saya tulis di sesi
+> 2026-12-14 — baca bagian "Koreksi klaim sesi 2026-12-14" sebelum mengutip apa pun.
+>
 > **Pembaruan terakhir: 2026-12-13 (ketigabelas).** **Admin di buku orang lain bisa punya buku
 > sendiri.** Nomor yang didaftarkan sebagai **admin** di buku "Pertanian" terkunci total dan bot
 > menjawab "buku baru belum bisa saya buat dari sini". Sebabnya satu bendera dipakai untuk dua

@@ -18,6 +18,20 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **MASALAH TERBUKA — Sheets terhubung tapi tidak ada data masuk (dilaporkan 2026-12-14):**
+  chat umum jalan, spreadsheet ada dan bisa dibuka pemilik, tetapi sinkron tidak menulis apa pun;
+  ganti spreadsheet dan ganti `pembukuan.db` tidak menolong. **Belum ada perbaikan kode.**
+  Log panel menunjukkan **tidak ada satu pun baris `[sheets]`**, dua `bad-request` sebelum
+  alamat `@lid` tercatat, dan `backup-memori` hanya 4 KB. Empat dugaan berperingkat
+  (H1 identitas pemilik tidak dikenali → tool Sheets tidak terpasang; H2 spreadsheet belum
+  dibagikan ke email service account → 403 `tidak_ada_akses`; H3 sisa `.db-wal`/`-shm`;
+  H4 kredensial rusak) plus prompt siap tempel untuk sesi berikutnya ada di
+  **`artifacts/2026-12-14-SESI-BERIKUTNYA-sheets-kosong.md`**.
+  Tiga cacat kebisuan yang sudah terbukti: (a) sinkron gagal hanya dilaporkan lewat WhatsApp,
+  tidak ke console (`jadwal.ts` L69-83); (b) `[].every()` di `src/tools/sheets.ts` L162
+  mengembalikan `true`, jadi 0 buku dilaporkan `ok: true`; (c) `BUKU_SHEETS_MENIT=0`
+  mematikan sinkron otomatis tanpa log. Dokumen itu juga mengoreksi tiga klaim salah
+  yang ditulis sesi 2026-12-14.
 - **Salinan `.xlsx` pembukuan ke WhatsApp kini sehari sekali (2026-12-14, lanjutan 4):** bawaan
   `BACKUP_XLSX_HARI` diturunkan **2 → 1** atas permintaan pemilik (dulu pemilik harus menunggu dua
   hari untuk salinan pembukuan terbaru). Nilai tidak sah (0, 31, bukan angka) jatuh ke **1**, bukan
