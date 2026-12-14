@@ -505,7 +505,7 @@ percobaan berkas atau tambah jalur cadangan PNG). `koneksi terputus (kode 428)` 
 | HEAD ter-push | `cee6c93` "fix: bug dari uji manual HP (jadwal mingguan, teks hilang, ekspor riwayat)" |
 | Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `batas-expired` |
 | **Branch kerja** | **`batas-expired`** (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`). **Commit/push HANYA ke branch ini. `main` terkunci sampai user menyuruh merge.** Setelah merge, ubah baris ini menjadi "BEBAS — boleh commit ke main lagi". |
-| Working tree | **bersih** (2026-12-14, sesudah commit `cee6c93`); `fortesting.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-13.zip` (1.007,5 KB, 105 entry) — **belum dibuat ulang untuk `cee6c93`**. |
+| Working tree | **bersih** (2026-12-14, sesudah commit `51a7a63`); `fortesting.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-14.zip` (1.058,5 KB, 112 entry, isi `dist/` dari `cee6c93`, tanpa `.env`/`data/`/`auth_state/`/`node_modules`). |
 | Uji terakhir | **34 berkas LULUS / 0 GAGAL** (2026-12-14, sesudah perbaikan 3 bug uji manual HP) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
 | Skema DB | **tidak berubah** oleh backup memori maupun salinan `.xlsx` — tidak perlu migrasi |
