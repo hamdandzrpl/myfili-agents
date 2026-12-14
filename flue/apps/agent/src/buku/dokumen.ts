@@ -80,6 +80,7 @@ const JUDUL_BERKAS: Record<string, string> = {
 	rincian_jurnal: 'Rincian-Jurnal',
 	rekap_gaji: 'Rekap-Gaji',
 	riwayat: 'Riwayat-Transaksi',
+	lengkap: 'Rekap',
 };
 
 export function periodeBerkas(jenis: string, dari: string, sampai: string, tanggal?: string): string {
@@ -629,6 +630,53 @@ export function dokumenRiwayat(namaUsaha: string, h: HasilRiwayatTransaksi): Dok
 			...(h.dipotong
 				? [`Ditampilkan ${h.transaksi.length} dari ${h.jumlah} transaksi (batas ${h.batas}).`]
 				: []),
+		],
+		dari: h.dari ?? tanggalWib(),
+		sampai: h.sampai ?? tanggalWib(),
+	});
+}
+
+// Dokumen "Rekap Pembukuan": SATU berkas berisi seluruh catatan buku, tanpa
+// dipisah per hari/minggu/bulan.
+//
+// Kenapa terpisah dari dokumenRiwayat: `riwayat` adalah jenis ekspor yang
+// dipilih model, sedangkan ini yang dipakai setiap kali pemilik meminta REKAP
+// dalam bentuk berkas (XLSX/CSV/ZIP). Latar belakangnya permintaan pemilik
+// 2026-12-14 setelah uji HP: "aku minta rekapnya ga terpisah, jadi semua data
+// langsung". Dulu rekap harian hanya memuat transaksi hari itu, dan rekap
+// periode bahkan tidak memuat daftar transaksi sama sekali — pemilik membuka
+// Excel berisi tiga baris dan menyangka datanya hilang.
+//
+// `ringkasanTambahan`/`tabelTambahan` dipakai pemanggil untuk menaruh angka
+// laporan asli (misal total masuk/keluar) di atas tabel, supaya berkas tetap
+// menjawab pertanyaan awal tanpa menghilangkan data lain.
+export function dokumenPembukuanLengkap(
+	namaUsaha: string,
+	h: HasilRiwayatTransaksi,
+	ringkasanTambahan: RingkasanDok[] = [],
+	tabelTambahan: TabelDok[] = [],
+	catatanTambahan: string[] = [],
+): Dokumen {
+	const totalNilai = h.transaksi.reduce((n, t) => n + t.jumlah, 0);
+	return dasar({
+		jenis: 'lengkap',
+		judul: 'Rekap Pembukuan',
+		usaha: namaUsaha,
+		periode: h.dari && h.sampai ? periodeTeks(h.dari, h.sampai) : 'seluruh catatan',
+		ringkasan: [
+			{ label: 'Jumlah transaksi', nilai: String(h.jumlah), angka: h.jumlah },
+			{ label: 'Baris di berkas', nilai: String(h.transaksi.length), angka: h.transaksi.length },
+			{ label: 'Total nilai', nilai: rupiah(totalNilai), angka: totalNilai },
+			...ringkasanTambahan,
+		],
+		// Seluruh transaksi SELALU di depan: itu yang dibuka orang lebih dulu.
+		tabel: [tabelRiwayatPenuh(namaUsaha, h), ...tabelTambahan],
+		catatan: [
+			'Berkas ini memuat seluruh catatan buku, bukan hanya satu hari atau satu periode.',
+			...(h.dipotong
+				? [`Ditampilkan ${h.transaksi.length} dari ${h.jumlah} transaksi (batas ${h.batas}).`]
+				: []),
+			...catatanTambahan,
 		],
 		dari: h.dari ?? tanggalWib(),
 		sampai: h.sampai ?? tanggalWib(),

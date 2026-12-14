@@ -21,6 +21,7 @@ import {
 	dokumenRekapPeriode,
 	dokumenRincianJurnal,
 	dokumenRiwayat,
+	dokumenPembukuanLengkap,
 	tabelRiwayatPenuh,
 	type Dokumen,
 } from '../dokumen.ts';
@@ -75,21 +76,42 @@ export type HasilEkspor = {
 
 function bangunDokumen(p: PermintaanEkspor): Dokumen {
 	const nama = p.usaha.nama;
-	const dok = bangunDasar(p);
-	// Tabel "Seluruh Transaksi" hanya untuk berkas yang enak dibaca baris demi
-	// baris: XLSX, CSV, dan ZIP. PDF/PNG tetap ringkasan karena tujuannya
-	// dicetak/dilihat, bukan diperiksa ulang; menaruh 2000 baris di PDF membuat
-	// berkasnya puluhan halaman dan lambat dikirim lewat WhatsApp.
+
+	// Berkas (XLSX/CSV/ZIP) SELALU berisi seluruh buku, tidak dipisah per
+	// periode. Permintaan pemilik 2026-12-14: "aku minta rekapnya ga terpisah,
+	// jadi semua data langsung". Sebelumnya rekap harian hanya memuat transaksi
+	// hari itu, dan rekap periode bahkan tidak memuat daftar transaksi sama
+	// sekali — pemilik membuka Excel berisi tiga baris dan menyangka datanya
+	// hilang.
 	//
-	// Latar belakangnya kejadian 2026-12-14: user membuka XLSX rekap harian,
-	// melihat tiga baris, dan menyangka seluruh datanya hilang.
-	if (p.format === 'xlsx' || p.format === 'csv' || p.format === 'zip') {
-		dok.tabel.push(tabelRiwayatPenuh(nama, riwayatTransaksi(p.usaha.id, p.batasRiwayat)));
-		dok.catatan.push(
-			'Tabel "Seluruh Transaksi" memuat semua catatan buku ini, bukan hanya periode laporan, supaya data bisa diperiksa ulang.',
+	// Yang dipertahankan: angka ringkasan laporan yang diminta tetap ditaruh di
+	// atas tabel, jadi pertanyaan aslinya ("rekap hari ini") tetap terjawab
+	// tanpa menghilangkan catatan lain.
+	//
+	// Pengecualian: `rekap_gaji` bukan laporan keuangan (isinya data karyawan),
+	// dan `riwayat` sudah sejak awal berarti "seluruh catatan tanpa ringkasan
+	// periode" — keduanya memakai dokumennya sendiri.
+	if (
+		(p.format === 'xlsx' || p.format === 'csv' || p.format === 'zip') &&
+		p.jenis !== 'rekap_gaji' &&
+		p.jenis !== 'riwayat'
+	) {
+		const dasar = bangunDasar(p);
+		return dokumenPembukuanLengkap(
+			nama,
+			riwayatTransaksi(p.usaha.id, p.batasRiwayat),
+			dasar.ringkasan,
+			// Tabel laporan asli ikut di bawah tabel transaksi, kecuali tabel
+			// yang isinya sudah tercakup riwayat (Transaksi hari itu).
+			dasar.tabel.filter((t) => !/^Transaksi$/i.test(t.judul.trim())),
+			[`Ringkasan di atas adalah ${dasar.judul} ${dasar.periode}.`],
 		);
 	}
-	return dok;
+
+	// PDF/PNG tetap ringkas: tujuannya dicetak/dilihat, bukan diperiksa baris
+	// demi baris. Menaruh 2000 baris di PDF membuatnya puluhan halaman dan
+	// lambat dikirim lewat WhatsApp.
+	return bangunDasar(p);
 }
 
 function bangunDasar(p: PermintaanEkspor): Dokumen {

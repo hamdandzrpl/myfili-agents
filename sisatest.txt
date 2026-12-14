@@ -1,0 +1,159 @@
+================================================================
+  UJI SISA — AGENT FILI  (hanya yang GAGAL kemarin)
+  Zip 2026-12-14 / commit cee6c93
+  Total: 4 kiriman saja
+================================================================
+
+FOKUS
+File ini HANYA menguji yang gagal / bermasalah di uji sebelumnya.
+Yang sudah hijau (kiriman 1,2,8,10,11,12 di fortesting.txt)
+TIDAK perlu diulang.
+
+ATURAN MAIN
+- Tiap nomor = SATU kiriman panjang. Jangan dipecah.
+- Kalau ada yang gagal, screenshot jawaban bot APA ADANYA.
+- Console: catat tulisan merah / baris [GALAT] / [JADWAL] gagal.
+
+SIAPKAN
+[v] Zip pterodactyl-upload-2026-12-14.zip sudah diupload + restart.
+[v] Console bersih sesudah restart (tidak ada tulisan merah).
+[v] Nomor dev + nomor klien tetap di WA_IZIN.
+[v] BUKU_GAJI=true kalau mau uji A3 (slip).
+
+
+================================================================
+A1 — GAMBAR DASHBOARD + TEKS MODEL   (INI YANG PALING SERING GAGAL)
+================================================================
+Dulu: gambar dashboard PNG datang, kalimat model TIDAK datang.
+Sekarang harus SELALU ada kalimatnya.
+
+Kirim persis ini:
+
+  catat jual 250rb, beli galon 20rb. lalu kasih rekap hari ini
+
+[v] Gambar dashboard datang
+[v] SESUDAH gambar, ADA kalimat teks dari bot (bukan cuma gambar)
+[v] Kalimatnya menjelaskan hasilnya (bukan kosong / cuma titik)
+[v] Tidak ada di console: "[wa] agent selesai tanpa teks balasan"
+
+  Ulangi 3x dengan angka berbeda (jual 100rb / jual 75rb / beli 15rb).
+  Yang dihitung: dari 3 percobaan, berapa yang ADA teksnya.
+
+[v] 3 dari 3 ada teks  (kalau 1 saja kosong = masih GAGAL)
+
+
+================================================================
+A2 — REKAP JADI SATU BERKAS (SEMUA DATA LANGSUNG)
+================================================================
+Dulu: buka Excel cuma 3 baris, dikira data hilang, dan namanya
+masih "Rekap-Harian".
+
+SEKARANG: setiap XLSX/CSV/ZIP berisi SELURUH catatan buku.
+Ringkasan periode tetap ada di atas tabel, tapi datanya tidak
+dipotong lagi.
+
+Kirim persis ini:
+
+  kirim rekap hari ini dalam excel
+
+[v] Berkas .xlsx sampai di WhatsApp
+[v] Nama berkas mulai dengan "Rekap_..." (bukan "Rekap-Harian_...")
+[v] Judul di dalam file: "Rekap Pembukuan"
+[v] Tabel utama berisi SEMUA transaksi (bulan lalu juga ikut),
+    bukan cuma transaksi hari ini
+[v] Ada catatan: "Berkas ini memuat seluruh catatan buku"
+[v] Ada catatan: "Ringkasan di atas adalah Rekap Harian ..."
+    (bukti ringkasan periode tetap ada)
+
+  Lalu kirim satu lagi:
+
+  kirim semua transaksi saya dalam excel
+
+[v] Berkas sampai, namanya Riwayat-Transaksi_...
+[v] Isinya seluruh catatan, tanpa ringkasan periode
+
+  Cek cepat: angka "Saldo kas" di chat = angka di file.
+  Kalau beda, tulis dua angkanya di laporan.
+
+  Catatan: PDF dan PNG TETAP ringkas sesuai periode (bukan semua
+  transaksi) — itu disengaja supaya tidak jadi puluhan halaman.
+
+
+================================================================
+A3 — SLIP GAJI PDF GAGAL KIRIM   (kalau BUKU_GAJI=true)
+================================================================
+Dulu: "[kirim] gagal kirim berkas, dicoba lagi nanti:
+       Media upload failed on all hosts."
+User tidak tahu cara minta ulang.
+
+Kirim persis ini:
+
+  kirim slip gaji Budi pdf
+
+[v] PDF sampai di WhatsApp
+[v] Kalau TIDAK sampai, tunggu 5 menit lalu kirim ULANG persis:
+    "kirim slip gaji Budi pdf"
+    (minta ulang harus BOLEH dan tidak ditolak "sudah dikirim")
+
+[v] Bot menjawab jelas kalau berkas gagal (bukan diam saja)
+[v] Console: catat baris [kirim] yang muncul apa adanya
+
+  Kalau tetap gagal 2x, coba minta versi gambar:
+  "kirim slip gaji Budi dalam bentuk gambar"
+
+
+================================================================
+A4 — LOG BACKUP YANG BIKIN BINGUNG
+================================================================
+Dulu tiap boot muncul:
+
+  [backup] backup-memori dilewati: belum_jatuh_tempo
+  [backup] backup-kirim dilewati: bukan_jadwal_kirim
+
+Ini BUKAN galat, tapi kelihatan seperti masalah.
+Yang diuji: apakah masih muncul 2 baris terpisah seperti itu.
+
+Sesudah restart, lihat console 1 menit pertama.
+
+[v] Catat PERSIS baris [backup] yang muncul (salin apa adanya)
+[v] Kalau jadi satu baris ringkas ("belum waktunya, berikutnya
+    dalam N jam") = perbaikan berhasil
+[v] Kalau masih 2 baris "dilewati" = belum diperbaiki (tulis di laporan)
+
+
+================================================================
+BONUS — Cek jadwal mingguan (tidak perlu kirim apa pun)
+================================================================
+Dulu setiap Senin 08:00 dev dapat 5 pesan galat:
+  "[JADWAL] laporan-mingguan gagal / mintaModel is not defined"
+
+Cara uji tanpa menunggu Senin, dari nomor DEV kirim:
+
+  jalankan job laporan-mingguan
+
+[v] Bot menjawab laporan mingguan (ada angka galat, ukuran DB)
+[v] TIDAK ada kata "mintaModel"
+[v] Kalau dikirim 2x, kedua kali tidak menambah pesan galat baru
+
+
+================================================================
+SKOR
+================================================================
+  LULUS   : ____ / ____
+  GAGAL   : ____
+  DILEWATI: ____
+
+WAJIB HIJAU (kalau ini merah, jangan dipakai ke klien):
+[ ] A1  3 dari 3 ada teks sesudah dashboard
+[ ] A2  Excel = SATU berkas berisi seluruh data (judul "Rekap Pembukuan")
+[ ] A3  slip PDF bisa dikirim ulang
+
+
+================================================================
+LAPOR KE SAYA — cukup 3 hal
+================================================================
+1. Nomor bagian yang GAGAL (misal: A1, A3)
+2. Untuk tiap gagal: kiriman Anda + jawaban bot APA ADANYA
+3. Tulisan merah di console (kalau ada), salin apa adanya
+
+Jangan diringkas jadi "jawabannya aneh". Saya butuh kalimat aslinya.

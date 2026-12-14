@@ -135,8 +135,23 @@ for (const format of ['xlsx', 'csv', 'zip']) {
 	const penuh = hasil.dokumen.tabel.find((t) => /Seluruh Transaksi/.test(t.judul));
 	cek(`${format}: tabel berisi semua transaksi (bukan 1 hari)`, penuh?.baris.length === JUMLAH_HARAP, penuh?.baris.length);
 	cek(
-		`${format}: ada catatan penjelas`,
-		hasil.dokumen.catatan.some((c) => /Seluruh Transaksi/.test(c)),
+		`${format}: ada catatan penjelas berisi seluruh catatan`,
+		hasil.dokumen.catatan.some((c) => /seluruh catatan buku/i.test(c)),
+		hasil.dokumen.catatan,
+	);
+	cek(
+		`${format}: judul dokumen "Rekap Pembukuan" (bukan Rekap Harian)`,
+		hasil.dokumen.judul === 'Rekap Pembukuan',
+		hasil.dokumen.judul,
+	);
+	cek(
+		`${format}: nama berkas tidak menyebut harian/periode`,
+		/^Rekap_/.test(hasil.dokumen.namaBerkas),
+		hasil.dokumen.namaBerkas,
+	);
+	cek(
+		`${format}: ringkasan periode asli tetap ada di atas tabel`,
+		hasil.dokumen.catatan.some((c) => /Ringkasan di atas adalah Rekap Harian/i.test(c)),
 		hasil.dokumen.catatan,
 	);
 }
