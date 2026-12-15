@@ -1,13 +1,11 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-14 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-15 (Asia/Jakarta)**.
 
-> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.**
-> Commit/push hanya ke branch **`batas-expired`**
-> (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`). **Jangan commit/push ke
-> `main`** sampai user menyuruh merge. Setelah merge, ubah blok ini menjadi
-> `STATUS BRANCH (<tanggal>): BEBAS — boleh commit ke main lagi.` Aturan lengkap:
-> `AGENTS.md` bagian "Aturan git: branch kerja" dan `docs/RULES.md` bagian 0.
+> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.**
+> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push).
+> Boleh commit/push ke `main` lagi. Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch
+> kerja" dan `docs/RULES.md` bagian 0.
 
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang
 relevan; jangan biarkan status basi.
@@ -18,6 +16,13 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **`batas-expired` sudah di-merge ke `main` (2026-12-15):** fast-forward `40be5db..f0353a3`,
+  ter-push ke `origin/main`. **Status branch sekarang BEBAS** — boleh commit/push ke `main`
+  lagi. 18 commit masuk sekaligus (Sheets: Daftar/tab/format, `.env` terstruktur, XLSX harian,
+  masa aktif, sinkron manual semua buku, dll). Tidak ada konflik karena `main` adalah leluhur
+  `batas-expired`. Bukti: suite penuh exit 0, `npx vite build` sukses, `/healthz` 200 sebelum
+  merge. Branch `batas-expired` dan `env-sheet-cadangan` tetap ada sebagai riwayat.
+  **Tetap belum ada yang terbukti di panel**; zip terbaru `artifacts/pterodactyl-upload-2026-12-15.zip`.
 - **Perbaikan: perintah manual "sinkron sekarang" hanya menyinkronkan buku aktif (2026-12-15):**
   job otomatis tiap 15 menit menyinkronkan **semua** buku (`sinkronSemua`), tetapi tool
   `sinkron_sheets` — yang dipanggil model saat pemilik minta "sinkron sekarang" — memakai

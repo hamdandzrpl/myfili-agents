@@ -41,23 +41,19 @@ sudah ada.
 
 ## Aturan git: branch kerja (WAJIB, dibaca sebelum commit)
 
-> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.**
-> Commit/push **hanya ke branch `batas-expired`**
-> (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`).
-> **JANGAN commit atau push ke `main`** sampai user secara eksplisit menyuruh merge.
+> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.**
+> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push ke
+> origin). Boleh commit/push ke `main` lagi.
 
-- Sebelum kerja, pastikan branch benar: `git branch --show-current` harus `batas-expired`.
-  Kalau masih `main`, pindah dulu: `git switch batas-expired`.
-- Selesai kerja: `git add` -> `git commit` -> `git push -u origin batas-expired`.
-  Jangan `git push origin main`.
-- Jangan merge sendiri, jangan `git checkout main` lalu commit, jangan rebase/reset branch
-  ini ke `main` tanpa perintah user.
-- Kalau user bilang "merge ke main" / "sudah boleh ke main": **baru** lakukan merge
-  (`git switch main`, `git merge batas-expired`, `git push origin main`), lalu ubah
-  **STATUS BRANCH** di blok ini dan di `HANDOFF.md`, `docs/STATUS.md`, `docs/RULES.md`,
-  dan `docs/NEXT-SESSION.md` menjadi:
-  `STATUS BRANCH (tanggal): BEBAS — boleh commit ke main lagi.`
-  Sampai teks itu diubah, anggap `main` masih terkunci.
+- Sebelum kerja, pastikan branch benar: `git branch --show-current`. `main` sekarang sah
+  untuk commit/push; `batas-expired` tetap ada sebagai riwayat.
+- Selesai kerja: `git add` -> `git commit` -> `git push origin main` (atau `batas-expired`,
+  lalu merge, kalau user meminta lewat branch lagi).
+- Jangan merge sendiri tanpa perintah user, jangan rebase/reset branch tanpa perintah user.
+- Kalau nanti kerja lewat branch lagi dan user menyuruh merge: `git switch main` ->
+  `git merge <branch>` -> `git push origin main`, lalu perbarui blok **STATUS BRANCH** ini dan
+  baris `Branch kerja` di `HANDOFF.md` beserta blok serupa di `docs/STATUS.md`,
+  `docs/RULES.md`, `docs/NEXT-SESSION.md`, dan `README.md`.
 - Kalau ragu status branch, baca `HANDOFF.md` bagian **0** — di situ selalu ada baris
   `Branch kerja` yang paling baru.
 

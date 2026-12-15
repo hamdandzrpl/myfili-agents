@@ -6,11 +6,9 @@
 > berperingkat, bukti yang harus diminta dulu sebelum patch, dan daftar koreksi atas
 > klaim yang salah di sesi sebelumnya.
 
-> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.** Commit/push hanya ke branch
-> `batas-expired` (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`).
-> **Jangan commit/push ke `main`** sampai user menyuruh merge. Setelah merge, ubah blok ini
-> menjadi `STATUS BRANCH (<tanggal>): BEBAS — boleh commit ke main lagi.`
-> Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch kerja".
+> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.** `batas-expired` sudah
+> di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push). Boleh commit/push ke `main`
+> lagi. Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch kerja".
 
 > **2026-12-08 — dokumen ini sebagian besar SUDAH USANG.** Semua sesi 1-8 di bawah sudah
 > dikerjakan. Untuk memulai sesi baru sekarang: baca `HANDOFF.md` bagian **0** dan **3.001**,
@@ -659,8 +657,8 @@ Aturan kerja:
 - Jangan tambah fitur bisnis tanpa saya minta.
 - Jangan bikin bot logic: parsing command, keyword routing, balasan template.
 - Satu perubahan satu tujuan; review git -C flue diff sebelum upload.
-- Commit/push HANYA ke branch `batas-expired`, JANGAN ke `main` (main terkunci sampai saya
-  menyuruh merge). Cek `git branch --show-current` dulu.
+- Commit/push ke `main` sudah boleh lagi (sejak 2026-12-15, `batas-expired` sudah di-merge).
+  Cek `git branch --show-current` dulu.
 - Sebelum mengubah file, jelaskan dampaknya dalam 1-2 kalimat.
 
 Status terakhir ada di docs/STATUS.md. Lanjutkan dari bagian "Langkah berikut" di sana, atau

@@ -2,21 +2,17 @@
 
 ## 0. Branch kerja git (WAJIB sejak 2026-12-13)
 
-> **STATUS BRANCH (2026-12-13): BEKU DI `batas-expired`.**
-> Commit dan push **hanya** ke branch `batas-expired`
-> (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`).
-> **`main` terkunci** — jangan commit/push ke `main` sampai user menyuruh merge.
+> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.**
+> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push).
+> `main` sekarang boleh dipakai untuk commit/push lagi.
 
-- Cek dulu: `git branch --show-current`. Harus `batas-expired`. Kalau `main`, jalankan
-  `git switch batas-expired` sebelum mengubah berkas.
-- Simpan hasil kerja: `git add ...` -> `git commit -m "..."` -> `git push -u origin batas-expired`.
-- Dilarang tanpa perintah user: `git push origin main`, merge ke `main`, rebase/reset
-  `batas-expired` ke `main`, atau memindahkan commit yang sudah ada di `batas-expired`.
-- **Setelah user menyuruh merge ke `main`:** `git switch main` -> `git merge batas-expired` ->
-  `git push origin main`. Sesudah itu ubah **STATUS BRANCH** di `AGENTS.md`, `HANDOFF.md`
-  bagian 0, `docs/STATUS.md`, `docs/NEXT-SESSION.md`, dan file ini menjadi
-  `STATUS BRANCH (<tanggal>): BEBAS — boleh commit ke main lagi.`
-  Selama teks itu belum berubah, `main` tetap dianggap terkunci.
+- Cek dulu: `git branch --show-current`. `main` sah untuk kerja sekarang.
+- Simpan hasil kerja: `git add ...` -> `git commit -m "..."` -> `git push origin main`.
+- Dilarang tanpa perintah user: merge, rebase/reset branch, atau memindahkan commit lama.
+- `batas-expired` sudah di-merge 2026-12-15 (`40be5db..f0353a3`). Kalau nanti kerja lewat
+  branch lagi dan user menyuruh merge: `git switch main` -> `git merge <branch>` ->
+  `git push origin main`, lalu perbarui **STATUS BRANCH** di `AGENTS.md`, `HANDOFF.md`
+  bagian 0, `docs/STATUS.md`, `docs/NEXT-SESSION.md`, `README.md`, dan file ini.
 - Satu branch = satu rangkaian pekerjaan. Jangan membuat branch baru lain tanpa perintah user.
 
 ## 1. Wilayah edit
@@ -216,8 +212,8 @@ Syarat minimal sebelum naik:
 ## 9. Batasan
 
 - PR ke upstream tidak diterima (maintainer auto-close). Ini fork pribadi.
-- **Branch kerja wajib `batas-expired`** (lihat bagian 0); `main` terkunci sampai user
-  menyuruh merge.
+- **Branch kerja `main` sejak 2026-12-15** (lihat bagian 0); `batas-expired` sudah di-merge
+  dan `main` tidak terkunci lagi.
 - Satu perubahan = satu tujuan. Jangan campur refactor dengan fitur.
 - Jangan menambah fitur bisnis sebelum diminta; app masih skeleton.
 - Kalau macet, tulis yang sudah dicoba di `artifacts/` sebelum tanya.

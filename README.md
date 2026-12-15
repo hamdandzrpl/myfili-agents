@@ -100,8 +100,8 @@ Baseline terakhir: **1936 cek / 0 gagal / 6 dilewati**.
 
 ## Larangan singkat
 
-- **Commit/push hanya ke branch `batas-expired`, jangan ke `main`** (main terkunci sampai user
-  menyuruh merge). Lihat `AGENTS.md` bagian "Aturan git: branch kerja".
+- **Commit/push ke `main` sudah boleh lagi** (sejak 2026-12-15; `batas-expired` sudah
+  di-merge ke `main`). Lihat `AGENTS.md` bagian "Aturan git: branch kerja".
 - Jangan `npm install` / `npm create` tanpa izin. Kuota mahal.
 - Jangan edit `node_modules/`.
 - Jangan taruh API key di file yang masuk git. `.env` hanya di `sandbox/` dan server.

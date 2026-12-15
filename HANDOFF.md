@@ -7,13 +7,9 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **ATURAN GIT MULAI 2026-12-13 — BACA DULU SEBELUM COMMIT.**
-> Kerja sekarang di branch **`batas-expired`**, **bukan** `main`.
-> Commit/push hanya ke `batas-expired` (`git push -u origin batas-expired`).
-> **Jangan commit/push ke `main`** sampai user menyuruh merge. Kalau user menyuruh merge:
-> `git switch main` -> `git merge batas-expired` -> `git push origin main`, lalu ganti baris
-> `Branch kerja` di bagian 0 dan blok STATUS BRANCH di `AGENTS.md`, `docs/STATUS.md`,
-> `docs/RULES.md`, `docs/NEXT-SESSION.md` menjadi "BEBAS — boleh commit ke main lagi".
+> **ATURAN GIT — STATUS TERBARU 2026-12-15: BEBAS.**
+> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push ke
+> origin). Boleh commit/push ke `main` lagi.
 
 > **PRIORITAS SESI BERIKUTNYA (2026-12-14): Sheets terhubung tapi tidak ada data masuk.**
 > Chat umum jalan, spreadsheet ada dan bisa dibuka pemilik, tetapi sinkron tidak menulis
@@ -470,12 +466,25 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ---
 
-## 0. Kondisi paling baru (2026-12-14) — baca ini dulu
+## 0. Kondisi paling baru (2026-12-15) — baca ini dulu
 
-**Branch kerja:** `batas-expired` (BEKU — jangan commit ke `main`). Laporan terbaru:
-`artifacts/2026-12-14-bangun-ulang-daftar.md`.
+**Branch kerja:** `main` (BEBAS — `batas-expired` sudah di-merge 2026-12-15, `main` = `f0353a3`).
+Laporan terbaru: `artifacts/2026-12-15-sinkron-manual-semua-buku.md`.
 
-### Sesi 2026-12-14 (paling baru): `bangun_ulang_daftar` tidak pernah membuat ulang tab `Daftar`
+### Sesi 2026-12-15: merge `batas-expired` -> `main` (fast-forward)
+
+Atas perintah user, `batas-expired` di-merge ke `main` dengan fast-forward (`40be5db..f0353a3`)
+lalu di-push ke `origin/main`. Tidak ada konflik karena `origin/main` adalah leluhur
+`batas-expired`. Sebelum merge: `sync.cmd`, `npx vite build` sukses, suite penuh exit code 0.
+
+Sesudah merge, blok **STATUS BRANCH** di `AGENTS.md`, `HANDOFF.md`, `docs/STATUS.md`,
+`docs/RULES.md`, `docs/NEXT-SESSION.md`, dan `README.md` diubah dari "BEKU" menjadi
+**"BEBAS — boleh commit ke main lagi"**. Branch `batas-expired` dan `env-sheet-cadangan` tetap
+ada sebagai riwayat.
+
+**Belum dibuktikan di panel.** Semua bukti masih lokal dengan Google tiruan.
+
+### Sesi 2026-12-14: `bangun_ulang_daftar` tidak pernah membuat ulang tab `Daftar`
 
 Ditemukan saat menyusun panduan uji untuk pemilik (`artifacts/data-dummy-2026-12-14/`),
 bukan saat menguji panel. Skenario: pemilik menghapus tab `Daftar` lalu meminta
@@ -617,10 +626,10 @@ percobaan berkas atau tambah jalur cadangan PNG). `koneksi terputus (kode 428)` 
 
 | Hal | Nilai |
 |---|---|
-| HEAD ter-push | `fdc4def` "feat(ekspor): rekap jadi SATU berkas berisi seluruh catatan" |
-| Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `batas-expired` |
-| **Branch kerja** | **`batas-expired`** (`https://github.com/hamdandzrpl/myfili-agents/tree/batas-expired`). **Commit/push HANYA ke branch ini. `main` terkunci sampai user menyuruh merge.** Setelah merge, ubah baris ini menjadi "BEBAS — boleh commit ke main lagi". |
-| Working tree | **bersih** (2026-12-14, sesudah commit `fdc4def`); `fortesting.txt` dan `sisatest.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-14.zip` (1.060,6 KB, 112 entry, isi `dist/` dari `fdc4def`, tanpa `.env`/`data/`/`auth_state/`/`node_modules`). |
+| HEAD ter-push | `f0353a3` "fix(sheets): sinkron manual menyinkronkan semua buku, bukan hanya buku aktif" |
+| Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` (dan `batas-expired` sebagai riwayat) |
+| **Branch kerja** | **`main`** (**BEBAS** sejak 2026-12-15). `batas-expired` sudah di-merge fast-forward ke `main` (`40be5db..f0353a3`) dan ter-push. |
+| Working tree | **bersih** (2026-12-15, sesudah merge `f0353a3`); `fortesting.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-15.zip` (1.087,9 KB, 113 entry, isi `dist/` dari `f0353a3`, tanpa `.env`/`data/`/`auth_state/`/`node_modules`). |
 | Uji terakhir | **34 berkas LULUS / 0 GAGAL** (2026-12-14, sesudah perbaikan 3 bug uji manual HP) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |
 | Skema DB | **tidak berubah** oleh backup memori maupun salinan `.xlsx` — tidak perlu migrasi |
