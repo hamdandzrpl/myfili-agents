@@ -144,39 +144,45 @@ export async function autoPulihSheets(): Promise<HasilAutoPulih> {
 	}
 	if (jumlahUsaha() > 0) return { ok: false, kode: 'tidak_kosong' };
 
-	// Panel yang benar-benar fresh belum punya data/sheets.json. Di situ
-	// BUKU_SHEETS_ID di .env dipakai sebagai penunjuk spreadsheet, supaya
-	// pemulihan tidak bergantung pada berkas yang ikut hilang bersama data/.
-	const penanda = bacaPenanda();
-	const kunci = Object.keys(penanda).filter((k) => Number.isInteger(Number(k)) && Number(k) > 0);
-	const sheetDariPenanda = kunci
-		.map((k) => penanda[k]?.id?.trim())
-		.filter((id): id is string => Boolean(id));
+	// Spreadsheet mana yang dipakai untuk memulihkan.
+	//
+	// Urutannya HARUS sama dengan `pastikanSpreadsheet()` di sinkron.ts:
+	// BUKU_SHEETS_ID di .env MENANG atas penanda lokal. Dulu penanda lokal
+	// dibaca lebih dulu, sehingga panel yang baru diisi BUKU_SHEETS_ID tetap
+	// menunjuk spreadsheet lama di data/sheets.json (kosong/hilang): sinkron
+	// menulis ke spreadsheet baru, pemulihan membaca yang lama.
+	const dipaksa = idSheetsDipaksa();
+	let sheetId: string;
+	if (dipaksa) {
+		sheetId = dipaksa;
+	} else {
+		const penanda = bacaPenanda();
+		const kunci = Object.keys(penanda).filter((k) => Number.isInteger(Number(k)) && Number(k) > 0);
+		const sheetDariPenanda = kunci
+			.map((k) => penanda[k]?.id?.trim())
+			.filter((id): id is string => Boolean(id));
 
-	// Semua penanda harus menunjuk spreadsheet yang sama: pemulihan ini menukar
-	// SATU database, jadi buku dari dua spreadsheet berbeda tidak bisa digabung
-	// tanpa menebak buku mana yang benar.
-	const unik = [...new Set(sheetDariPenanda)];
-	if (unik.length > 1) {
-		return {
-			ok: false,
-			kode: 'spreadsheet_ganda',
-			alasan:
-				`data/sheets.json menunjuk ${unik.length} spreadsheet berbeda; pemulihan otomatis hanya bisa memakai satu. ` +
-				'Isi BUKU_SHEETS_ID dengan spreadsheet yang benar.',
-		};
-	}
-
-	const dariEnv = unik.length === 0;
-	const sheetId = unik[0] || idSheetsDipaksa();
-	if (!sheetId) {
-		return dariEnv
-			? {
-					ok: false,
-					kode: 'tanpa_penanda',
-					alasan: 'Belum pernah sinkron dan BUKU_SHEETS_ID kosong; tidak ada spreadsheet untuk dipulihkan.',
-				}
-			: { ok: false, kode: 'penanda_rusak', alasan: 'Isi data/sheets.json tidak bisa dipakai.' };
+		// Semua penanda harus menunjuk spreadsheet yang sama: pemulihan ini menukar
+		// SATU database, jadi buku dari dua spreadsheet berbeda tidak bisa digabung
+		// tanpa menebak buku mana yang benar.
+		const unik = [...new Set(sheetDariPenanda)];
+		if (unik.length > 1) {
+			return {
+				ok: false,
+				kode: 'spreadsheet_ganda',
+				alasan:
+					`data/sheets.json menunjuk ${unik.length} spreadsheet berbeda; pemulihan otomatis hanya bisa memakai satu. ` +
+					'Isi BUKU_SHEETS_ID dengan spreadsheet yang benar.',
+			};
+		}
+		if (unik.length === 0) {
+			return {
+				ok: false,
+				kode: 'tanpa_penanda',
+				alasan: 'Belum pernah sinkron dan BUKU_SHEETS_ID kosong; tidak ada spreadsheet untuk dipulihkan.',
+			};
+		}
+		sheetId = unik[0]!;
 	}
 
 	let info: { tab: string[] };

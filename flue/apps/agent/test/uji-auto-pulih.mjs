@@ -345,6 +345,31 @@ bagian('4i. Panel fresh + BUKU_SHEETS_ID -> dipulihkan tanpa penanda');
 	writeFileSync(resolve(AKAR, 'data', 'sheets.json'), simpanPenanda);
 }
 
+// 4k. Penanda lokal menunjuk spreadsheet LAMA, BUKU_SHEETS_ID di .env menunjuk
+// spreadsheet yang berisi data. Env harus menang, sama seperti sinkron.ts.
+bagian('4k. BUKU_SHEETS_ID menang atas penanda lokal');
+{
+	sheet.set('sheet-lama-kosong', { judul: 'Lama', tab: new Map([['Sheet1', []]]) });
+	kosongkanDb();
+	hapusRencana();
+	writeFileSync(
+		resolve(AKAR, 'data', 'sheets.json'),
+		JSON.stringify({ [String(usahaId)]: { id: 'sheet-lama-kosong' } }),
+	);
+	process.env.BUKU_SHEETS_ID = sheetId;
+
+	r = await auto.autoPulihSheets();
+	cek('env menang -> siap', r.ok === true, r);
+	cek('env menang -> usaha_id benar', r.usaha_id === usahaId, r.usaha_id);
+	const p = JSON.parse(readFileSync(resolve(AKAR, 'data', 'sheets.json'), 'utf8'));
+	cek('env menang -> penanda diperbarui ke spreadsheet env', p[String(usahaId)]?.id === sheetId, p);
+
+	delete process.env.BUKU_SHEETS_ID;
+	hapusRencana();
+	kosongkanDb();
+	writeFileSync(resolve(AKAR, 'data', 'sheets.json'), simpanPenanda);
+}
+
 // ---------------------------------------------------------------------------
 // 5. Reset menulis jangan-pulih saat boot
 // ---------------------------------------------------------------------------

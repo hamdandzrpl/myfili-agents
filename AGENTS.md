@@ -122,6 +122,15 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **`BUKU_SHEETS_ID` menang atas penanda lokal saat pemulihan otomatis (2026-12-15)**: `autoPulihSheets()`
+  (`src/buku/sheets/auto-pulih.ts`) dulu membaca `data/sheets.json` lebih dulu, sedangkan
+  `pastikanSpreadsheet()` di `sinkron.ts` memakai `BUKU_SHEETS_ID` dari `.env` lebih dulu. Panel
+  yang penandanya masih menunjuk spreadsheet lama (kosong/hilang) gagal memulihkan (`tidak_ditemukan`)
+  walau env sudah menunjuk spreadsheet berisi data. Perbaikan: urutan disamakan (env dulu, penanda
+  cadangan). Uji baru bagian 4k di `test/uji-auto-pulih.mjs` (44 cek / 0 gagal), suite penuh LULUS,
+  build sukses, boot `/healthz` 200. Catatan: sheet format lama (`_data`/`Status` tanpa `#N`)
+  multi-buku masih ditolak `multi_buku`; satu buku format lama terbukti bisa. Laporan:
+  `artifacts/2026-12-15-auto-pulih-prioritas-spreadsheet.md`. **Belum diuji di panel.**
 - **`bangun_ulang_daftar` kini benar-benar membuat ulang tab `Daftar` (2026-12-14 kelimabelas)**:
   ditemukan saat menyusun panduan uji panel, bukan saat menguji panel. `tulisTab()` selalu
   membersihkan tab dulu, dan Google menolak `:clear` untuk tab yang tidak ada

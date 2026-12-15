@@ -27,7 +27,8 @@ SEBELUM APA PUN, baca berurutan:
 1. AGENTS.md
 2. HANDOFF.md bagian 0
 3. artifacts/2026-12-14-SESI-BERIKUTNYA-sheets-kosong.md   <-- ini fokus sesi ini, WAJIB
-4. docs/STATUS.md bagian Ringkas
+4. artifacts/2026-12-14-desain-sheets.md   <-- desain Sheets yang sudah jadi kode; petunjuk metode
+5. docs/STATUS.md bagian Ringkas
 
 Branch kerja WAJIB `batas-expired`. Jangan commit/push ke main.
 
@@ -66,6 +67,54 @@ salah, bilang begitu — jangan membesar-besarkan.
 
 Di akhir: update docs/STATUS.md, tulis laporan di artifacts/, commit ke batas-expired.
 ```
+
+---
+
+## PETUNJUK dari user — baca dokumen desain ini juga
+
+User mengingatkan sendiri (dan itu benar): sebelum commit `e403193`, ia mengajukan
+**redesign sistem simpan di Sheets**, dan redesign itu **sudah jadi kode**. Dokumennya:
+
+> **`artifacts/2026-12-14-desain-sheets.md`** — "Desain ulang cermin Google Sheets —
+> sheet yang bisa menjelaskan dirinya sendiri", 11 KB.
+> Masuk commit **`704523d`** (dan lanjutannya `2edae63`).
+
+Inti prinsipnya:
+
+> **Setiap tab buku menjelaskan dirinya sendiri. `Daftar` hanya pintasan yang boleh
+> dihapus kapan saja dan akan dibangun ulang otomatis.**
+
+Kenapa ini penting untuk masalah sekarang — bukan karena desain itu penyebabnya,
+tetapi karena **metodenya**:
+
+- Masalah `Daftar` (2026-12-14) terpecahkan karena **user membuka spreadsheet dan
+  membandingkan sendiri**, bukan dari log. Log panel tidak pernah menunjukkan apa pun.
+- Masalah sekarang berpola sama: user memegang bukti ("sheet terhubung, ada nih"),
+  sedangkan log hanya 62 detik dan kosong.
+- **Karena itu: langkah pertama sesi baru = lihat isi spreadsheet, bukan log.**
+
+Pemetaan tab yang **seharusnya** ada (dari desain itu, untuk buku id 7) — pakai ini
+sebagai daftar periksa saat user melaporkan "tab apa yang terlihat":
+
+| Tab | Isi | Boleh dihapus pemilik? |
+|---|---|---|
+| `Daftar` | indeks semua buku | **Ya** — dibuat ulang tiap sinkron |
+| `_data#7` | seluruh isi buku (JSON per baris) | Jangan |
+| `Buku#7` | jurnal enak dibaca | Boleh (ditulis ulang) |
+| `Rekap#7` | ringkasan bulanan + saldo kas | Boleh (ditulis ulang) |
+| `Status#7` | kartu identitas + sidik, ditulis **paling akhir** | Jangan |
+
+`Status#N` (versi_sheets = 3) memuat `nama`, `pemilik_jid`, `tipe_buku`,
+`spreadsheet_id`, `terakhir_sinkron`, `sidik`. **Kalau `Status#1` ada dan bisa
+dibaca, kredensial + izin Google sudah benar** — itu memisahkan H4 dari H2 dengan
+satu tatapan.
+
+Satu hal yang perlu diwaspadai: desain itu **mengubah perilaku** `pastikanSpreadsheet()`
+— sekarang ia **berhenti** dengan `spreadsheet_hilang` alih-alih membuat spreadsheet
+baru diam-diam. Jadi kalau user mengganti `BUKU_SHEETS_ID` ke ID yang salah/hilang,
+sinkron **sengaja** gagal dan tidak menulis apa pun. Perilaku ini benar, tapi mudah
+disalahartikan sebagai "tidak ada data masuk". **Periksa H2 lebih dulu sebelum
+menganggap ini bug.**
 
 ---
 
