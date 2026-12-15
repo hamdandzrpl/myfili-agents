@@ -1,7 +1,7 @@
 import { defineTool } from '@flue/runtime';
 import * as v from 'valibot';
 import { BukuError } from '../buku/db.ts';
-import { konteksKeuangan, konteksPemilik } from '../buku/akun.ts';
+import { daftarBukuMilik, konteksKeuangan, konteksPemilik } from '../buku/akun.ts';
 import {
 	SheetsError,
 	bacaKredensial,
@@ -12,8 +12,7 @@ import {
 	sheetsAktif,
 } from '../buku/sheets/google.ts';
 import {
-	ringkasSinkron,
-	sinkronSemua,
+	type HasilSinkron,
 	sinkronUsaha,
 	spreadsheetTersimpan,
 	tautanSpreadsheet,
@@ -136,15 +135,22 @@ export function sinkronSheetsTool(jid: string) {
 	return defineTool({
 		name: 'sinkron_sheets',
 		description:
-			'Kirim data pembukuan buku ini ke Google Sheets sekarang. Aman dipanggil berkali-kali: kalau isi data tidak berubah, tidak ada yang diunggah. Pakai saat user minta "sinkron sekarang", "simpan ke sheet", atau setelah mencatat transaksi penting. Sebutkan tautan spreadsheet dari hasil tool.',
+			'Kirim data pembukuan ke Google Sheets sekarang. Semua buku milik nomor ini disinkronkan (sama seperti sinkron otomatis tiap beberapa menit), karena satu spreadsheet memuat tab semua buku. Aman dipanggil berkali-kali: kalau isi data tidak berubah, tidak ada yang diunggah. Pakai saat user minta "sinkron sekarang", "simpan ke sheet", atau setelah mencatat transaksi penting. Sebutkan tautan spreadsheet dari hasil tool, dan sebutkan buku mana yang gagal kalau ada.',
 		input: v.object({
 			semua_buku: v.optional(
-				v.pipe(v.boolean(), v.description('true = sinkron semua buku milik nomor ini, bukan hanya buku aktif.')),
+				v.pipe(
+					v.boolean(),
+					v.description(
+						'Dipertahankan untuk kompatibilitas: sinkron SELALU mencakup semua buku milik nomor ini. Nilai ini tidak lagi mengubah perilaku.',
+					),
+				),
 			),
 		}),
-		async run({ data }) {
+		async run() {
 			try {
-				const pengguna = konteksPemilik(jid);
+				// Gerbang peran: hanya pemilik. `konteksPemilik` melempar kalau
+				// nomor ini tidak terdaftar atau bukan pemilik di buku mana pun.
+				konteksPemilik(jid);
 				if (!sheetsAktif()) {
 					return {
 						output: {
@@ -155,29 +161,53 @@ export function sinkronSheetsTool(jid: string) {
 					};
 				}
 
-				if (data.semua_buku) {
-					const hasil = await sinkronSemua({ paksa: true });
-					return {
-						output: {
-							ok: hasil.every((h) => h.ok),
-							jumlah: hasil.length,
-							hasil: hasil.map((h) => ({
-								usaha_id: h.usaha_id,
-								ok: h.ok,
-								kode: h.kode ?? null,
-								url: h.url ?? null,
-								baris_data: h.baris_data ?? null,
-								teks: ringkasSinkron(h),
-							})),
-						},
-					};
+				// Sinkron manual menyamakan diri dengan job otomatis: SATU
+				// spreadsheet memuat tab semua buku, jadi menyinkronkan buku
+				// aktif saja membuat tab buku lain tetap basi dan pemilik
+				// mengira "sudah sinkron" padahal isinya belum berubah.
+				// Dibatasi ke buku yang perannya pemilik: buku tempat nomor ini
+				// hanya admin/akuntan bukan urusannya untuk ditimpa manual.
+				const buku = daftarBukuMilik(jid).filter((b) => b.peran === 'pemilik');
+				if (buku.length === 0) return bukanPemilik();
+
+				const hasil: HasilSinkron[] = [];
+				for (const b of buku) {
+					try {
+						hasil.push(await sinkronUsaha(b.usaha.id, { paksa: true }));
+					} catch (error) {
+						hasil.push({
+							ok: false,
+							usaha_id: b.usaha.id,
+							kode: error instanceof SheetsError ? error.kode : 'galat',
+							alasan: error instanceof Error ? error.message : String(error),
+						});
+					}
 				}
 
-				const hasil = await sinkronUsaha(pengguna.usaha_id, { paksa: true });
+				const nama = new Map(buku.map((b) => [b.usaha.id, b.usaha.nama]));
+				const baris = hasil.map((h) => {
+					const label = `"${nama.get(h.usaha_id) ?? ''}" (buku ${h.usaha_id})`;
+					if (!h.ok) return `${label}: GAGAL (${h.kode ?? 'galat'}) ${h.alasan ?? ''}`.trim();
+					if (h.dilewati) return `${label}: tidak ada perubahan`;
+					return `${label}: ${h.baris_data} baris data, ${h.baris_buku} baris buku -> ${h.url}`;
+				});
+
 				return {
 					output: {
-						...hasil,
-						teks: ringkasSinkron(hasil),
+						ok: hasil.every((h) => h.ok),
+						jumlah: hasil.length,
+						jumlah_gagal: hasil.filter((h) => !h.ok).length,
+						hasil: hasil.map((h) => ({
+							usaha_id: h.usaha_id,
+							nama: nama.get(h.usaha_id) ?? null,
+							ok: h.ok,
+							dilewati: h.dilewati === true,
+							kode: h.kode ?? null,
+							url: h.url ?? null,
+							baris_data: h.baris_data ?? null,
+							terakhir: h.terakhir ?? null,
+						})),
+						teks: baris.join('\n'),
 					},
 				};
 			} catch (error) {
@@ -390,6 +420,9 @@ export function ringkasSheetsUntukInstruksi(jid: string): string | undefined {
 				jedaMenitSheets() === 0 ? 'hanya lewat tool' : `tiap ${jedaMenitSheets()} menit`
 			}.`,
 			'Kalau pemilik bertanya di mana datanya: berikan tautan di atas apa adanya, jangan mengarang.',
+			'sinkron_sheets menyinkronkan SEMUA buku milik nomor ini, bukan hanya buku aktif (satu spreadsheet memuat tab semua buku).',
+			'Jangan bilang "sudah sinkron" sebelum tool sinkron_sheets dijalankan pada permintaan itu, dan sebutkan hasil per buku dari field "teks".',
+			'Kalau ada buku yang gagal, sebutkan nama bukunya dan kode galatnya; jangan menyembunyikan kegagalan sebagian.',
 			'Kalau pemilik bilang buku tertentu tidak muncul di tab Daftar padahal tabnya ada, JANGAN menyimpulkan datanya hilang:',
 			'jalankan rapikan_sheets aksi "periksa" dulu, lalu "bangun_ulang_daftar" kalau memang daftarnya tidak lengkap.',
 			'Tab Daftar hanya peta; tab data (#id) adalah isinya. Tab Daftar boleh dihapus pemilik dan akan dibangun ulang.',

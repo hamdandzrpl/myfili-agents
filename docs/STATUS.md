@@ -18,6 +18,27 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Perbaikan: perintah manual "sinkron sekarang" hanya menyinkronkan buku aktif (2026-12-15):**
+  job otomatis tiap 15 menit menyinkronkan **semua** buku (`sinkronSemua`), tetapi tool
+  `sinkron_sheets` — yang dipanggil model saat pemilik minta "sinkron sekarang" — memakai
+  `data.semua_buku`, dan kalau argumen itu tidak diisi ia hanya menyinkronkan `usaha_id` buku
+  yang sedang aktif. Akibatnya persis seperti yang dilaporkan pemilik: jawaban model "sudah
+  sinkron" padahal tab buku lain di spreadsheet yang sama masih basi, sementara sinkron 15 menit
+  berikutnya baru menulisnya. Perbaikan: `sinkron_sheets` selalu menyinkronkan semua buku milik
+  nomor itu (dibatasi peran `pemilik`), dan mengembalikan ringkasan **per buku** (nama, jumlah
+  baris, url, atau kode gagal) supaya model tidak bisa lagi meringkas "berhasil" untuk kegagalan
+  sebagian. Argumen `semua_buku` dipertahankan agar pemanggil lama tidak error, tetapi tidak lagi
+  mengubah perilaku. Instruksi model mendapat 3 baris: sinkron mencakup semua buku, jangan bilang
+  "sudah sinkron" sebelum tool dijalankan, sebutkan buku yang gagal. Uji baru
+  `test/uji-sheets-manual.mjs` (**20 cek**) membuktikan bug dan perbaikannya dengan dua buku di
+  satu spreadsheet; `uji-sheets.mjs` 137, `uji-sheets-daftar.mjs` 65, `uji-sheets-xlsx.mjs` 62
+  tetap lulus. Suite penuh **exit 0 / 0 GAGAL**, `npx vite build` sukses, boot nyata `/healthz`
+  200. **Belum diuji di panel.** Laporan: `artifacts/2026-12-15-sinkron-manual-semua-buku.md`.
+- **`.env.example` ditulis ulang lebih terstruktur (2026-12-15):** dari 197 baris jadi 138 baris
+  dengan 12 pemisah `# ============ NAMA BAGIAN ============`, komentar dipendekkan satu-dua
+  baris, sub-bagian backup diberi `# --- ... ---`. **Tidak ada kunci atau nilai bawaan yang
+  berubah**: tetap 61 kunci, semua terbaca. `DEVTOOLS_ENABLED` dipindah dari bagian backup ke
+  bagian FITUR. `uji-env.mjs` 26 cek lulus.
 - **Perbaikan: `BUKU_SHEETS_ID` kini menang atas penanda lokal saat pemulihan otomatis (2026-12-15):**
   `autoPulihSheets()` (`src/buku/sheets/auto-pulih.ts`) dulu membaca `data/sheets.json` lebih dulu,
   sedangkan `pastikanSpreadsheet()` di `sinkron.ts` memakai `BUKU_SHEETS_ID` dari `.env` lebih
