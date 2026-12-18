@@ -884,6 +884,26 @@ mengubah `labaRugi()` agar memuat akun aset (itu akan merusak laporan laba rugi)
   tidak berubah), `assertKnownKeys` tetap lolos karena kunci tidak bertambah.
 - **Kalau dibalik:** hapus `pasangTool()` -> `useTool()` dan terima hilangnya riwayat galat tool.
 
+## 2026-12-18 — Update deploy lewat branch `deploy`, ditarik HANYA saat diminta
+
+- **Keputusan:** `buat-deploy.ps1` merakit branch `deploy` (112 berkas: 9 berkas root + `src/` +
+  `dist/` + catatan) lalu push. Server menariknya **hanya** kalau ada `data/ctl/update.json`,
+  lalu berkas itu diganti nama dan hasilnya ditulis ke `data/ctl/update-hasil.json`.
+- **Alasan:** Pterodactyl tidak punya fitur "connect to GitHub"; auto-pull di egg hanyalah satu
+  baris startup command, dan startup command di panel ini terkunci. Penarikan karena itu lewat
+  `boot.mjs` milik kita (image `yolks:nodejs_26` sudah berisi `git`). Tidak ditarik tiap boot
+  karena bot ini melayani klien: satu rilis buruk akan mematikan bot, dan bot tidak bisa
+  memperbaiki dirinya sendiri karena kodenya yang rusak.
+- **Konsekuensi:** `dist/` **wajib** di-commit ke branch `deploy` (server tidak bisa build).
+  Pemasangan pertama tetap manual sekali: server harus sudah punya `boot.mjs` berisi logika ini
+  sebelum bisa menarik apa pun. Kalau rilis mengubah `boot.mjs`, perlu restart dua kali.
+  Repo harus publik (tidak ada token di server).
+- **Kenapa aman:** `reset --hard` hanya menyentuh berkas yang dilacak, dan branch `deploy` tidak
+  pernah memuat `data/`, `auth_state/`, `.env`, `logs/`, `node_modules/`. Tidak ada `git clean`.
+  Kalau `fetch` gagal, commit lama dipulihkan dan bot jalan dengan versi lama.
+- **Kalau dibalik:** hapus pemanggilan `tarikUpdateAman()` di `boot.mjs`; `pack.cmd` + upload zip
+  tetap jalan penuh tanpa bergantung pada git.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.

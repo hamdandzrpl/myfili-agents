@@ -90,6 +90,17 @@ try {
 	console.error('[sheets] pemulihan otomatis gagal:', error instanceof Error ? error.message : error);
 }
 
+// Tarik update dari branch `deploy` — HANYA kalau diminta lewat
+// data/ctl/update.json. Ditaruh SEBELUM dist/server.mjs diimpor supaya kode
+// baru langsung terpakai pada boot ini juga. Tidak pernah melempar: gagal
+// update tidak boleh membuat bot mati, bot tetap jalan dengan kode di disk.
+try {
+	const { tarikUpdateAman } = await import('./src/deploy/tarik.ts');
+	tarikUpdateAman(process.cwd());
+} catch (error) {
+	console.error('[update] gagal:', error instanceof Error ? error.message : error);
+}
+
 // Pemulihan dua tahap: tool hanya menaruh isi paket di data/restore/<stamp>/.
 // Penukaran berkas terjadi di sini, SEBELUM dist/server.mjs diimpor, karena
 // database runtime Flue (data/agents/) dipegang runtime saat hidup.

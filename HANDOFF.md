@@ -564,6 +564,37 @@ Sesudah perbaikan: suite **3215 LULUS / 0 GAGAL / 72 berkas** (ulang), build suk
 2. `data/agents/` tidak ikut paket backup: kalau server bermasalah, riwayat percakapan Flue 3
    hanya ada di disk server. (Pembukuan tetap aman: ada di Sheets + `.xlsx` harian.)
 
+### Sesi 2026-12-18 (lanjutan): deploy lewat git, branch `deploy`
+
+User ingin berhenti upload zip manual. **Koreksi penting:** Pterodactyl tidak punya fitur
+"connect to GitHub"; auto-pull hanya satu baris startup command dan startup di panel ini
+**terkunci**. Jadi penarikan dilakukan `boot.mjs` kita (image `yolks:nodejs_26` sudah berisi
+`git`; repo publik, jadi tanpa token).
+
+Keputusan user: **tarik hanya saat diminta** (bukan tiap boot), repo **publik**.
+
+- `buat-deploy.ps1`/`.cmd`: sync -> build -> cek lock -> rakit **112 berkas** (9 root +
+  `baca-env.mjs` + `src/` 96 + `dist/` 6 + `BACA-DEPLOY.txt`) -> commit lewat index sementara
+  (working tree & branch aktif **tidak tersentuh**) -> push -> **verifikasi `git ls-remote`**.
+- `src/deploy/tarik.ts` + pemanggilan di `boot.mjs` sebelum `dist/server.mjs`: kalau ada
+  `data/ctl/update.json`, berkas itu diganti nama dulu (tidak diulang tiap boot), `git fetch
+  --depth 1 origin deploy` -> `reset --hard`, hasil ke `data/ctl/update-hasil.json`. Gagal ->
+  commit lama dipulihkan, bot jalan versi lama. Tidak ada `git clean`.
+- `test/uji-tarik-update.mjs`: **13 cek**, terdaftar di suite. Suite **3228 / 0 gagal /
+  73 berkas**. Build sukses, boot nyata `/healthz` 200 (tanpa `update.json` modul benar-benar
+  diam).
+- End-to-end: folder tiruan berisi `data/` + `auth_state/` + `.env` -> tarik dari GitHub
+  sungguhan -> kode masuk, **data & .env utuh**, lalu rilis kedua (`feb0616` -> `40bb61f`)
+  ikut tertarik di boot berikutnya, `/healthz` 200.
+- Branch `deploy` di remote = `40bb61f` (induk `feb0616` tersambung, jadi `git revert` mungkin).
+- Dua bug ditemukan & ditutup: (a) `git push` menulis ke stderr sehingga
+  `$ErrorActionPreference='Stop'` membuat skrip berhenti padahal push **berhasil** -> sekarang
+  lewat `cmd /c` + verifikasi remote; (b) remote `origin` yang menunjuk alamat lain tidak pernah
+  dikoreksi -> sekarang `remote get-url` diperiksa dan `set-url` bila beda.
+- Panduan user: **`docs/DEPLOY-GIT.md`**. Laporan: `artifacts/2026-12-18-deploy-git.md`.
+- **Belum diuji di panel.** Pemasangan pertama tetap manual sekali (server harus sudah punya
+  `boot.mjs` berisi logika ini sebelum bisa menarik apa pun).
+
 ### Sesi 2026-12-15: merge `batas-expired` -> `main` (fast-forward)
 
 Atas perintah user, `batas-expired` di-merge ke `main` dengan fast-forward (`40be5db..f0353a3`)

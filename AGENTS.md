@@ -35,6 +35,7 @@ sudah ada.
 | `JALANKAN.cmd` | **Untuk user.** Double-click: cek env -> sync -> build -> start -> buka browser. | Ya |
 | `run-local.cmd` | Versi ringkas sync + build + start (tanpa cek env). | Ya |
 | `pack.cmd` / `pack-upload.ps1` | Sync + build + zip upload dengan entry ber-pemisah `/`. | Ya |
+| `buat-deploy.cmd` / `buat-deploy.ps1` | Rakit branch **`deploy`** (isi zip, 112 berkas) lalu push + verifikasi ke `origin/deploy`. Server menariknya hanya saat diminta. Cara kerja: `docs/DEPLOY-GIT.md`. | Ya |
 | `cek-lock.mjs` | Pagar: `package.json` dan `package-lock.json` harus sepakat. Dipanggil `pack-upload.ps1` sebelum zip; jalankan manual `node cek-lock.mjs sandbox`. Dibuat 2026-12-18 setelah lock tertinggal di v2.3.1. | Ya |
 | `cek-zip.mjs` | Pagar isi paket upload: berkas wajib (`package.json`, `boot.mjs`, `src/backup/impor-folder.ts`, dll) harus ada; `.env`, `data/`, `auth_state/`, `node_modules/`, `.git/` harus **tidak** ada. Dipanggil `pack-upload.ps1` sesudah zip; zip yang tidak sah dihapus. | Ya |
 | `buat-template.cmd` / `buat-template.ps1` | **Dihapus 2026-12-02.** Diganti `duplikat-workspace` yang menyalin seluruh workspace, bukan hanya source. | — |
@@ -60,6 +61,9 @@ sudah ada.
   dan baris `Branch kerja` di `HANDOFF.md` beserta blok serupa di `docs/STATUS.md`,
   `docs/RULES.md`, `docs/NEXT-SESSION.md`, dan `README.md`.
 - Jangan rebase/reset branch tanpa perintah user.
+- Branch **`deploy`** adalah hasil rakitan otomatis (`buat-deploy.ps1`): hanya 112 berkas yang
+  dijalankan server. **Jangan edit langsung** dan jangan merge ke `main` — isinya dibangun ulang
+  tiap rilis. Detail: `docs/DEPLOY-GIT.md`.
 - Kalau ragu status branch, baca `HANDOFF.md` bagian **0** — di situ selalu ada baris
   `Branch kerja` yang paling baru.
 
@@ -80,6 +84,8 @@ sudah ada.
 8. Commit ke branch kerja **`upgrade-flue3`**, bukan `main` (lihat bagian "Aturan git: branch
    kerja" di atas).
 9. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
+   Untuk update tanpa zip: `cmd /c buat-deploy.cmd` lalu tarik dari panel — lihat
+   `docs/DEPLOY-GIT.md`.
 
 ## Larangan
 
@@ -680,6 +686,7 @@ Urutan baca untuk sesi baru:
 6. `docs/DECISIONS.md` — alasan keputusan yang sudah diambil.
 7. `docs/DEPLOY-PTERODACTYL.md` — kontrak upload, env, start, verifikasi.
 8. `docs/DUPLIKAT-KLIEN.md` — cara duplikat seluruh workspace per klien (satu klien = satu workspace).
+9. `docs/DEPLOY-GIT.md` — update tanpa zip lewat branch `deploy` (tarik hanya saat diminta).
 
 Pelengkap:
 
