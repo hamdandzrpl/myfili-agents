@@ -1,0 +1,19 @@
+BRANCH DEPLOY â€” JANGAN EDIT DI SINI
+===================================
+
+Branch ini berisi HANYA berkas yang dijalankan server:
+  package.json, package-lock.json, .npmrc,
+  boot.mjs, baca-env.mjs, catat-log.mjs,
+  pulihkan-boot.mjs, jaga-boot.mjs, reset-boot.mjs,
+  src/   (dipakai boot.mjs saat start)
+  dist/  (hasil vite build, dibangun di lokal)
+
+Branch ini dihasilkan otomatis oleh buat-deploy.ps1. Edit di sini akan hilang
+pada rilis berikutnya. Source yang sebenarnya ada di branch upgrade-flue3 / main.
+
+TIDAK PERNAH ada di branch ini: .env, data/, auth_state/, logs/, node_modules/.
+Karena itu `git reset --hard` di server tidak bisa menyentuh data atau rahasia.
+
+Server menarik branch ini HANYA saat diminta:
+  1. buat berkas  data/ctl/update.json  (isinya bebas)
+  2. restart server dari panel

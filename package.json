@@ -1,0 +1,33 @@
+{
+  "name": "agent-flue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "boot.mjs",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "node boot.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "1.8.0",
+    "@flue/runtime": "3.0.0-beta.4",
+    "@flue/sdk": "3.0.0-beta.4",
+    "baileys": "6.7.24",
+    "exceljs": "4.4.0",
+    "hono": "^4.12.32",
+    "pdfkit": "0.21.0",
+    "qrcode-terminal": "0.12.0",
+    "sharp": "0.35.6",
+    "valibot": "^1.1.0"
+  },
+  "devDependencies": {
+    "@flue/cli": "3.0.0-beta.4",
+    "@flue/vite": "3.0.0-beta.4",
+    "@types/node": "^26.1.1",
+    "vite": "^8.1.2"
+  }
+}
