@@ -20,15 +20,15 @@ import { catatLaju } from '../laju.ts';
 // terapkan; data baru benar-benar ditukar saat boot berikutnya.
 
 function bukanDev(jid: string) {
-	return { output: { ok: false, kode: 'tidak_berhak', alasan: 'Hanya nomor dev yang boleh memakai tool ini.' } };
+	return JSON.stringify({ ok: false, kode: 'tidak_berhak', alasan: 'Hanya nomor dev yang boleh memakai tool ini.' });
 }
 
 function galatPulih(error: unknown) {
 	if (error instanceof PulihError) {
-		return { output: { ok: false, kode: error.kode, alasan: error.message } };
+		return JSON.stringify({ ok: false, kode: error.kode, alasan: error.message });
 	}
 	if (error instanceof Error && error.name === 'LajuError') {
-		return { output: { ok: false, kode: 'batas_laju', alasan: error.message } };
+		return JSON.stringify({ ok: false, kode: 'batas_laju', alasan: error.message });
 	}
 	throw error;
 }
@@ -42,13 +42,11 @@ export function backupPaketTool(jid: string) {
 		async run() {
 			if (!devJid(jid)) return bukanDev(jid);
 			if (!backupAktif()) {
-				return {
-					output: {
-						ok: false,
-						kode: 'backup_mati',
-						alasan: 'Backup dimatikan. Nyalakan BACKUP_ENABLED dulu di .env lalu restart.',
-					},
-				};
+				return JSON.stringify({
+					ok: false,
+					kode: 'backup_mati',
+					alasan: 'Backup dimatikan. Nyalakan BACKUP_ENABLED dulu di .env lalu restart.',
+				});
 			}
 			try {
 				catatLaju('backup');
@@ -65,30 +63,26 @@ export function backupPaketTool(jid: string) {
 				// sama sekali lagi. Hanya kalau benar-benar masuk antrean: kegagalan
 				// kirim tidak boleh tampak seperti sudah terkirim.
 				if (kirim?.ok) catatBackup(kirim.nama, 'antre');
-				return {
-					output: {
-						ok: true,
-						berkas: `data/backup/${basename(hasil.jalur)}`,
-						ukuran: hasil.ukuran,
-						ukuran_teks: ukuranTeks(hasil.ukuran),
-						terverifikasi: hasil.terverifikasi,
-						ringkas_db: hasil.manifest.ringkas_db,
-						...(kirim.ok
-							? { dikirim_ke_wa: true, catatan: 'Paket masuk antrean WhatsApp dan dikirim ke nomor dev.' }
-							: { dikirim_ke_wa: false, alasan_tidak_dikirim: kirim.alasan }),
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					berkas: `data/backup/${basename(hasil.jalur)}`,
+					ukuran: hasil.ukuran,
+					ukuran_teks: ukuranTeks(hasil.ukuran),
+					terverifikasi: hasil.terverifikasi,
+					ringkas_db: hasil.manifest.ringkas_db,
+					...(kirim.ok
+						? { dikirim_ke_wa: true, catatan: 'Paket masuk antrean WhatsApp dan dikirim ke nomor dev.' }
+						: { dikirim_ke_wa: false, alasan_tidak_dikirim: kirim.alasan }),
+				});
 			} catch (error) {
 				if (error instanceof Error && error.name === 'LajuError') {
-					return { output: { ok: false, kode: 'batas_laju', alasan: error.message } };
+					return JSON.stringify({ ok: false, kode: 'batas_laju', alasan: error.message });
 				}
-				return {
-					output: {
-						ok: false,
-						kode: 'backup_gagal',
-						alasan: error instanceof Error ? error.message : String(error),
-					},
-				};
+				return JSON.stringify({
+					ok: false,
+					kode: 'backup_gagal',
+					alasan: error instanceof Error ? error.message : String(error),
+				});
 			}
 		},
 	});
@@ -105,7 +99,7 @@ export function cocokkanPaketTool(jid: string) {
 		async run({ data }) {
 			if (!devJid(jid)) return bukanDev(jid);
 			const hasil = cocokkanPaket(basename(data.berkas));
-			return { output: hasil };
+			return JSON.stringify(hasil);
 		},
 	});
 }
@@ -179,22 +173,20 @@ export function daftarBackupTool(jid: string) {
 				`memori dicek tiap jam, dibuat hanya kalau sudah lewat ${setiapHariMemori()} hari ` +
 				`sejak paket terakhir dan ada perubahan; paket dibuat ulang tiap ${paksa} jam walau tidak berubah`;
 
-			return {
-				output: {
-					ok: true,
-					jumlah: daftar.length,
-					paket: daftar,
-					gagal_kirim: gagal,
-					ringkas: {
-						terakhir_dibuat: terbaru?.nama ?? null,
-						umur_jam: umurJam,
-						jumlah_ringkas: ringkas.length,
-						belum_terkirim: belumTerkirim,
-						jadwal,
-						retensi_ringkas: simpanMemoriBackup(),
-					},
+			return JSON.stringify({
+				ok: true,
+				jumlah: daftar.length,
+				paket: daftar,
+				gagal_kirim: gagal,
+				ringkas: {
+					terakhir_dibuat: terbaru?.nama ?? null,
+					umur_jam: umurJam,
+					jumlah_ringkas: ringkas.length,
+					belum_terkirim: belumTerkirim,
+					jadwal,
+					retensi_ringkas: simpanMemoriBackup(),
 				},
-			};
+			});
 		},
 	});
 }
@@ -214,18 +206,16 @@ export function rencanaPulihkanTool(jid: string) {
 				// path sembarang.
 				const nama = basename(data.berkas);
 				const hasil = rencanaPulihkan(resolve('data', 'backup', nama), jid);
-				return {
-					output: {
-						ok: true,
-						kode: hasil.kode,
-						kedaluwarsa: hasil.kedaluwarsa,
-						mode: hasil.manifest?.mode,
-						dengan_auth: hasil.manifest?.dengan_auth,
-						pratinjau: hasil.pratinjau,
-						catatan:
-							'Belum ada data yang berubah. Kode hanya dipakai sekali dan berlaku 10 menit. Data baru benar-benar ditukar saat server restart.',
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					kode: hasil.kode,
+					kedaluwarsa: hasil.kedaluwarsa,
+					mode: hasil.manifest?.mode,
+					dengan_auth: hasil.manifest?.dengan_auth,
+					pratinjau: hasil.pratinjau,
+					catatan:
+						'Belum ada data yang berubah. Kode hanya dipakai sekali dan berlaku 10 menit. Data baru benar-benar ditukar saat server restart.',
+				});
 			} catch (error) {
 				return galatPulih(error);
 			}
@@ -246,14 +236,12 @@ export function terapkanPulihkanTool(jid: string) {
 			try {
 				catatLaju('pulihkan');
 				const hasil = terapkanPulihkan(data.kode, jid);
-				return {
-					output: {
-						ok: true,
-						disiapkan: hasil.direktori,
-						catatan:
-							'Pemulihan disiapkan. Data sekarang belum berubah. Restart server untuk menukar data; kalau gagal, data lama dikembalikan utuh.',
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					disiapkan: hasil.direktori,
+					catatan:
+						'Pemulihan disiapkan. Data sekarang belum berubah. Restart server untuk menukar data; kalau gagal, data lama dikembalikan utuh.',
+				});
 			} catch (error) {
 				return galatPulih(error);
 			}

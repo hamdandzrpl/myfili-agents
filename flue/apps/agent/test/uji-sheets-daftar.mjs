@@ -21,6 +21,22 @@
 //
 // Google ditiru: `globalThis.fetch` diganti penyimpanan di memori.
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { copyFileSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
@@ -203,7 +219,7 @@ const penanda = await import('../src/buku/sheets/penanda.ts');
 const google = await import('../src/buku/sheets/google.ts');
 
 const OWNER = '628111222333@s.whatsapp.net';
-const j = (tool, data = {}) => tool.run({ data });
+const j = (tool, data = {}) => baca(tool.run({ data }));
 
 function bacaTabSheet(sheetId, tab) {
 	return sheet.get(sheetId)?.tab.get(tab) ?? [];

@@ -16,6 +16,22 @@
 // nomornya lewat alamat itu. Uji ini membuktikan jalur tersebut, termasuk
 // bahwa nomor yang TIDAK terdaftar tetap ditolak (tidak ada pelonggaran izin).
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -56,15 +72,15 @@ const ASING_LID = '999888777666555@lid';
 // ---------------------------------------------------------------------------
 bagian('siapkan usaha + daftarkan klien sebagai admin');
 {
-	const hasil = await aturUsahaTool(PEMILIK).run({
+	const hasil = await baca(aturUsahaTool(PEMILIK).run({
 		data: { nama: 'Toko Uji', jenis_usaha: 'dagang' },
-	});
+	}));
 	cek('atur_usaha berhasil', hasil?.output?.ok === true, hasil?.output?.kode);
-	const tambah = await tambahPenggunaTool(PEMILIK).run({
+	const tambah = await baca(tambahPenggunaTool(PEMILIK).run({
 		data: { nomor: '082115426229', peran: 'admin', nama: 'Klien Uji' },
-	});
+	}));
 	cek('klien terdaftar', tambah?.output?.ok === true, tambah?.output?.kode);
-	const daftar = await daftarPenggunaTool(PEMILIK).run({ data: {} });
+	const daftar = await baca(daftarPenggunaTool(PEMILIK).run({ data: {} }));
 	const jumlah = daftar?.output?.pengguna?.length ?? 0;
 	cek('tabel pengguna memuat pemilik + klien', jumlah === 2, jumlah);
 }
@@ -144,7 +160,7 @@ bagian('diagnosa_akses menjelaskan sebab yang benar');
 
 	// 1. Nomor terdaftar (via lid) -> tidak ada temuan masalah.
 	{
-		const hasil = await diagnosaAksesTool(dev).run({ data: { nomor: KLIEN_LID } });
+		const hasil = await baca(diagnosaAksesTool(dev).run({ data: { nomor: KLIEN_LID } }));
 		const out = hasil?.output;
 		cek('nomor terdaftar: terdaftar true', out?.pembukuan?.terdaftar === true, out?.pembukuan);
 		cek('nomor terdaftar: peran admin', out?.pembukuan?.peran === 'admin', out?.pembukuan?.peran);
@@ -155,7 +171,7 @@ bagian('diagnosa_akses menjelaskan sebab yang benar');
 
 	// 2. Nomor asing -> disebut belum terdaftar, bukan "tidak berhak".
 	{
-		const hasil = await diagnosaAksesTool(dev).run({ data: { nomor: '081234567890' } });
+		const hasil = await baca(diagnosaAksesTool(dev).run({ data: { nomor: '081234567890' } }));
 		const out = hasil?.output;
 		cek('nomor asing: terdaftar false', out?.pembukuan?.terdaftar === false);
 		cek(
@@ -167,19 +183,19 @@ bagian('diagnosa_akses menjelaskan sebab yang benar');
 
 	// 3. Bukan nomor dev -> ditolak.
 	{
-		const hasil = await diagnosaAksesTool('628999999999@s.whatsapp.net').run({ data: { nomor: KLIEN } });
+		const hasil = await baca(diagnosaAksesTool('628999999999@s.whatsapp.net').run({ data: { nomor: KLIEN } }));
 		cek('bukan dev ditolak', hasil?.output?.ok === false && hasil?.output?.kode === 'tidak_berhak');
 	}
 
 	// 4. Nomor tidak valid -> kode jelas, bukan lempar.
 	{
-		const hasil = await diagnosaAksesTool(dev).run({ data: { nomor: 'abcdefgh' } });
+		const hasil = await baca(diagnosaAksesTool(dev).run({ data: { nomor: 'abcdefgh' } }));
 		cek('nomor ngawur ditolak rapi', hasil?.output?.ok === false, hasil?.output?.kode);
 	}
 
 	// 5. Bentuk nomor "0821..." dinormalkan sama seperti jid.
 	{
-		const hasil = await diagnosaAksesTool(dev).run({ data: { nomor: '082115426229' } });
+		const hasil = await baca(diagnosaAksesTool(dev).run({ data: { nomor: '082115426229' } }));
 		cek('0821... dinormalkan ke nomor terdaftar', hasil?.output?.pembukuan?.terdaftar === true);
 	}
 }

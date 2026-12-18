@@ -13,6 +13,22 @@
 //   6. Sidik tidak cocok -> pemulihan dibatalkan, bukan setengah.
 //   7. Skema baru: kolom yang belum ada di DB lama tidak menggagalkan pemulihan.
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { mkdirSync, rmSync, existsSync, readFileSync, copyFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -320,20 +336,20 @@ bagian('1. Kredensial service account');
 // 2. Buku + transaksi
 // ---------------------------------------------------------------------------
 bagian('2. Siapkan buku dan transaksi');
-const setup = await aturUsahaTool(OWNER).run({
+const setup = await baca(aturUsahaTool(OWNER).run({
 	data: { nama: 'Warung Uji', jenis_usaha: 'dagang', saldo_awal: 2_000_000 },
-});
+}));
 cek('buku dibuat', setup.output.ok === true, setup.output.usaha_id);
 const usahaId = setup.output.usaha_id;
 
-const jual = await catatTransaksiTool(OWNER).run({
+const jual = await baca(catatTransaksiTool(OWNER).run({
 	data: { jenis: 'masuk', jumlah: 150_000, keterangan: 'jual pagi', kategori: 'Penjualan' },
-});
+}));
 cek('transaksi pertama tercatat', jual.output.ok === true, jual.output.kode);
 
-const beli = await catatTransaksiTool(OWNER).run({
+const beli = await baca(catatTransaksiTool(OWNER).run({
 	data: { jenis: 'keluar', jumlah: 50_000, keterangan: 'beli gas', kategori: 'Pembelian' },
-});
+}));
 cek('transaksi kedua tercatat', beli.output.ok === true, beli.output.kode);
 
 const sidikLokal = sinkron.sidikCermin(sinkron.susunDataCermin(koneksiBuku(), usahaId).baris);
@@ -458,9 +474,9 @@ bagian('6. Pagar monoton: sheet lebih tua ditolak');
 	await sinkron.sinkronUsaha(usahaId, { paksa: true });
 
 	// Tambah transaksi baru -> server sekarang lebih banyak jurnalnya.
-	const tambahan = await catatTransaksiTool(OWNER).run({
+	const tambahan = await baca(catatTransaksiTool(OWNER).run({
 		data: { jenis: 'masuk', jumlah: 25_000, keterangan: 'jual sore', kategori: 'Penjualan' },
-	});
+	}));
 	cek('transaksi tambahan tercatat', tambahan.output.ok === true, tambahan.output.kode);
 
 	const p = await pulih.pratinjauPulihSheet(usahaId);
@@ -697,24 +713,24 @@ bagian('14. Cermin satu buku tidak memuat baris jurnal buku lain');
 	// ada, dan pemulihan ditolak "melanggar relasi antar tabel" padahal pemilik
 	// tidak menyentuh apa pun. Uji ini mengunci perbaikannya.
 	const OWNER2 = OWNER;
-	const b2 = await aturUsahaTool(OWNER2).run({
+	const b2 = await baca(aturUsahaTool(OWNER2).run({
 		data: { nama: 'Buku Kedua', jenis_usaha: 'dagang', saldo_awal: 1_000_000, baru: true },
-	});
+	}));
 	cek('buku kedua dibuat', b2.output.ok === true, b2.output.usaha_id);
 	const usaha2 = b2.output.usaha_id;
 
 	// `baru` memindahkan buku aktif ke buku kedua, jadi transaksi berikutnya
 	// masuk ke buku kedua. Setelah itu pindah balik ke buku pertama.
 	for (let i = 0; i < 3; i += 1) {
-		await catatTransaksiTool(OWNER2).run({
+		await baca(catatTransaksiTool(OWNER2).run({
 			data: { jenis: 'keluar', jumlah: 10_000, keterangan: `b2-${i}`, kategori: 'Pembelian' },
-		});
+		}));
 	}
-	const balik = await pilihBukuTool(OWNER2).run({ data: { id: usahaId } });
+	const balik = await baca(pilihBukuTool(OWNER2).run({ data: { id: usahaId } }));
 	cek('kembali ke buku pertama', balik.output.ok === true, balik.output.usaha_id);
-	await catatTransaksiTool(OWNER).run({
+	await baca(catatTransaksiTool(OWNER).run({
 		data: { jenis: 'keluar', jumlah: 7_000, keterangan: 'b1-tambahan', kategori: 'Pembelian' },
-	});
+	}));
 
 	const k = koneksiBuku();
 	const totalBarisDb = k.prepare('SELECT COUNT(*) AS n FROM jurnal_baris').get().n;

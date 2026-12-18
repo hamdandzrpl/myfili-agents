@@ -9,14 +9,12 @@ import { dashboardAktif, setDashboardAktif } from '../buku/dashboard.ts';
 
 function galatBisnis(error: unknown) {
 	if (error instanceof BukuError) {
-		return {
-			output: {
-				ok: false,
-				kode: error.kode,
-				alasan: error.message,
-				...(error.rincian ?? {}),
-			},
-		};
+		return JSON.stringify({
+			ok: false,
+			kode: error.kode,
+			alasan: error.message,
+			...(error.rincian ?? {}),
+		});
 	}
 	throw error;
 }
@@ -33,15 +31,13 @@ export function dashboardTool(jid: string) {
 			try {
 				const pengguna = konteksKeuangan(jid);
 				const aktif = setDashboardAktif(pengguna.usaha_id, data.kirim, jid);
-				return {
-					output: {
-						ok: true,
-						aktif,
-						teks: aktif
-							? 'Gambar ringkasan keuangan akan dikirim lagi setelah pencatatan berikutnya.'
-							: 'Gambar ringkasan keuangan dimatikan. Angka tetap dilaporkan sebagai teks.',
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					aktif,
+					teks: aktif
+						? 'Gambar ringkasan keuangan akan dikirim lagi setelah pencatatan berikutnya.'
+						: 'Gambar ringkasan keuangan dimatikan. Angka tetap dilaporkan sebagai teks.',
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}

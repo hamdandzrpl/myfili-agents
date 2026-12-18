@@ -19,7 +19,7 @@ import { periksaSekarang as periksaMasaAktifSekarang } from '../masa-aktif/kelol
 // Kode tidak menyusun kalimat: model membaca keluaran dan menjelaskannya.
 
 function bukanDev() {
-	return { output: { ok: false, kode: 'tidak_berhak', alasan: 'Hanya nomor dev yang boleh memakai tool ini.' } };
+	return JSON.stringify({ ok: false, kode: 'tidak_berhak', alasan: 'Hanya nomor dev yang boleh memakai tool ini.' });
 }
 
 function galat(error: unknown, kodeBawaan: string) {
@@ -29,11 +29,9 @@ function galat(error: unknown, kodeBawaan: string) {
 		error instanceof BerkasError ||
 		error instanceof LajuError
 	) {
-		return { output: { ok: false, kode: error.kode, alasan: error.message } };
+		return JSON.stringify({ ok: false, kode: error.kode, alasan: error.message });
 	}
-	return {
-		output: { ok: false, kode: kodeBawaan, alasan: error instanceof Error ? error.message : String(error) },
-	};
+	return JSON.stringify({ ok: false, kode: kodeBawaan, alasan: error instanceof Error ? error.message : String(error) });
 }
 
 export function statusSistemTool(jid: string) {
@@ -44,7 +42,7 @@ export function statusSistemTool(jid: string) {
 		input: v.object({}),
 		async run() {
 			if (!devJid(jid)) return bukanDev();
-			return { output: { ok: true, ...statusSistem() } };
+			return JSON.stringify({ ok: true, ...statusSistem() });
 		},
 	});
 }
@@ -57,7 +55,7 @@ export function diagnosaTool(jid: string) {
 		input: v.object({}),
 		async run() {
 			if (!devJid(jid)) return bukanDev();
-			return { output: { ok: true, ...diagnosa() } };
+			return JSON.stringify({ ok: true, ...diagnosa() });
 		},
 	});
 }
@@ -72,16 +70,14 @@ export function rencanaResetTool(jid: string) {
 			if (!devJid(jid)) return bukanDev();
 			try {
 				const hasil = rencanaReset(jid);
-				return {
-					output: {
-						ok: true,
-						kode: hasil.kode,
-						kedaluwarsa: hasil.kedaluwarsa,
-						akan_hilang: hasil.akan_hilang,
-						catatan:
-							'Belum ada data yang dihapus. auth_state (kredensial WhatsApp) tidak pernah ikut dihapus.',
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					kode: hasil.kode,
+					kedaluwarsa: hasil.kedaluwarsa,
+					akan_hilang: hasil.akan_hilang,
+					catatan:
+						'Belum ada data yang dihapus. auth_state (kredensial WhatsApp) tidak pernah ikut dihapus.',
+				});
 			} catch (error) {
 				return galat(error, 'reset_gagal');
 			}
@@ -108,15 +104,13 @@ export function resetDataTool(jid: string) {
 					wajibFrasa: true,
 					oleh: jid,
 				});
-				return {
-					output: {
-						ok: true,
-						stamp: hasil.stamp,
-						backup: hasil.paket,
-						ukuran_backup: hasil.ukuran,
-						catatan: hasil.catatan,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					stamp: hasil.stamp,
+					backup: hasil.paket,
+					ukuran_backup: hasil.ukuran,
+					catatan: hasil.catatan,
+				});
 			} catch (error) {
 				return galat(error, 'reset_gagal');
 			}
@@ -137,7 +131,7 @@ export function restartServerTool(jid: string) {
 			if (!devJid(jid)) return bukanDev();
 			try {
 				const hasil = restartServer(data.tunda_detik ?? 60, data.alasan);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galat(error, 'restart_gagal');
 			}
@@ -153,7 +147,7 @@ export function batalRestartTool(jid: string) {
 		async run() {
 			if (!devJid(jid)) return bukanDev();
 			const hasil = batalkanRestart();
-			return { output: { ok: true, ...hasil, boot: statusBoot() } };
+			return JSON.stringify({ ok: true, ...hasil, boot: statusBoot() });
 		},
 	});
 }
@@ -170,7 +164,7 @@ export function matikanServerTool(jid: string) {
 			if (!devJid(jid)) return bukanDev();
 			try {
 				const hasil = matikanServer(data.alasan);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galat(error, 'matikan_gagal');
 			}
@@ -192,63 +186,57 @@ export function jalanJobTool(jid: string) {
 
 			if (nama.startsWith('buku-')) {
 				const ok = await jalankanJenisJadwalSekarang(nama);
-				return { output: { ok, nama, dijalankan: ok, alasan: ok ? undefined : 'jenis tidak ada atau pembukuan mati' } };
+				return JSON.stringify({ ok, nama, dijalankan: ok, alasan: ok ? undefined : 'jenis tidak ada atau pembukuan mati' });
 			}
 			if (nama.startsWith('backup-') || nama === 'rawat-backup') {
 				const hasil = await jalankanJobBackup(nama as JenisJobBackup);
-				return { output: { ok: hasil.dijalankan, ...hasil } };
+				return JSON.stringify({ ok: hasil.dijalankan, ...hasil });
 			}
 			if (nama === 'sheets-sinkron') {
 				const hasil = await jalankanSheetsSekarang();
-				return {
-					output: {
-						ok: hasil.jalan,
-						nama,
-						alasan: hasil.alasan,
-						hasil: hasil.hasil?.map((h) => ({
-							usaha_id: h.usaha_id,
-							ok: h.ok,
-							kode: h.kode ?? null,
-							url: h.url ?? null,
-							baris_data: h.baris_data ?? null,
-						})),
-					},
-				};
+				return JSON.stringify({
+					ok: hasil.jalan,
+					nama,
+					alasan: hasil.alasan,
+					hasil: hasil.hasil?.map((h) => ({
+						usaha_id: h.usaha_id,
+						ok: h.ok,
+						kode: h.kode ?? null,
+						url: h.url ?? null,
+						baris_data: h.baris_data ?? null,
+					})),
+				});
 			}
 			if (nama === 'sheets-xlsx') {
 				const hasil = await jalankanXlsxSekarang();
-				return {
-					output: {
-						ok: hasil.jalan,
-						nama,
-						alasan: hasil.alasan,
-						hasil: hasil.hasil?.map((h) => ({
-							usaha_id: h.usaha_id,
-							ok: h.ok,
-							dilewati: h.dilewati ?? false,
-							alasan: h.alasan ?? null,
-							nama_berkas: h.nama ?? null,
-							ukuran: h.ukuran ?? null,
-						})),
-					},
-				};
+				return JSON.stringify({
+					ok: hasil.jalan,
+					nama,
+					alasan: hasil.alasan,
+					hasil: hasil.hasil?.map((h) => ({
+						usaha_id: h.usaha_id,
+						ok: h.ok,
+						dilewati: h.dilewati ?? false,
+						alasan: h.alasan ?? null,
+						nama_berkas: h.nama ?? null,
+						ukuran: h.ukuran ?? null,
+					})),
+				});
 			}
 			if (nama === 'masa-aktif') {
 				const hasil = await periksaMasaAktifSekarang();
-				return {
-					output: {
-						ok: hasil.jalan,
-						nama,
-						alasan: hasil.alasan ?? null,
-						sisa_hari: hasil.sisa_hari ?? null,
-						terkirim_ke: hasil.terkirim ?? 0,
-						dari_salinan_terakhir: hasil.dari_cadangan ?? false,
-						pesan: hasil.teks ?? null,
-					},
-				};
+				return JSON.stringify({
+					ok: hasil.jalan,
+					nama,
+					alasan: hasil.alasan ?? null,
+					sisa_hari: hasil.sisa_hari ?? null,
+					terkirim_ke: hasil.terkirim ?? 0,
+					dari_salinan_terakhir: hasil.dari_cadangan ?? false,
+					pesan: hasil.teks ?? null,
+				});
 			}
 			const ok = await jalankanJobSekarang(nama);
-			return { output: { ok, nama, dijalankan: ok, daftar: daftarJob() } };
+			return JSON.stringify({ ok, nama, dijalankan: ok, daftar: daftarJob() });
 		},
 	});
 }
@@ -264,25 +252,23 @@ export function pemakaianTokenTool(jid: string) {
 		async run({ data }) {
 			if (!devJid(jid)) return bukanDev();
 			const hasil = ringkasPemakaian(data.hari ?? 7);
-			return {
-				output: {
-					ok: true,
-					hari: hasil.hari,
-					balasan: hasil.balasan,
-					input: hasil.input,
-					output: hasil.output,
-					cache_read: hasil.cache_read,
-					cache_write: hasil.cache_write,
-					total: hasil.total,
-					rata_input_per_balasan: hasil.rata_input,
-					per_nomor: hasil.per_jid.map((p) => ({
-						nomor: p.jid === 'internal' ? 'internal' : samarkan(p.jid),
-						balasan: p.balasan,
-						input: p.input,
-						total: p.total,
-					})),
-				},
-			};
+			return JSON.stringify({
+				ok: true,
+				hari: hasil.hari,
+				balasan: hasil.balasan,
+				input: hasil.input,
+				output: hasil.output,
+				cache_read: hasil.cache_read,
+				cache_write: hasil.cache_write,
+				total: hasil.total,
+				rata_input_per_balasan: hasil.rata_input,
+				per_nomor: hasil.per_jid.map((p) => ({
+					nomor: p.jid === 'internal' ? 'internal' : samarkan(p.jid),
+					balasan: p.balasan,
+					input: p.input,
+					total: p.total,
+				})),
+			});
 		},
 	});
 }
@@ -301,22 +287,20 @@ export function bersihkanBerkasTool(jid: string) {
 			try {
 				if (!data.kode) {
 					const hasil = pratinjauBersih(data.hari);
-					return {
-						output: {
-							ok: true,
-							tahap: 'pratinjau',
-							hari: hasil.hari,
-							jumlah: hasil.berkas.length,
-							total_byte: hasil.total_byte,
-							berkas: hasil.berkas.slice(0, 50).map((b) => b.relatif),
-							kode: hasil.kode,
-							kedaluwarsa: hasil.kedaluwarsa,
-							catatan: 'Belum ada yang dihapus. Panggil lagi dengan kode ini untuk menghapus.',
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						tahap: 'pratinjau',
+						hari: hasil.hari,
+						jumlah: hasil.berkas.length,
+						total_byte: hasil.total_byte,
+						berkas: hasil.berkas.slice(0, 50).map((b) => b.relatif),
+						kode: hasil.kode,
+						kedaluwarsa: hasil.kedaluwarsa,
+						catatan: 'Belum ada yang dihapus. Panggil lagi dengan kode ini untuk menghapus.',
+					});
 				}
 				const hasil = hapusBersih(data.kode);
-				return { output: { ok: true, tahap: 'hapus', ...hasil } };
+				return JSON.stringify({ ok: true, tahap: 'hapus', ...hasil });
 			} catch (error) {
 				return galat(error, 'bersih_gagal');
 			}

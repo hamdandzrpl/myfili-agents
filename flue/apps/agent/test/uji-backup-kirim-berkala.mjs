@@ -11,6 +11,22 @@
 //   7. Baris 'antre' basi -> 'gagal', berhenti di 3 percobaan dengan satu pesan.
 //   8. Catatan dibaca dari database: setelah "restart" paket tidak dikirim ulang.
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -235,7 +251,7 @@ bagian('backup_paket manual tidak dikirim ulang oleh kirimBerkala');
 	const { backupPaketTool } = await import('../src/tools/backup.ts');
 	const { catatBackup, bacaBackupTerkirim } = await import('../src/memori.ts');
 
-	const hasil = await backupPaketTool('628123000111@s.whatsapp.net').run({ data: { mode: 'ringkas' } });
+	const hasil = await baca(backupPaketTool('628123000111@s.whatsapp.net').run({ data: { mode: 'ringkas' } }));
 	cek('tool backup_paket ok', hasil.output.ok === true, hasil.output);
 	cek('tool mengantrekan ke WhatsApp', hasil.output.dikirim_ke_wa === true, hasil.output);
 	const nama = String(hasil.output.berkas).split('/').pop();
@@ -250,7 +266,7 @@ bagian('backup_paket manual tidak dikirim ulang oleh kirimBerkala');
 	// Kalau kirim gagal, status tidak boleh 'antre' (berkas tidak pantas
 	// dianggap sudah masuk antrean).
 	delete process.env.BACKUP_PASSPHRASE;
-	const gagalKirim = await backupPaketTool('628123000111@s.whatsapp.net').run({ data: { mode: 'ringkas' } });
+	const gagalKirim = await baca(backupPaketTool('628123000111@s.whatsapp.net').run({ data: { mode: 'ringkas' } }));
 	process.env.BACKUP_PASSPHRASE = 'frasa-uji-berkala';
 	cek('kirim gagal tetap tidak dicatat antre', gagalKirim.output.dikirim_ke_wa === false, gagalKirim.output);
 	const namaGagal = String(gagalKirim.output.berkas).split('/').pop();

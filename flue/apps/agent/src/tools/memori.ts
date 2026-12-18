@@ -43,12 +43,10 @@ export function ingatTool(jid: string) {
 		}),
 		async run({ data }) {
 			const tersimpan = tulisFakta(jid, data.fakta);
-			return {
-				output: {
-					tersimpan: data.fakta.length,
-					total_catatan: tersimpan.length,
-				},
-			};
+			return JSON.stringify({
+				tersimpan: data.fakta.length,
+				total_catatan: tersimpan.length,
+			});
 		},
 	});
 }
@@ -65,16 +63,14 @@ export function beriNamaTool() {
 		}),
 		async run({ data }) {
 			const hasil = simpanNamaAgent(data.nama);
-			return {
-				output: {
-					tersimpan: hasil.tersimpan,
-					nama: hasil.nama,
-					sebelumnya: hasil.sebelumnya,
-					catatan: hasil.tersimpan
-						? 'Nama baru berlaku untuk semua nomor dan langsung dipakai di balasan berikutnya.'
-						: hasil.alasan,
-				},
-			};
+			return JSON.stringify({
+				tersimpan: hasil.tersimpan,
+				nama: hasil.nama,
+				sebelumnya: hasil.sebelumnya,
+				catatan: hasil.tersimpan
+					? 'Nama baru berlaku untuk semua nomor dan langsung dipakai di balasan berikutnya.'
+					: hasil.alasan,
+			});
 		},
 	});
 }
@@ -90,18 +86,16 @@ export function cariArsipTool(jid: string) {
 		}),
 		async run({ data }) {
 			const hasil = cariArsip(jid, data.kueri, data.batas ?? 5);
-			return {
-				output: {
-					kueri: data.kueri,
-					jumlah: hasil.length,
-					total_arsip: jumlahArsip(jid),
-					hasil: hasil.map((h) => ({
-						arah: h.arah,
-						waktu: h.waktu,
-						teks: h.teks.length > 600 ? `${h.teks.slice(0, 600)}...` : h.teks,
-					})),
-				},
-			};
+			return JSON.stringify({
+				kueri: data.kueri,
+				jumlah: hasil.length,
+				total_arsip: jumlahArsip(jid),
+				hasil: hasil.map((h) => ({
+					arah: h.arah,
+					waktu: h.waktu,
+					teks: h.teks.length > 600 ? `${h.teks.slice(0, 600)}...` : h.teks,
+				})),
+			});
 		},
 	});
 }
@@ -138,14 +132,12 @@ export function mintaHapusTool(jid: string) {
 				].join('\n'),
 			);
 
-			return {
-				output: {
-					id: permintaan.id,
-					status: permintaan.status,
-					lingkup: data.lingkup,
-					catatan: 'Menunggu persetujuan pemilik bot. Belum ada yang dihapus.',
-				},
-			};
+			return JSON.stringify({
+				id: permintaan.id,
+				status: permintaan.status,
+				lingkup: data.lingkup,
+				catatan: 'Menunggu persetujuan pemilik bot. Belum ada yang dihapus.',
+			});
 		},
 	});
 }
@@ -161,31 +153,27 @@ export function cekPermintaanTool(jid: string) {
 		async run({ data }) {
 			if (data.id) {
 				const p = ambilPermintaan(data.id);
-				if (!p || p.jid !== jid) return { output: { ditemukan: false } };
-				return {
-					output: {
-						ditemukan: true,
-						id: p.id,
-						status: p.status,
-						lingkup: p.lingkup,
-						dibuat: p.dibuat,
-						diputus: p.diputus,
-					},
-				};
+				if (!p || p.jid !== jid) return JSON.stringify({ ditemukan: false });
+				return JSON.stringify({
+					ditemukan: true,
+					id: p.id,
+					status: p.status,
+					lingkup: p.lingkup,
+					dibuat: p.dibuat,
+					diputus: p.diputus,
+				});
 			}
 
 			const semua = daftarPermintaan('semua', 20).filter((p) => p.jid === jid);
-			return {
-				output: {
-					ditemukan: semua.length > 0,
-					daftar: semua.map((p) => ({
-						id: p.id,
-						status: p.status,
-						lingkup: p.lingkup,
-						dibuat: p.dibuat,
-					})),
-				},
-			};
+			return JSON.stringify({
+				ditemukan: semua.length > 0,
+				daftar: semua.map((p) => ({
+					id: p.id,
+					status: p.status,
+					lingkup: p.lingkup,
+					dibuat: p.dibuat,
+				})),
+			});
 		},
 	});
 }
@@ -205,19 +193,17 @@ export function daftarPermintaanTool() {
 		}),
 		async run({ data }) {
 			const daftar = daftarPermintaan(data.status ?? 'menunggu', data.batas ?? 10);
-			return {
-				output: {
-					jumlah: daftar.length,
-					daftar: daftar.map((p) => ({
-						id: p.id,
-						pengguna: samarkan(p.jid),
-						lingkup: p.lingkup,
-						alasan: p.alasan,
-						status: p.status,
-						dibuat: p.dibuat,
-					})),
-				},
-			};
+			return JSON.stringify({
+				jumlah: daftar.length,
+				daftar: daftar.map((p) => ({
+					id: p.id,
+					pengguna: samarkan(p.jid),
+					lingkup: p.lingkup,
+					alasan: p.alasan,
+					status: p.status,
+					dibuat: p.dibuat,
+				})),
+			});
 		},
 	});
 }
@@ -234,36 +220,32 @@ export function putuskanPermintaanTool(oleh: string) {
 		async run({ data }) {
 			const permintaan = ambilPermintaan(data.id);
 			if (!permintaan) {
-				return { output: { ditemukan: false, pesan: 'ID permintaan tidak ada.' } };
+				return JSON.stringify({ ditemukan: false, pesan: 'ID permintaan tidak ada.' });
 			}
 			if (permintaan.status !== 'menunggu') {
-				return {
-					output: {
-						ditemukan: true,
-						status: permintaan.status,
-						pesan: 'Permintaan ini sudah diputuskan sebelumnya; tidak ada yang diubah.',
-					},
-				};
+				return JSON.stringify({
+					ditemukan: true,
+					status: permintaan.status,
+					pesan: 'Permintaan ini sudah diputuskan sebelumnya; tidak ada yang diubah.',
+				});
 			}
 
 			if (data.keputusan === 'tolak') {
 				putuskanPermintaan(permintaan.id, 'ditolak', oleh);
-				return { output: { ditemukan: true, status: 'ditolak', id: permintaan.id } };
+				return JSON.stringify({ ditemukan: true, status: 'ditolak', id: permintaan.id });
 			}
 
 			const terhapus = terapkanPenghapusan(permintaan);
 			putuskanPermintaan(permintaan.id, 'disetujui', oleh);
 
-			return {
-				output: {
-					ditemukan: true,
-					status: 'disetujui',
-					id: permintaan.id,
-					pengguna: samarkan(permintaan.jid),
-					fakta_terhapus: terhapus.fakta,
-					arsip_terhapus: terhapus.arsip,
-				},
-			};
+			return JSON.stringify({
+				ditemukan: true,
+				status: 'disetujui',
+				id: permintaan.id,
+				pengguna: samarkan(permintaan.jid),
+				fakta_terhapus: terhapus.fakta,
+				arsip_terhapus: terhapus.arsip,
+			});
 		},
 	});
 }
@@ -279,18 +261,16 @@ export function lihatGalatTool() {
 		}),
 		async run({ data }) {
 			const daftar = daftarGalat(data.batas ?? 10, data.jam ?? 24);
-			return {
-				output: {
-					jumlah: daftar.length,
-					daftar: daftar.map((g) => ({
-						waktu: g.waktu,
-						sumber: g.sumber,
-						pesan: g.pesan,
-						ulangan: g.ulangan,
-						chat: g.jid ? samarkan(g.jid) : undefined,
-					})),
-				},
-			};
+			return JSON.stringify({
+				jumlah: daftar.length,
+				daftar: daftar.map((g) => ({
+					waktu: g.waktu,
+					sumber: g.sumber,
+					pesan: g.pesan,
+					ulangan: g.ulangan,
+					chat: g.jid ? samarkan(g.jid) : undefined,
+				})),
+			});
 		},
 	});
 }
@@ -305,10 +285,10 @@ export function kirimKeDevTool() {
 		}),
 		async run({ data }) {
 			if (!jidDev()) {
-				return { output: { terkirim: false, alasan: 'WA_DEV_NUMBER belum diisi di server.' } };
+				return JSON.stringify({ terkirim: false, alasan: 'WA_DEV_NUMBER belum diisi di server.' });
 			}
 			antreKeDev(data.pesan);
-			return { output: { terkirim: true, catatan: 'Masuk antrean; dikirim saat koneksi siap.' } };
+			return JSON.stringify({ terkirim: true, catatan: 'Masuk antrean; dikirim saat koneksi siap.' });
 		},
 	});
 }

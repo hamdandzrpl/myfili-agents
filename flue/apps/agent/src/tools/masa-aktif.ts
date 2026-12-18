@@ -12,13 +12,11 @@ import { masaAktifAktif } from '../masa-aktif/pengaturan.ts';
 // berbeda.
 
 function bukanDev() {
-	return {
-		output: {
-			ok: false,
-			kode: 'bukan_dev',
-			alasan: 'Tool ini hanya untuk pemilik bot.',
-		},
-	};
+	return JSON.stringify({
+		ok: false,
+		kode: 'bukan_dev',
+		alasan: 'Tool ini hanya untuk pemilik bot.',
+	});
 }
 
 export function statusMasaAktifTool(jid: string) {
@@ -30,23 +28,21 @@ export function statusMasaAktifTool(jid: string) {
 		async run() {
 			if (!devJid(jid)) return bukanDev();
 			const status = await statusMasaAktif();
-			return {
-				output: {
-					ok: status.aktif && !status.galat,
-					aktif: status.aktif,
-					project_id: status.id || null,
-					nama: status.nama,
-					tanggal_habis: status.data?.tanggal_habis ?? null,
-					sisa_hari: status.sisa_hari ?? null,
-					dari_salinan_terakhir: status.dari_cadangan ?? false,
-					titik_pengingat: status.titik,
-					jam_kirim: status.jam,
-					jumlah_penerima: status.jumlah_penerima,
-					...(status.galat ? { kode: status.galat.kode, alasan: status.galat.alasan } : {}),
-					catatan:
-						'Tanggal diubah di Google Sheet (kolom tanggal_habis), bukan lewat chat. Perubahan terbaca pada pemeriksaan berikutnya.',
-				},
-			};
+			return JSON.stringify({
+				ok: status.aktif && !status.galat,
+				aktif: status.aktif,
+				project_id: status.id || null,
+				nama: status.nama,
+				tanggal_habis: status.data?.tanggal_habis ?? null,
+				sisa_hari: status.sisa_hari ?? null,
+				dari_salinan_terakhir: status.dari_cadangan ?? false,
+				titik_pengingat: status.titik,
+				jam_kirim: status.jam,
+				jumlah_penerima: status.jumlah_penerima,
+				...(status.galat ? { kode: status.galat.kode, alasan: status.galat.alasan } : {}),
+				catatan:
+					'Tanggal diubah di Google Sheet (kolom tanggal_habis), bukan lewat chat. Perubahan terbaca pada pemeriksaan berikutnya.',
+			});
 		},
 	});
 }
@@ -60,26 +56,22 @@ export function cekMasaAktifTool(jid: string) {
 		async run() {
 			if (!devJid(jid)) return bukanDev();
 			if (!masaAktifAktif()) {
-				return {
-					output: {
-						ok: false,
-						kode: 'mati',
-						alasan: 'MASA_AKTIF_ENABLED belum dinyalakan di .env.',
-					},
-				};
+				return JSON.stringify({
+					ok: false,
+					kode: 'mati',
+					alasan: 'MASA_AKTIF_ENABLED belum dinyalakan di .env.',
+				});
 			}
 			const hasil = await periksaSekarang();
-			return {
-				output: {
-					ok: hasil.jalan,
-					diperiksa: true,
-					sisa_hari: hasil.sisa_hari ?? null,
-					terkirim_ke: hasil.terkirim ?? 0,
-					alasan: hasil.alasan ?? null,
-					dari_salinan_terakhir: hasil.dari_cadangan ?? false,
-					pesan: hasil.teks ?? null,
-				},
-			};
+			return JSON.stringify({
+				ok: hasil.jalan,
+				diperiksa: true,
+				sisa_hari: hasil.sisa_hari ?? null,
+				terkirim_ke: hasil.terkirim ?? 0,
+				alasan: hasil.alasan ?? null,
+				dari_salinan_terakhir: hasil.dari_cadangan ?? false,
+				pesan: hasil.teks ?? null,
+			});
 		},
 	});
 }

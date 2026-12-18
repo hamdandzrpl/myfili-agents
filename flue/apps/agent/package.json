@@ -13,9 +13,9 @@
     "start": "node boot.mjs"
   },
   "dependencies": {
-    "@earendil-works/pi-ai": "1.7.0",
-    "@flue/runtime": "2.3.1",
-    "@flue/sdk": "2.3.1",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@flue/runtime": "3.0.0-beta.4",
+    "@flue/sdk": "3.0.0-beta.4",
     "baileys": "6.7.24",
     "exceljs": "4.4.0",
     "hono": "^4.12.32",
@@ -25,8 +25,8 @@
     "valibot": "^1.1.0"
   },
   "devDependencies": {
-    "@flue/cli": "2.3.1",
-    "@flue/vite": "2.3.1",
+    "@flue/cli": "3.0.0-beta.4",
+    "@flue/vite": "3.0.0-beta.4",
     "@types/node": "^26.1.1",
     "vite": "^8.1.2"
   }

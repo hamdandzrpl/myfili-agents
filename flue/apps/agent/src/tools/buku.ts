@@ -59,14 +59,12 @@ import { tanggalWib } from '../waktu.ts';
 
 function galatBisnis(error: unknown) {
 	if (error instanceof BukuError) {
-		return {
-			output: {
-				ok: false,
-				kode: error.kode,
-				alasan: error.message,
-				...(error.rincian ?? {}),
-			},
-		};
+		return JSON.stringify({
+			ok: false,
+			kode: error.kode,
+			alasan: error.message,
+			...(error.rincian ?? {}),
+		});
 	}
 	throw error;
 }
@@ -208,22 +206,20 @@ export function aturUsahaTool(jid: string) {
 					const langkah = hasil.saldo
 						? 'Langkah berikutnya: catat pemasukan atau pengeluaran pertama.'
 						: 'Langkah berikutnya: tanyakan berapa uang di kas/bank sekarang, lalu catat lewat saldo_awal.';
-					return {
-						output: {
-							ok: true,
-							buku_baru: bukuBaru,
-							usaha_id: hasil.usahaId,
-							nama,
-							tipe_buku: tipe,
-							peran: 'pemilik',
-							jumlah_akun: hasil.seed.akun,
-							jumlah_kategori: hasil.seed.kategori,
-							kas_default: 'Kas (1101)',
-							saldo_awal: hasil.saldo?.nomor ?? null,
-							saldo_kas: hasil.saldo ? data.saldo_awal : null,
-							teks: `Buku "${nama}" siap dipakai dan sekarang aktif. ${saldoTeks} ${langkah}`,
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						buku_baru: bukuBaru,
+						usaha_id: hasil.usahaId,
+						nama,
+						tipe_buku: tipe,
+						peran: 'pemilik',
+						jumlah_akun: hasil.seed.akun,
+						jumlah_kategori: hasil.seed.kategori,
+						kas_default: 'Kas (1101)',
+						saldo_awal: hasil.saldo?.nomor ?? null,
+						saldo_kas: hasil.saldo ? data.saldo_awal : null,
+						teks: `Buku "${nama}" siap dipakai dan sekarang aktif. ${saldoTeks} ${langkah}`,
+					});
 				};
 
 				if (!akses.ada_usaha) {
@@ -302,24 +298,22 @@ export function aturUsahaTool(jid: string) {
 					});
 				});
 
-				return {
-					output: {
-						ok: true,
-						sudah_ada: true,
-						usaha_id: lama.id,
-						nama: baru.nama,
-						tipe_buku: baru.tipe_buku,
-						jenis_usaha: baru.jenis_usaha,
-						pkp: baru.pkp,
-						npwp: baru.npwp,
-						kas_default: 'Kas (1101)',
-						teks: `Profil buku "${baru.nama}" diperbarui.${
-							data.saldo_awal === undefined
-								? ''
-								: ' Saldo awal tidak diubah di sini; kalau belum pernah dicatat, pakai saldo_awal.'
-						}`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: true,
+					usaha_id: lama.id,
+					nama: baru.nama,
+					tipe_buku: baru.tipe_buku,
+					jenis_usaha: baru.jenis_usaha,
+					pkp: baru.pkp,
+					npwp: baru.npwp,
+					kas_default: 'Kas (1101)',
+					teks: `Profil buku "${baru.nama}" diperbarui.${
+						data.saldo_awal === undefined
+							? ''
+							: ' Saldo awal tidak diubah di sini; kalau belum pernah dicatat, pakai saldo_awal.'
+					}`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -341,14 +335,12 @@ export function daftarBukuTool(jid: string) {
 			try {
 				const milik = daftarBukuMilik(jid);
 				if (milik.length === 0) {
-					return {
-						output: {
-							ok: true,
-							jumlah: 0,
-							buku: [],
-							teks: 'Nomor ini belum punya buku.',
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						jumlah: 0,
+						buku: [],
+						teks: 'Nomor ini belum punya buku.',
+					});
 				}
 				const aktif = peranBuku(jid)?.usaha_id;
 				const buku = milik.map((b) => {
@@ -368,15 +360,13 @@ export function daftarBukuTool(jid: string) {
 							b.saldo_kas,
 						)}${b.aktif ? ' — *aktif*' : ''}`,
 				);
-				return {
-					output: {
-						ok: true,
-						jumlah: buku.length,
-						aktif: buku.find((b) => b.aktif)?.nama ?? null,
-						buku,
-						teks: `Buku nomor ini:\n${baris.join('\n')}`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					jumlah: buku.length,
+					aktif: buku.find((b) => b.aktif)?.nama ?? null,
+					buku,
+					teks: `Buku nomor ini:\n${baris.join('\n')}`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -403,16 +393,14 @@ export function pilihBukuTool(jid: string) {
 					throw new BukuError('belum_terdaftar', 'Nomor ini belum terdaftar di buku mana pun.');
 				}
 				const hasil = pilihBuku(jid, { nama: data.nama, id: data.id });
-				return {
-					output: {
-						ok: true,
-						usaha_id: hasil.usaha.id,
-						nama: hasil.usaha.nama,
-						tipe_buku: hasil.usaha.tipe_buku ?? 'usaha',
-						peran: hasil.peran,
-						teks: `Sekarang aktif buku "${hasil.usaha.nama}". Semua catatan dan laporan berikutnya memakai buku ini.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					usaha_id: hasil.usaha.id,
+					nama: hasil.usaha.nama,
+					tipe_buku: hasil.usaha.tipe_buku ?? 'usaha',
+					peran: hasil.peran,
+					teks: `Sekarang aktif buku "${hasil.usaha.nama}". Semua catatan dan laporan berikutnya memakai buku ini.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -468,19 +456,17 @@ function jawabSaldoMinus(
 	akun: { kode: string; nama: string },
 	tanggal: string,
 ) {
-	return {
-		output: {
-			ok: false,
-			kode: 'saldo_minus',
-			alasan: `Transaksi ini membuat saldo ${akun.nama} menjadi ${rupiah(
-				posisi.saldo_sesudah,
-			)} per ${tanggal}. Belum ada yang dicatat.`,
-			akun: { kode: akun.kode, nama: akun.nama },
-			saldo_sebelum: posisi.saldo_sebelum,
-			saldo_sesudah: posisi.saldo_sesudah,
-			butuh: ['izinkan_saldo_minus'],
-		},
-	};
+	return JSON.stringify({
+		ok: false,
+		kode: 'saldo_minus',
+		alasan: `Transaksi ini membuat saldo ${akun.nama} menjadi ${rupiah(
+			posisi.saldo_sesudah,
+		)} per ${tanggal}. Belum ada yang dicatat.`,
+		akun: { kode: akun.kode, nama: akun.nama },
+		saldo_sebelum: posisi.saldo_sebelum,
+		saldo_sesudah: posisi.saldo_sesudah,
+		butuh: ['izinkan_saldo_minus'],
+	});
 }
 
 function sudahAdaDuplikat(opsi: {
@@ -572,15 +558,13 @@ export function catatTransaksiTool(jid: string) {
 							keterangan,
 						});
 				if (duplikat && !data.izinkan_duplikat) {
-					return {
-						output: {
-							ok: false,
-							kode: 'duplikat',
-							alasan: `Transaksi yang sama sudah tercatat sebagai ${duplikat} pada tanggal itu.`,
-							transaksi: { nomor: duplikat },
-							butuh: ['izinkan_duplikat'],
-						},
-					};
+					return JSON.stringify({
+						ok: false,
+						kode: 'duplikat',
+						alasan: `Transaksi yang sama sudah tercatat sebagai ${duplikat} pada tanggal itu.`,
+						transaksi: { nomor: duplikat },
+						butuh: ['izinkan_duplikat'],
+					});
 				}
 
 				const baris =
@@ -632,33 +616,31 @@ export function catatTransaksiTool(jid: string) {
 						? saranSaldoAwal(pengguna.usaha_id)
 						: undefined;
 
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						nomor: hasil.jurnal.nomor,
-						id: hasil.jurnal.id,
-						tanggal,
-						jenis: data.jenis,
-						jumlah: data.jumlah,
-						akun_kas: { kode: akunKas.kode, nama: akunKas.nama },
-						kategori: {
-							nama: akunKategori.nama,
-							akun_kode: akunKategori.akun.kode,
-							akun_nama: akunKategori.akun.nama,
-						},
-						keterangan,
-						saldo_kas_sekarang: saldoSekarang.total,
-						saldo_kas_per_tanggal: saldoTanggal.total,
-						...(peringatan ? { peringatan } : {}),
-						...(saran ? { saran } : {}),
-						teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} ${hasil.jurnal.nomor}: ${
-							data.jenis
-						} ${rupiah(data.jumlah)} lewat ${akunKas.nama} untuk ${akunKategori.nama}. Saldo kas sekarang ${rupiah(
-							saldoSekarang.total,
-						)}.`,
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					nomor: hasil.jurnal.nomor,
+					id: hasil.jurnal.id,
+					tanggal,
+					jenis: data.jenis,
+					jumlah: data.jumlah,
+					akun_kas: { kode: akunKas.kode, nama: akunKas.nama },
+					kategori: {
+						nama: akunKategori.nama,
+						akun_kode: akunKategori.akun.kode,
+						akun_nama: akunKategori.akun.nama,
 					},
-				};
+					keterangan,
+					saldo_kas_sekarang: saldoSekarang.total,
+					saldo_kas_per_tanggal: saldoTanggal.total,
+					...(peringatan ? { peringatan } : {}),
+					...(saran ? { saran } : {}),
+					teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} ${hasil.jurnal.nomor}: ${
+						data.jenis
+					} ${rupiah(data.jumlah)} lewat ${akunKas.nama} untuk ${akunKategori.nama}. Saldo kas sekarang ${rupiah(
+						saldoSekarang.total,
+					)}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -716,22 +698,20 @@ export function catatPenjualanTool(jid: string) {
 				const lama = jurnalDenganKunci(pengguna.usaha_id, data.kunci_unik);
 				if (lama) {
 					const saldoSekarang = saldoKas(pengguna.usaha_id, tanggalWib());
-					return {
-						output: {
-							ok: true,
-							sudah_ada: true,
-							nomor: lama.nomor,
-							tanggal: lama.tanggal,
-							omzet,
-							hpp,
-							laba_kotor: omzet - hpp,
-							jumlah_baris: hpp > 0 ? 4 : 2,
-							saldo_kas_sekarang: saldoSekarang.total,
-							teks: `Sudah tercatat ${lama.nomor}: penjualan ${rupiah(omzet)}${
-								hpp > 0 ? ` dengan HPP ${rupiah(hpp)}` : ''
-							}. Saldo kas sekarang ${rupiah(saldoSekarang.total)}.`,
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						sudah_ada: true,
+						nomor: lama.nomor,
+						tanggal: lama.tanggal,
+						omzet,
+						hpp,
+						laba_kotor: omzet - hpp,
+						jumlah_baris: hpp > 0 ? 4 : 2,
+						saldo_kas_sekarang: saldoSekarang.total,
+						teks: `Sudah tercatat ${lama.nomor}: penjualan ${rupiah(omzet)}${
+							hpp > 0 ? ` dengan HPP ${rupiah(hpp)}` : ''
+						}. Saldo kas sekarang ${rupiah(saldoSekarang.total)}.`,
+					});
 				}
 
 				// Kategori pendapatan: default Penjualan. Akunnya wajib bertipe
@@ -859,50 +839,48 @@ export function catatPenjualanTool(jid: string) {
 
 				const saran = !hasil.sudah_ada ? saranSaldoAwal(pengguna.usaha_id) : undefined;
 
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						nomor: hasil.jurnal.nomor,
-						id: hasil.jurnal.id,
-						tanggal,
-						omzet,
-						hpp,
-						laba_kotor: omzet - hpp,
-						jumlah_baris: baris.length,
-						akun_kas: { kode: akunKas.kode, nama: akunKas.nama },
-						kategori: {
-							nama: kategori.kategori.nama,
-							akun_kode: akunPendapatan.kode,
-							akun_nama: akunPendapatan.nama,
-						},
-						...(akunPersediaan
-							? {
-									persediaan: {
-										kode: akunPersediaan.kode,
-										nama: akunPersediaan.nama,
-										berkurang: hpp,
-									},
-								}
-							: {}),
-						keterangan,
-						saldo_kas_sekarang: saldoSekarang.total,
-						saldo_kas_per_tanggal: saldoTanggal.total,
-						...(peringatan.length > 0 ? { peringatan } : {}),
-						...(saran ? { saran } : {}),
-						teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} ${
-							hasil.jurnal.nomor
-						}: penjualan ${rupiah(omzet)} lewat ${akunKas.nama} untuk ${
-							kategori.kategori.nama
-						}${
-							hpp > 0
-								? `, HPP ${rupiah(hpp)} mengurangi Persediaan`
-								: ', tanpa HPP'
-						}. Laba kotor ${rupiah(omzet - hpp)}. Saldo kas sekarang ${rupiah(
-							saldoSekarang.total,
-						)}.`,
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					nomor: hasil.jurnal.nomor,
+					id: hasil.jurnal.id,
+					tanggal,
+					omzet,
+					hpp,
+					laba_kotor: omzet - hpp,
+					jumlah_baris: baris.length,
+					akun_kas: { kode: akunKas.kode, nama: akunKas.nama },
+					kategori: {
+						nama: kategori.kategori.nama,
+						akun_kode: akunPendapatan.kode,
+						akun_nama: akunPendapatan.nama,
 					},
-				};
+					...(akunPersediaan
+						? {
+								persediaan: {
+									kode: akunPersediaan.kode,
+									nama: akunPersediaan.nama,
+									berkurang: hpp,
+								},
+							}
+						: {}),
+					keterangan,
+					saldo_kas_sekarang: saldoSekarang.total,
+					saldo_kas_per_tanggal: saldoTanggal.total,
+					...(peringatan.length > 0 ? { peringatan } : {}),
+					...(saran ? { saran } : {}),
+					teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} ${
+						hasil.jurnal.nomor
+					}: penjualan ${rupiah(omzet)} lewat ${akunKas.nama} untuk ${
+						kategori.kategori.nama
+					}${
+						hpp > 0
+							? `, HPP ${rupiah(hpp)} mengurangi Persediaan`
+							: ', tanpa HPP'
+					}. Laba kotor ${rupiah(omzet - hpp)}. Saldo kas sekarang ${rupiah(
+						saldoSekarang.total,
+					)}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -989,35 +967,33 @@ export function catatFakturTool(jid: string) {
 				const saldoKasSekarang = saldoKas(pengguna.usaha_id, tanggalWib()).total;
 				if (!hasil.sudah_ada) tandaiDashboard(pengguna.usaha_id, jid);
 
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						nomor: hasil.faktur.nomor,
-						nomor_jurnal: hasil.jurnal.nomor,
-						arah,
-						pihak: hasil.faktur.pihak,
-						jumlah: hasil.faktur.jumlah,
-						tanggal: hasil.faktur.tanggal,
-						tempo: hasil.faktur.tempo,
-						status: hasil.faktur.status,
-						kategori: {
-							nama: kategori.kategori.nama,
-							akun_kode: akunKategori.kode,
-							akun_nama: akunKategori.nama,
-						},
-						akun_kontra: { kode: akunKontra.kode, nama: akunKontra.nama },
-						saldo_kontra: saldoKontra,
-						saldo_kas_sekarang: saldoKasSekarang,
-						teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} faktur ${
-							hasil.faktur.nomor
-						} (${arah}): ${hasil.faktur.pihak} ${rupiah(hasil.faktur.jumlah)} untuk ${
-							kategori.kategori.nama
-						}${hasil.faktur.tempo ? `, tempo ${hasil.faktur.tempo}` : ''}. Kas belum berubah; ${
-							akunKontra.nama
-						} sekarang ${rupiah(saldoKontra)}.`,
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					nomor: hasil.faktur.nomor,
+					nomor_jurnal: hasil.jurnal.nomor,
+					arah,
+					pihak: hasil.faktur.pihak,
+					jumlah: hasil.faktur.jumlah,
+					tanggal: hasil.faktur.tanggal,
+					tempo: hasil.faktur.tempo,
+					status: hasil.faktur.status,
+					kategori: {
+						nama: kategori.kategori.nama,
+						akun_kode: akunKategori.kode,
+						akun_nama: akunKategori.nama,
 					},
-				};
+					akun_kontra: { kode: akunKontra.kode, nama: akunKontra.nama },
+					saldo_kontra: saldoKontra,
+					saldo_kas_sekarang: saldoKasSekarang,
+					teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} faktur ${
+						hasil.faktur.nomor
+					} (${arah}): ${hasil.faktur.pihak} ${rupiah(hasil.faktur.jumlah)} untuk ${
+						kategori.kategori.nama
+					}${hasil.faktur.tempo ? `, tempo ${hasil.faktur.tempo}` : ''}. Kas belum berubah; ${
+						akunKontra.nama
+					} sekarang ${rupiah(saldoKontra)}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1108,28 +1084,26 @@ export function catatPelunasanTool(jid: string) {
 
 				if (!hasil.sudah_ada) tandaiDashboard(pengguna.usaha_id, jid);
 
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						nomor: hasil.faktur.nomor,
-						nomor_jurnal: hasil.jurnal.nomor,
-						arah: hasil.faktur.arah,
-						pihak: hasil.faktur.pihak,
-						jumlah: hasil.faktur.jumlah,
-						tanggal,
-						status: hasil.faktur.status,
-						akun_kas: { kode: akunKas.kode, nama: akunKas.nama },
-						akun_kontra: { kode: akunKontra.kode, nama: akunKontra.nama },
-						saldo_kontra: saldoKontra,
-						saldo_kas_sekarang: saldoKasSekarang,
-						teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} pelunasan ${
-							hasil.faktur.nomor
-						}: ${rupiah(hasil.faktur.jumlah)} lewat ${akunKas.nama}. Faktur ${hasil.faktur.nomor} lunas; ${akunKontra.nama} sekarang ${rupiah(
-							saldoKontra,
-						)}. Saldo kas ${rupiah(saldoKasSekarang)}.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					nomor: hasil.faktur.nomor,
+					nomor_jurnal: hasil.jurnal.nomor,
+					arah: hasil.faktur.arah,
+					pihak: hasil.faktur.pihak,
+					jumlah: hasil.faktur.jumlah,
+					tanggal,
+					status: hasil.faktur.status,
+					akun_kas: { kode: akunKas.kode, nama: akunKas.nama },
+					akun_kontra: { kode: akunKontra.kode, nama: akunKontra.nama },
+					saldo_kontra: saldoKontra,
+					saldo_kas_sekarang: saldoKasSekarang,
+					teks: `${hasil.sudah_ada ? 'Sudah tercatat' : 'Tercatat'} pelunasan ${
+						hasil.faktur.nomor
+					}: ${rupiah(hasil.faktur.jumlah)} lewat ${akunKas.nama}. Faktur ${hasil.faktur.nomor} lunas; ${akunKontra.nama} sekarang ${rupiah(
+						saldoKontra,
+					)}. Saldo kas ${rupiah(saldoKasSekarang)}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1217,22 +1191,20 @@ export function koreksiTransaksiTool(jid: string) {
 				// Koreksi menulis jurnal baru, jadi ada perubahan angka.
 				tandaiDashboard(pengguna.usaha_id, jid);
 
-				return {
-					output: {
-						ok: true,
-						lama: { nomor: hasil.lama.nomor, tanggal: hasil.lama.tanggal, jumlah: totalJurnal(hasil.lama.id) },
-						pembalik: { nomor: hasil.pembalik.nomor, tanggal: hasil.pembalik.tanggal },
-						baru: {
-							nomor: hasil.baru.nomor,
-							tanggal: hasil.baru.tanggal,
-							jumlah: totalJurnal(hasil.baru.id),
-						},
-						saldo_kas_sekarang: saldo.total,
-						teks: `Transaksi ${hasil.lama.nomor} dibatalkan dengan jurnal pembalik ${hasil.pembalik.nomor}, lalu dicatat entri baru ${hasil.baru.nomor}. Saldo kas sekarang ${rupiah(
-							saldo.total,
-						)}.`,
+				return JSON.stringify({
+					ok: true,
+					lama: { nomor: hasil.lama.nomor, tanggal: hasil.lama.tanggal, jumlah: totalJurnal(hasil.lama.id) },
+					pembalik: { nomor: hasil.pembalik.nomor, tanggal: hasil.pembalik.tanggal },
+					baru: {
+						nomor: hasil.baru.nomor,
+						tanggal: hasil.baru.tanggal,
+						jumlah: totalJurnal(hasil.baru.id),
 					},
-				};
+					saldo_kas_sekarang: saldo.total,
+					teks: `Transaksi ${hasil.lama.nomor} dibatalkan dengan jurnal pembalik ${hasil.pembalik.nomor}, lalu dicatat entri baru ${hasil.baru.nomor}. Saldo kas sekarang ${rupiah(
+						saldo.total,
+					)}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1259,7 +1231,7 @@ export function saldoKasTool(jid: string) {
 					pengguna.usaha_id,
 					data.tanggal ? tanggalAtauHariIni(data.tanggal) : tanggalWib(),
 				);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1279,7 +1251,7 @@ export function rekapHarianTool(jid: string) {
 			try {
 				const pengguna = konteksKeuangan(jid);
 				const hasil = rekapHarian(pengguna.usaha_id, tanggalAtauHariIni(data.tanggal));
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1301,7 +1273,7 @@ export function rekapPeriodeTool(jid: string) {
 				const pengguna = konteksKeuangan(jid);
 				const r = rentangAtauBulanIni(data.dari, data.sampai);
 				const hasil = rekapPeriode(pengguna.usaha_id, r.dari, r.sampai);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1323,7 +1295,7 @@ export function labaRugiTool(jid: string) {
 				const pengguna = konteksKeuangan(jid);
 				const r = rentangAtauBulanIni(data.dari, data.sampai);
 				const hasil = labaRugi(pengguna.usaha_id, r.dari, r.sampai);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1343,7 +1315,7 @@ export function neracaTool(jid: string) {
 			try {
 				const pengguna = konteksKeuangan(jid);
 				const hasil = neraca(pengguna.usaha_id, tanggalAtauHariIni(data.tanggal));
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1365,7 +1337,7 @@ export function arusKasTool(jid: string) {
 				const pengguna = konteksKeuangan(jid);
 				const r = rentangAtauBulanIni(data.dari, data.sampai);
 				const hasil = arusKas(pengguna.usaha_id, r.dari, r.sampai);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1399,7 +1371,7 @@ export function cariTransaksiTool(jid: string) {
 					teks: data.teks,
 					batas: data.batas,
 				});
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1487,19 +1459,17 @@ export function eksporLaporanTool(jid: string) {
 					teks: `${hasil.dokumen.judul} ${hasil.dokumen.periode}`,
 				});
 
-				return {
-					output: {
-						ok: true,
-						jenis: data.jenis,
-						format: data.format,
-						nama_berkas: hasil.berkas.nama,
-						ukuran: hasil.berkas.ukuran,
-						jumlah_baris: hasil.jumlah_baris,
-						antrean_id: antrean.id,
-						ringkasan: hasil.dokumen.ringkasan.map((x) => ({ label: x.label, nilai: x.nilai })),
-						teks: `${hasil.teks} Nama berkasnya ${hasil.berkas.nama}.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					jenis: data.jenis,
+					format: data.format,
+					nama_berkas: hasil.berkas.nama,
+					ukuran: hasil.berkas.ukuran,
+					jumlah_baris: hasil.jumlah_baris,
+					antrean_id: antrean.id,
+					ringkasan: hasil.dokumen.ringkasan.map((x) => ({ label: x.label, nilai: x.nilai })),
+					teks: `${hasil.teks} Nama berkasnya ${hasil.berkas.nama}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}

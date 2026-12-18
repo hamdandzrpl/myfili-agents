@@ -92,10 +92,13 @@ export function modelSpec(): string {
 //
 //   CUSTOM_KOMPAKSI_RESERVE   sisa ruang sebelum meringkas (token)
 //   CUSTOM_KOMPAKSI_SIMPAN    token riwayat terbaru yang tetap utuh
-//   CUSTOM_KOMPAKSI_MODEL     model peringkas, format "provider/model"
 //
-// Dokumentasi: flue docs read reference/agent-hooks-api (CompactionConfig).
-export function opsiModel(): { compaction?: { reserveTokens?: number; keepRecentTokens?: number; model?: string } } {
+// CATATAN Flue 3: memilih model peringkas sudah tidak didukung framework.
+// Kompaksi selalu memakai model agent sendiri, jadi CUSTOM_KOMPAKSI_MODEL
+// tidak lagi berpengaruh (disebut sekali di log boot oleh status.ts).
+//
+// Dokumentasi: flue docs read reference/agent-hooks-api (CompactionPolicy).
+export function opsiModel(): { compaction?: { reserveTokens?: number; keepRecentTokens?: number } } {
 	const angka = (nilai: string | undefined, min: number, maks: number): number | undefined => {
 		const n = Number(nilai?.trim());
 		if (!nilai || !Number.isFinite(n)) return undefined;
@@ -106,18 +109,15 @@ export function opsiModel(): { compaction?: { reserveTokens?: number; keepRecent
 
 	const reserve = angka(process.env.CUSTOM_KOMPAKSI_RESERVE, 1024, 100000);
 	const simpan = angka(process.env.CUSTOM_KOMPAKSI_SIMPAN, 1024, 100000);
-	const peringkas = process.env.CUSTOM_KOMPAKSI_MODEL?.trim();
 
-	if (reserve === undefined && simpan === undefined && !peringkas) return {};
+	if (reserve === undefined && simpan === undefined) return {};
 
-	const compaction: { reserveTokens?: number; keepRecentTokens?: number; model?: string } = {};
+	const compaction: { reserveTokens?: number; keepRecentTokens?: number } = {};
 	if (reserve !== undefined) compaction.reserveTokens = reserve;
 	if (simpan !== undefined) compaction.keepRecentTokens = simpan;
-	if (peringkas) compaction.model = peringkas;
 
 	console.log(
-		`[model] kompaksi diatur: reserve=${reserve ?? 'bawaan'}, simpan=${simpan ?? 'bawaan'}` +
-			(peringkas ? `, peringkas=${peringkas}` : ''),
+		`[model] kompaksi diatur: reserve=${reserve ?? 'bawaan'}, simpan=${simpan ?? 'bawaan'}`,
 	);
 	return { compaction };
 }

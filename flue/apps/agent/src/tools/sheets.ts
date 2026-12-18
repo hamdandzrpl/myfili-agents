@@ -36,22 +36,20 @@ import { tabData, tabStatus } from '../buku/sheets/tab.ts';
 
 function galat(error: unknown) {
 	if (error instanceof BukuError) {
-		return { output: { ok: false, kode: error.kode, alasan: error.message, ...(error.rincian ?? {}) } };
+		return JSON.stringify({ ok: false, kode: error.kode, alasan: error.message, ...(error.rincian ?? {}) });
 	}
 	if (error instanceof SheetsError) {
-		return { output: { ok: false, kode: error.kode, alasan: error.message, ...(error.rincian ?? {}) } };
+		return JSON.stringify({ ok: false, kode: error.kode, alasan: error.message, ...(error.rincian ?? {}) });
 	}
 	throw error;
 }
 
 function bukanPemilik() {
-	return {
-		output: {
-			ok: false,
-			kode: 'tidak_berhak',
-			alasan: 'Sinkron Google Sheets dan pemulihan hanya untuk pemilik buku.',
-		},
-	};
+	return JSON.stringify({
+		ok: false,
+		kode: 'tidak_berhak',
+		alasan: 'Sinkron Google Sheets dan pemulihan hanya untuk pemilik buku.',
+	});
 }
 
 export function statusSheetsTool(jid: string) {
@@ -107,23 +105,21 @@ export function statusSheetsTool(jid: string) {
 					`Sinkron terakhir: ${terakhir ?? 'belum pernah'}`,
 				];
 
-				return {
-					output: {
-						ok: true,
-						aktif,
-						url: url ?? null,
-						terakhir_sinkron: terakhir ?? null,
-						jeda_menit: jedaMenitSheets(),
-						kredensial,
-						tab_buku: { data: tabData(usahaId), status: tabStatus(usahaId) },
-						tujuan_spreadsheet: {
-							id_pemilik: idPemilik ?? null,
-							folder_id: folder ?? null,
-							catatan: tujuan,
-						},
-						teks: baris.join('\n'),
+				return JSON.stringify({
+					ok: true,
+					aktif,
+					url: url ?? null,
+					terakhir_sinkron: terakhir ?? null,
+					jeda_menit: jedaMenitSheets(),
+					kredensial,
+					tab_buku: { data: tabData(usahaId), status: tabStatus(usahaId) },
+					tujuan_spreadsheet: {
+						id_pemilik: idPemilik ?? null,
+						folder_id: folder ?? null,
+						catatan: tujuan,
 					},
-				};
+					teks: baris.join('\n'),
+				});
 			} catch (error) {
 				return galat(error);
 			}
@@ -152,13 +148,11 @@ export function sinkronSheetsTool(jid: string) {
 				// nomor ini tidak terdaftar atau bukan pemilik di buku mana pun.
 				konteksPemilik(jid);
 				if (!sheetsAktif()) {
-					return {
-						output: {
-							ok: false,
-							kode: 'mati',
-							alasan: 'Sinkron Sheets dimatikan. Set BUKU_SHEETS=true di .env lalu restart server.',
-						},
-					};
+					return JSON.stringify({
+						ok: false,
+						kode: 'mati',
+						alasan: 'Sinkron Sheets dimatikan. Set BUKU_SHEETS=true di .env lalu restart server.',
+					});
 				}
 
 				// Sinkron manual menyamakan diri dengan job otomatis: SATU
@@ -192,24 +186,22 @@ export function sinkronSheetsTool(jid: string) {
 					return `${label}: ${h.baris_data} baris data, ${h.baris_buku} baris buku -> ${h.url}`;
 				});
 
-				return {
-					output: {
-						ok: hasil.every((h) => h.ok),
-						jumlah: hasil.length,
-						jumlah_gagal: hasil.filter((h) => !h.ok).length,
-						hasil: hasil.map((h) => ({
-							usaha_id: h.usaha_id,
-							nama: nama.get(h.usaha_id) ?? null,
-							ok: h.ok,
-							dilewati: h.dilewati === true,
-							kode: h.kode ?? null,
-							url: h.url ?? null,
-							baris_data: h.baris_data ?? null,
-							terakhir: h.terakhir ?? null,
-						})),
-						teks: baris.join('\n'),
-					},
-				};
+				return JSON.stringify({
+					ok: hasil.every((h) => h.ok),
+					jumlah: hasil.length,
+					jumlah_gagal: hasil.filter((h) => !h.ok).length,
+					hasil: hasil.map((h) => ({
+						usaha_id: h.usaha_id,
+						nama: nama.get(h.usaha_id) ?? null,
+						ok: h.ok,
+						dilewati: h.dilewati === true,
+						kode: h.kode ?? null,
+						url: h.url ?? null,
+						baris_data: h.baris_data ?? null,
+						terakhir: h.terakhir ?? null,
+					})),
+					teks: baris.join('\n'),
+				});
 			} catch (error) {
 				return galat(error);
 			}
@@ -227,15 +219,13 @@ export function pratinjauPulihSheetsTool(jid: string) {
 			try {
 				const pengguna = konteksPemilik(jid);
 				const hasil = await pratinjauPulihSheet(pengguna.usaha_id);
-				if (!hasil.ok) return { output: hasil };
-				return {
-					output: {
-						...hasil,
-						catatan: hasil.lebih_tua
-							? 'PERHATIAN: sheet lebih tua daripada data server. Pemulihan akan menolak kecuali diminta paksa.'
-							: 'Sheet sama atau lebih baru daripada data server.',
-					},
-				};
+				if (!hasil.ok) return JSON.stringify(hasil);
+				return JSON.stringify({
+					...hasil,
+					catatan: hasil.lebih_tua
+						? 'PERHATIAN: sheet lebih tua daripada data server. Pemulihan akan menolak kecuali diminta paksa.'
+						: 'Sheet sama atau lebih baru daripada data server.',
+				});
 			} catch (error) {
 				return galat(error);
 			}
@@ -262,20 +252,18 @@ export function pulihkanDariSheetsTool(jid: string) {
 			try {
 				const pengguna = konteksPemilik(jid);
 				if (adaRencanaPulihSheet()) {
-					return {
-						output: {
-							ok: false,
-							kode: 'sudah_ada_rencana',
-							alasan:
-								'Sudah ada rencana pemulihan yang menunggu restart. Restart server dulu, atau batalkan dengan menghapus data/restore-sheets/rencana.json.',
-						},
-					};
+					return JSON.stringify({
+						ok: false,
+						kode: 'sudah_ada_rencana',
+						alasan:
+							'Sudah ada rencana pemulihan yang menunggu restart. Restart server dulu, atau batalkan dengan menghapus data/restore-sheets/rencana.json.',
+					});
 				}
 
 				const hasil = await terapkanPulihSheet(await bukuDiSpreadsheet(pengguna.usaha_id), {
 					paksa: data.paksa === true,
 				});
-				if (!hasil.ok) return { output: hasil };
+				if (!hasil.ok) return JSON.stringify(hasil);
 				const jumlahBuku = hasil.usaha_ids?.length ?? 1;
 				const catatanBuku =
 					jumlahBuku > 1
@@ -293,16 +281,14 @@ export function pulihkanDariSheetsTool(jid: string) {
 								.map((d) => `${d.usaha_id} (${d.kode})`)
 								.join(', ')}.`
 						: '';
-				return {
-					output: {
-						...hasil,
-						catatan:
-							'Database baru sudah disiapkan dan sidiknya cocok. Belum ada data yang ditukar. Minta pemilik me-restart server; saat boot, database lama disimpan ke pembukuan.sebelum-pulih-<waktu>.db dan yang baru dipakai.' +
-							catatanBuku +
-							catatanDibuang +
-							catatanDilewati,
-					},
-				};
+				return JSON.stringify({
+					...hasil,
+					catatan:
+						'Database baru sudah disiapkan dan sidiknya cocok. Belum ada data yang ditukar. Minta pemilik me-restart server; saat boot, database lama disimpan ke pembukuan.sebelum-pulih-<waktu>.db dan yang baru dipakai.' +
+						catatanBuku +
+						catatanDibuang +
+						catatanDilewati,
+				});
 			} catch (error) {
 				return galat(error);
 			}
@@ -339,13 +325,11 @@ export function rapikanSheetsTool(jid: string) {
 				const usahaId = pengguna.usaha_id;
 
 				if (!sheetsAktif()) {
-					return {
-						output: {
-							ok: false,
-							kode: 'mati',
-							alasan: 'Sinkron Sheets dimatikan. Set BUKU_SHEETS=true di .env lalu restart server.',
-						},
-					};
+					return JSON.stringify({
+						ok: false,
+						kode: 'mati',
+						alasan: 'Sinkron Sheets dimatikan. Set BUKU_SHEETS=true di .env lalu restart server.',
+					});
 				}
 
 				if (aksi === 'periksa') {
@@ -364,12 +348,12 @@ export function rapikanSheetsTool(jid: string) {
 						...(k.tab_lain.length > 0 ? [`Tab lain (bukan milik bot): ${k.tab_lain.join(', ')}`] : []),
 						...k.catatan,
 					];
-					return { output: { ...k, teks: baris.join('\n') } };
+					return JSON.stringify({ ...k, teks: baris.join('\n') });
 				}
 
 				if (aksi === 'bangun_ulang_daftar') {
 					const hasil = await bangunUlangDaftar(usahaId);
-					return { output: hasil };
+					return JSON.stringify(hasil);
 				}
 
 				if (aksi === 'arsipkan_yatim') {
@@ -377,7 +361,7 @@ export function rapikanSheetsTool(jid: string) {
 						konfirmasi: data.konfirmasi === true,
 						usaha_ids: data.usaha_ids,
 					});
-					return { output: hasil };
+					return JSON.stringify(hasil);
 				}
 
 				if (aksi === 'pulihkan_yatim') {
@@ -385,11 +369,11 @@ export function rapikanSheetsTool(jid: string) {
 						konfirmasi: data.konfirmasi === true,
 						usaha_ids: data.usaha_ids,
 					});
-					return { output: hasil };
+					return JSON.stringify(hasil);
 				}
 
 				const hasil = lupakanSpreadsheet(usahaId, { konfirmasi: data.konfirmasi === true });
-				return { output: hasil };
+				return JSON.stringify(hasil);
 			} catch (error) {
 				return galat(error);
 			}

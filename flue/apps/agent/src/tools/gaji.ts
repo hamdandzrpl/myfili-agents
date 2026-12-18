@@ -53,14 +53,12 @@ import { tanggalWib } from '../waktu.ts';
 
 function galatBisnis(error: unknown) {
 	if (error instanceof BukuError) {
-		return {
-			output: {
-				ok: false,
-				kode: error.kode,
-				alasan: error.message,
-				...(error.rincian ?? {}),
-			},
-		};
+		return JSON.stringify({
+			ok: false,
+			kode: error.kode,
+			alasan: error.message,
+			...(error.rincian ?? {}),
+		});
 	}
 	throw error;
 }
@@ -146,18 +144,16 @@ export function tambahKaryawanTool(jid: string) {
 					status_ptkp: data.status_ptkp,
 					rekening: data.rekening,
 				});
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						id: hasil.karyawan.id,
-						nama: hasil.karyawan.nama,
-						gaji_pokok: hasil.karyawan.gaji_pokok,
-						tunjangan_tetap: hasil.karyawan.tunjangan_tetap,
-						punya_nomor: Boolean(hasil.karyawan.jid),
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					id: hasil.karyawan.id,
+					nama: hasil.karyawan.nama,
+					gaji_pokok: hasil.karyawan.gaji_pokok,
+					tunjangan_tetap: hasil.karyawan.tunjangan_tetap,
+					punya_nomor: Boolean(hasil.karyawan.jid),
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -189,17 +185,15 @@ export function ubahKaryawanTool(jid: string) {
 			try {
 				const pengguna = konteksPemilik(jid);
 				const hasil = ubahKaryawan(pengguna.usaha_id, jid, data);
-				return {
-					output: {
-						ok: true,
-						id: hasil.karyawan.id,
-						nama: hasil.karyawan.nama,
-						gaji_pokok: hasil.karyawan.gaji_pokok,
-						kena_bpjs: Number(hasil.karyawan.kena_bpjs ?? 1) !== 0,
-						aktif: Boolean(hasil.karyawan.aktif),
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					id: hasil.karyawan.id,
+					nama: hasil.karyawan.nama,
+					gaji_pokok: hasil.karyawan.gaji_pokok,
+					kena_bpjs: Number(hasil.karyawan.kena_bpjs ?? 1) !== 0,
+					aktif: Boolean(hasil.karyawan.aktif),
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -217,7 +211,7 @@ export function daftarKaryawanTool(jid: string) {
 			try {
 				const pengguna = konteksKeuangan(jid);
 				const hasil = ringkasKaryawan(pengguna.usaha_id);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -285,14 +279,12 @@ export function tambahKaryawanBatchTool(jid: string) {
 					data.karyawan as MasukanKaryawan[],
 					{ konfirmasi_timpa: data.konfirmasi_timpa === true },
 				);
-				return {
-					output: {
-						ok: true,
-						...ringkasBatch(hasil),
-						karyawan: hasil.karyawan,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					...ringkasBatch(hasil),
+					karyawan: hasil.karyawan,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -343,26 +335,24 @@ export function imporKaryawanTool(jid: string) {
 						(n, b) => n + (b.tunjangan_tetap ?? 0),
 						0,
 					);
-					return {
-						output: {
-							ok: true,
-							pratinjau: true,
-							tersimpan: false,
-							...dasar,
-							karyawan: tabel.baris,
-							jumlah_konflik: konflik.length,
-							konflik,
-							total_gaji_pokok: totalPokok,
-							total_tunjangan: totalTunjangan,
-							teks: `${tabel.teks}\nTotal gaji pokok ${rupiah(totalPokok)}, total tunjangan ${rupiah(
-								totalTunjangan,
-							)}. ${
-								konflik.length > 0
-									? `Ada ${konflik.length} nama yang bentrok dengan data lama; minta konfirmasi dulu.`
-									: 'Tidak ada nama yang bentrok.'
-							} Belum ada yang disimpan — kirim ulang dengan simpan: true setelah user setuju.`,
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						pratinjau: true,
+						tersimpan: false,
+						...dasar,
+						karyawan: tabel.baris,
+						jumlah_konflik: konflik.length,
+						konflik,
+						total_gaji_pokok: totalPokok,
+						total_tunjangan: totalTunjangan,
+						teks: `${tabel.teks}\nTotal gaji pokok ${rupiah(totalPokok)}, total tunjangan ${rupiah(
+							totalTunjangan,
+						)}. ${
+							konflik.length > 0
+								? `Ada ${konflik.length} nama yang bentrok dengan data lama; minta konfirmasi dulu.`
+								: 'Tidak ada nama yang bentrok.'
+						} Belum ada yang disimpan — kirim ulang dengan simpan: true setelah user setuju.`,
+					});
 				}
 
 				if (tabel.baris.length === 0) {
@@ -379,17 +369,15 @@ export function imporKaryawanTool(jid: string) {
 					tabel.baris as MasukanKaryawan[],
 					{ konfirmasi_timpa: data.konfirmasi_timpa === true },
 				);
-				return {
-					output: {
-						ok: true,
-						pratinjau: false,
-						tersimpan: true,
-						...dasar,
-						...ringkasBatch(hasil),
-						karyawan: hasil.karyawan,
-						teks: `${tabel.teks}\n${hasil.teks}`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					pratinjau: false,
+					tersimpan: true,
+					...dasar,
+					...ringkasBatch(hasil),
+					karyawan: hasil.karyawan,
+					teks: `${tabel.teks}\n${hasil.teks}`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -477,17 +465,15 @@ export function catatAbsensiTool(jid: string) {
 						jam_keluar: data.jam_keluar,
 						simpan: data.simpan ?? !butuhPratinjau,
 					});
-					return {
-						output: {
-							ok: true,
-							pratinjau: !hasil.tersimpan,
-							tersimpan: hasil.tersimpan,
-							jumlah: hasil.jumlah,
-							per_status: hasil.per_status,
-							dilewati: hasil.dilewati,
-							teks: hasil.teks,
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						pratinjau: !hasil.tersimpan,
+						tersimpan: hasil.tersimpan,
+						jumlah: hasil.jumlah,
+						per_status: hasil.per_status,
+						dilewati: hasil.dilewati,
+						teks: hasil.teks,
+					});
 				}
 
 				if (daftarNama.length !== 1) {
@@ -512,15 +498,13 @@ export function catatAbsensiTool(jid: string) {
 					lembur_menit: data.lembur_menit,
 					catatan: data.catatan,
 				});
-				return {
-					output: {
-						ok: true,
-						karyawan: hasil.karyawan.nama,
-						jumlah: hasil.jumlah,
-						tanggal: hasil.tanggal,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					karyawan: hasil.karyawan.nama,
+					jumlah: hasil.jumlah,
+					tanggal: hasil.tanggal,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -549,14 +533,12 @@ export function catatLemburTool(jid: string) {
 					tanggal: validasiTanggal(data.tanggal),
 					jam: data.jam,
 				});
-				return {
-					output: {
-						ok: true,
-						karyawan: hasil.karyawan.nama,
-						tanggal: hasil.tanggal,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					karyawan: hasil.karyawan.nama,
+					tanggal: hasil.tanggal,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -593,17 +575,15 @@ export function catatPinjamanTool(jid: string) {
 					tanggal: data.tanggal,
 					keterangan: data.keterangan,
 				});
-				return {
-					output: {
-						ok: true,
-						id: hasil.pinjaman.id,
-						karyawan: karyawan.nama,
-						pokok: hasil.pinjaman.pokok,
-						sisa: hasil.pinjaman.sisa,
-						cicilan_per_bulan: hasil.pinjaman.cicilan_per_bulan,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					id: hasil.pinjaman.id,
+					karyawan: karyawan.nama,
+					pokok: hasil.pinjaman.pokok,
+					sisa: hasil.pinjaman.sisa,
+					cicilan_per_bulan: hasil.pinjaman.cicilan_per_bulan,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -641,69 +621,65 @@ export function jalankanGajiTool(jid: string) {
 				const sudah = payrollPeriode(pengguna.usaha_id, periode);
 				if (sudah) {
 					const baris = barisPayroll(sudah.id);
-					return {
-						output: {
-							ok: true,
-							periode,
-							sudah_final: true,
-							nomor: sudah.nomor,
-							total_bruto: sudah.total_bruto,
-							total_neto: sudah.total_neto,
-							baris: baris.map((b) => ({
-								nama: b.nama,
-								bruto: b.bruto,
-								neto: b.neto,
-								pph21: b.pph21,
-								bpjs_karyawan: b.bpjs_karyawan,
-							})),
-							teks: `Gaji ${bulanPanjang(periode)} sudah difinalkan sebagai ${
-								sudah.nomor
-							}. Bruto ${rupiah(sudah.total_bruto)}, neto ${rupiah(
-								sudah.total_neto,
-							)}. Gaji final tidak dihitung ulang.`,
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						periode,
+						sudah_final: true,
+						nomor: sudah.nomor,
+						total_bruto: sudah.total_bruto,
+						total_neto: sudah.total_neto,
+						baris: baris.map((b) => ({
+							nama: b.nama,
+							bruto: b.bruto,
+							neto: b.neto,
+							pph21: b.pph21,
+							bpjs_karyawan: b.bpjs_karyawan,
+						})),
+						teks: `Gaji ${bulanPanjang(periode)} sudah difinalkan sebagai ${
+							sudah.nomor
+						}. Bruto ${rupiah(sudah.total_bruto)}, neto ${rupiah(
+							sudah.total_neto,
+						)}. Gaji final tidak dihitung ulang.`,
+					});
 				}
 
 				const hasil = hitungGaji({ usahaId: pengguna.usaha_id, periode, penyesuaian });
-				return {
-					output: {
-						ok: true,
-						periode: hasil.periode,
-						sudah_final: false,
-						hari_kerja: hasil.hari_kerja,
-						baris: hasil.baris.map((b) => ({
-							nama: b.nama,
-							tipe: b.tipe,
-							hari_hadir: b.hari_hadir,
-							hari_alfa: b.hari_alfa,
-							jam_lembur: b.jam_lembur,
-							jam_kerja: b.jam_kerja,
-							gaji_pokok: b.gaji_pokok,
-							tunjangan: b.tunjangan,
-							tunjangan_harian: b.tunjangan_harian,
-							lembur: b.lembur,
-							bruto: b.bruto,
-							potongan_absensi: b.potongan_absensi,
-							pinjaman: b.pinjaman,
-							bpjs_karyawan: b.bpjs_karyawan,
-							pph21: b.pph21,
-							potongan_lain: b.potongan_lain,
-							neto: b.neto,
-							rincian: b.rincian,
-							catatan: b.catatan,
-						})),
-						total_bruto: hasil.total_bruto,
-						total_potongan: hasil.total_potongan,
-						total_neto: hasil.total_neto,
-						total_bpjs_pemberi: hasil.total_bpjs_pemberi,
-						anomali: hasil.anomali,
-						...(tidak_dikenal.length > 0 ? { penyesuaian_tidak_dikenal: tidak_dikenal } : {}),
-						catatan_estimasi:
-							'BPJS dan PPh 21 adalah estimasi, bukan hitungan resmi dan bukan bukti kepatuhan pajak.',
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					periode: hasil.periode,
+					sudah_final: false,
+					hari_kerja: hasil.hari_kerja,
+					baris: hasil.baris.map((b) => ({
+						nama: b.nama,
+						tipe: b.tipe,
+						hari_hadir: b.hari_hadir,
+						hari_alfa: b.hari_alfa,
+						jam_lembur: b.jam_lembur,
+						jam_kerja: b.jam_kerja,
+						gaji_pokok: b.gaji_pokok,
+						tunjangan: b.tunjangan,
+						tunjangan_harian: b.tunjangan_harian,
+						lembur: b.lembur,
+						bruto: b.bruto,
+						potongan_absensi: b.potongan_absensi,
+						pinjaman: b.pinjaman,
+						bpjs_karyawan: b.bpjs_karyawan,
+						pph21: b.pph21,
+						potongan_lain: b.potongan_lain,
+						neto: b.neto,
+						rincian: b.rincian,
+						catatan: b.catatan,
+					})),
+					total_bruto: hasil.total_bruto,
+					total_potongan: hasil.total_potongan,
+					total_neto: hasil.total_neto,
+					total_bpjs_pemberi: hasil.total_bpjs_pemberi,
+					anomali: hasil.anomali,
+					...(tidak_dikenal.length > 0 ? { penyesuaian_tidak_dikenal: tidak_dikenal } : {}),
+					catatan_estimasi:
+						'BPJS dan PPh 21 adalah estimasi, bukan hitungan resmi dan bukan bukti kepatuhan pajak.',
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -749,17 +725,15 @@ export function aturGajiTool(jid: string) {
 					const n = Number(teks);
 					return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : bawaan;
 				};
-				return {
-					output: {
-						ok: true,
-						gaji_hari_kerja: angka('gaji_hari_kerja', 25),
-						gaji_batas_upah_bpjs: angka('gaji_batas_upah_bpjs', 10_000_000),
-						tunjangan_harian: angka('tunjangan_harian', 0),
-						teks: `Pengaturan gaji disimpan: ${isi
-							.map(([kunci, nilai]) => `${kunci} = ${nilai}`)
-							.join(', ')}. Angka baru berlaku di jalankan_gaji berikutnya.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					gaji_hari_kerja: angka('gaji_hari_kerja', 25),
+					gaji_batas_upah_bpjs: angka('gaji_batas_upah_bpjs', 10_000_000),
+					tunjangan_harian: angka('tunjangan_harian', 0),
+					teks: `Pengaturan gaji disimpan: ${isi
+						.map(([kunci, nilai]) => `${kunci} = ${nilai}`)
+						.join(', ')}. Angka baru berlaku di jalankan_gaji berikutnya.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -795,21 +769,19 @@ export function konfirmasiGajiTool(jid: string) {
 					periode,
 					penyesuaian,
 				});
-				return {
-					output: {
-						ok: true,
-						periode: hasil.payroll.periode,
-						nomor: hasil.payroll.nomor,
-						jurnal: hasil.jurnal.nomor,
-						jumlah_karyawan: hasil.baris.length,
-						total_bruto: hasil.payroll.total_bruto,
-						total_potongan: hasil.payroll.total_potongan,
-						total_neto: hasil.payroll.total_neto,
-						catatan_estimasi:
-							'BPJS dan PPh 21 adalah estimasi, bukan hitungan resmi dan bukan bukti kepatuhan pajak.',
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					periode: hasil.payroll.periode,
+					nomor: hasil.payroll.nomor,
+					jurnal: hasil.jurnal.nomor,
+					jumlah_karyawan: hasil.baris.length,
+					total_bruto: hasil.payroll.total_bruto,
+					total_potongan: hasil.payroll.total_potongan,
+					total_neto: hasil.payroll.total_neto,
+					catatan_estimasi:
+						'BPJS dan PPh 21 adalah estimasi, bukan hitungan resmi dan bukan bukti kepatuhan pajak.',
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -830,19 +802,17 @@ export function rekapGajiTool(jid: string) {
 				const pengguna = konteksKeuangan(jid);
 				const periode = periodeAtauBulanIni(data.periode);
 				const hasil = rekapGaji(pengguna.usaha_id, periode);
-				return {
-					output: {
-						ok: true,
-						periode: hasil.periode,
-						final: hasil.final,
-						nomor: hasil.nomor,
-						total_bruto: hasil.total_bruto,
-						total_potongan: hasil.total_potongan,
-						total_neto: hasil.total_neto,
-						baris: hasil.baris.map((b) => ({ nama: b.nama, neto: b.neto })),
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					periode: hasil.periode,
+					final: hasil.final,
+					nomor: hasil.nomor,
+					total_bruto: hasil.total_bruto,
+					total_potongan: hasil.total_potongan,
+					total_neto: hasil.total_neto,
+					baris: hasil.baris.map((b) => ({ nama: b.nama, neto: b.neto })),
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -893,19 +863,17 @@ export function eksporGajiTool(jid: string) {
 				});
 
 				const pratinjau = hasil.dokumen.judul.includes('PRATINJAU');
-				return {
-					output: {
-						ok: true,
-						periode,
-						final: !pratinjau,
-						pratinjau,
-						format,
-						nama_berkas: hasil.berkas.nama,
-						ukuran: hasil.berkas.ukuran,
-						antrean_id: antrean.id,
-						teks: `${hasil.teks} Nama berkasnya ${hasil.berkas.nama}.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					periode,
+					final: !pratinjau,
+					pratinjau,
+					format,
+					nama_berkas: hasil.berkas.nama,
+					ukuran: hasil.berkas.ukuran,
+					antrean_id: antrean.id,
+					teks: `${hasil.teks} Nama berkasnya ${hasil.berkas.nama}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -999,22 +967,20 @@ export function slipGajiTool(jid: string) {
 					teks: `Slip gaji ${karyawan.nama} â€” ${bulanPanjang(periode)}`,
 				});
 
-				return {
-					output: {
-						ok: true,
-						karyawan: karyawan.nama,
-						periode,
-						format,
-						nama_berkas: hasil.berkas.nama,
-						ukuran: hasil.berkas.ukuran,
-						antrean_id: antrean.id,
-						catatan_estimasi:
-							'BPJS dan PPh 21 di slip adalah estimasi, bukan hitungan resmi.',
-						teks: `Slip gaji ${karyawan.nama} ${bulanPanjang(periode)} siap (${
-							format.toUpperCase()
-						}). File ${hasil.berkas.nama} masuk antrean kirim.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					karyawan: karyawan.nama,
+					periode,
+					format,
+					nama_berkas: hasil.berkas.nama,
+					ukuran: hasil.berkas.ukuran,
+					antrean_id: antrean.id,
+					catatan_estimasi:
+						'BPJS dan PPh 21 di slip adalah estimasi, bukan hitungan resmi.',
+					teks: `Slip gaji ${karyawan.nama} ${bulanPanjang(periode)} siap (${
+						format.toUpperCase()
+					}). File ${hasil.berkas.nama} masuk antrean kirim.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1061,19 +1027,17 @@ export function kirimSlipTool(jid: string) {
 					teks: `Slip gaji ${bulanPanjang(periode)}`,
 				});
 
-				return {
-					output: {
-						ok: true,
-						karyawan: karyawan.nama,
-						periode,
-						format,
-						nama_berkas: hasil.berkas.nama,
-						antrean_id: antrean.id,
-						catatan_estimasi:
-							'BPJS dan PPh 21 di slip adalah estimasi, bukan hitungan resmi.',
-						teks: `Slip gaji ${karyawan.nama} ${bulanPanjang(periode)} masuk antrean kirim ke nomor karyawan yang sudah terverifikasi.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					karyawan: karyawan.nama,
+					periode,
+					format,
+					nama_berkas: hasil.berkas.nama,
+					antrean_id: antrean.id,
+					catatan_estimasi:
+						'BPJS dan PPh 21 di slip adalah estimasi, bukan hitungan resmi.',
+					teks: `Slip gaji ${karyawan.nama} ${bulanPanjang(periode)} masuk antrean kirim ke nomor karyawan yang sudah terverifikasi.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1165,19 +1129,17 @@ export function slipSayaTool(jid: string) {
 						neto: baris.baris.neto,
 						catatan: baris.baris.catatan ? baris.baris.catatan.split('; ').filter(Boolean) : [],
 					};
-					return {
-						output: {
-							ok: true,
-							periode,
-							nama: karyawan.nama,
-							bruto: baris.baris.bruto,
-							potongan: baris.baris.bruto - baris.baris.neto,
-							neto: baris.baris.neto,
-							catatan_estimasi:
-								'BPJS dan PPh 21 adalah estimasi, bukan hitungan resmi.',
-							teks: teksSlip(identitas, barisGaji),
-						},
-					};
+					return JSON.stringify({
+						ok: true,
+						periode,
+						nama: karyawan.nama,
+						bruto: baris.baris.bruto,
+						potongan: baris.baris.bruto - baris.baris.neto,
+						neto: baris.baris.neto,
+						catatan_estimasi:
+							'BPJS dan PPh 21 adalah estimasi, bukan hitungan resmi.',
+						teks: teksSlip(identitas, barisGaji),
+					});
 				}
 
 				const format = data.format;
@@ -1189,18 +1151,16 @@ export function slipSayaTool(jid: string) {
 					teks: `Slip gaji ${bulanPanjang(periode)}`,
 				});
 
-				return {
-					output: {
-						ok: true,
-						periode,
-						format,
-						nama_berkas: hasil.berkas.nama,
-						antrean_id: antrean.id,
-						catatan_estimasi:
-							'BPJS dan PPh 21 di slip adalah estimasi, bukan hitungan resmi.',
-						teks: `Slip gaji ${bulanPanjang(periode)} siap dan masuk antrean kirim ke chat ini.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					periode,
+					format,
+					nama_berkas: hasil.berkas.nama,
+					antrean_id: antrean.id,
+					catatan_estimasi:
+						'BPJS dan PPh 21 di slip adalah estimasi, bukan hitungan resmi.',
+					teks: `Slip gaji ${bulanPanjang(periode)} siap dan masuk antrean kirim ke chat ini.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1236,32 +1196,30 @@ export function pinjamanSayaTool(jid: string) {
 
 				const daftar = pinjamanAktif(karyawan.id);
 				const sisa = totalSisaPinjaman(karyawan.id);
-				return {
-					output: {
-						ok: true,
-						nama: karyawan.nama,
-						sisa_total: sisa,
-						jumlah_pinjaman: daftar.length,
-						pinjaman: daftar.map((p) => ({
-							tanggal: p.tanggal,
-							pokok: p.pokok,
-							sisa: p.sisa,
-							cicilan_per_bulan: p.cicilan_per_bulan,
-						})),
-						teks:
-							daftar.length === 0
-								? 'Tidak ada pinjaman aktif atas nama nomor ini.'
-								: [
-										`Sisa pinjaman: ${rupiah(sisa)}.`,
-										...daftar.map(
-											(p) =>
-												`- ${p.tanggal}: pokok ${rupiah(p.pokok)}, sisa ${rupiah(
-													p.sisa,
-												)}, cicilan ${rupiah(p.cicilan_per_bulan)} per bulan`,
-										),
-									].join('\n'),
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					nama: karyawan.nama,
+					sisa_total: sisa,
+					jumlah_pinjaman: daftar.length,
+					pinjaman: daftar.map((p) => ({
+						tanggal: p.tanggal,
+						pokok: p.pokok,
+						sisa: p.sisa,
+						cicilan_per_bulan: p.cicilan_per_bulan,
+					})),
+					teks:
+						daftar.length === 0
+							? 'Tidak ada pinjaman aktif atas nama nomor ini.'
+							: [
+									`Sisa pinjaman: ${rupiah(sisa)}.`,
+									...daftar.map(
+										(p) =>
+											`- ${p.tanggal}: pokok ${rupiah(p.pokok)}, sisa ${rupiah(
+												p.sisa,
+											)}, cicilan ${rupiah(p.cicilan_per_bulan)} per bulan`,
+									),
+								].join('\n'),
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -1290,32 +1248,28 @@ export function verifikasiKaryawanTool(jid: string) {
 
 				if (data.kode?.trim()) {
 					const hasil = verifikasiKode(pengguna.usaha_id, jid, data.kode);
-					return {
-						output: {
-							ok: hasil.berhasil,
-							terverifikasi: hasil.berhasil,
-							...(hasil.sisa_percobaan !== undefined
-								? { sisa_percobaan: hasil.sisa_percobaan }
-								: {}),
-							...(hasil.berhasil
-								? {}
-								: { kode: 'kode_tidak_cocok', alasan: hasil.teks }),
-							teks: hasil.teks,
-						},
-					};
+					return JSON.stringify({
+						ok: hasil.berhasil,
+						terverifikasi: hasil.berhasil,
+						...(hasil.sisa_percobaan !== undefined
+							? { sisa_percobaan: hasil.sisa_percobaan }
+							: {}),
+						...(hasil.berhasil
+							? {}
+							: { kode: 'kode_tidak_cocok', alasan: hasil.teks }),
+						teks: hasil.teks,
+					});
 				}
 
 				const { kode, hasil } = buatKodeVerifikasi(pengguna.usaha_id, jid);
 				if (!hasil.terkirim || !kode) {
-					return {
-						output: {
-							ok: false,
-							kode: 'tunggu',
-							alasan: hasil.teks,
-							...(hasil.sisa_detik !== undefined ? { sisa_detik: hasil.sisa_detik } : {}),
-							teks: hasil.teks,
-						},
-					};
+					return JSON.stringify({
+						ok: false,
+						kode: 'tunggu',
+						alasan: hasil.teks,
+						...(hasil.sisa_detik !== undefined ? { sisa_detik: hasil.sisa_detik } : {}),
+						teks: hasil.teks,
+					});
 				}
 
 				// Kode dikirim lewat antrean yang sama dengan pesan lain. Kode
@@ -1323,14 +1277,12 @@ export function verifikasiKaryawanTool(jid: string) {
 				// melihatnya dan tidak bisa menyebutkannya di chat.
 				antreKirim(jid, `Kode verifikasi kamu: ${kode}\nBerlaku 48 jam. Jangan berikan kode ini ke siapa pun.`);
 
-				return {
-					output: {
-						ok: true,
-						terkirim: true,
-						kedaluwarsa: hasil.kedaluwarsa,
-						teks: 'Kode verifikasi sudah dikirim ke chat ini. Masukkan 6 angka dari pesan itu untuk menyelesaikan verifikasi.',
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					terkirim: true,
+					kedaluwarsa: hasil.kedaluwarsa,
+					teks: 'Kode verifikasi sudah dikirim ke chat ini. Masukkan 6 angka dari pesan itu untuk menyelesaikan verifikasi.',
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}

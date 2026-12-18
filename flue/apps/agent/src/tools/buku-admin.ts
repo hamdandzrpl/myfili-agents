@@ -53,14 +53,12 @@ import { tanggalWib } from '../waktu.ts';
 
 function galatBisnis(error: unknown) {
 	if (error instanceof BukuError) {
-		return {
-			output: {
-				ok: false,
-				kode: error.kode,
-				alasan: error.message,
-				...(error.rincian ?? {}),
-			},
-		};
+		return JSON.stringify({
+			ok: false,
+			kode: error.kode,
+			alasan: error.message,
+			...(error.rincian ?? {}),
+		});
 	}
 	throw error;
 }
@@ -91,7 +89,7 @@ export function lihatUsahaTool(jid: string) {
 			try {
 				const pengguna = konteksKeuangan(jid);
 				const hasil = lihatUsaha(pengguna);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -113,7 +111,7 @@ export function statusSetupTool(jid: string) {
 			try {
 				const pengguna = konteksKelola(jid);
 				const hasil = statusSetup(pengguna.usaha_id);
-				return { output: { ok: true, nama_usaha: pengguna.usaha.nama, ...hasil } };
+				return JSON.stringify({ ok: true, nama_usaha: pengguna.usaha.nama, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -143,16 +141,14 @@ export function tambahPenggunaTool(jid: string) {
 					peran: data.peran as PeranBuku,
 					nama: data.nama,
 				});
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						nomor: hasil.nomor,
-						peran: hasil.peran,
-						nama: hasil.nama,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					nomor: hasil.nomor,
+					peran: hasil.peran,
+					nama: hasil.nama,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -183,7 +179,7 @@ export function daftarPenggunaTool(jid: string) {
 								`${baris.length} nomor terdaftar:`,
 								...baris.map((b) => `- ${b.nomor}${b.nama ? ` ${b.nama}` : ''} (${b.peran})`),
 							].join('\n');
-				return { output: { ok: true, jumlah: baris.length, pengguna: baris, teks } };
+				return JSON.stringify({ ok: true, jumlah: baris.length, pengguna: baris, teks });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -253,22 +249,20 @@ export function saldoAwalTool(jid: string) {
 				});
 
 				const kas = saldoKas(pengguna.usaha_id, tanggalWib());
-				return {
-					output: {
-						ok: true,
-						nomor: hasil.jurnal.nomor,
-						tanggal: hasil.jurnal.tanggal,
-						total_debit: hasil.total_debit,
-						total_kredit: hasil.total_kredit,
-						modal: hasil.modal,
-						saldo_kas_sekarang: kas.total,
-						teks: `Saldo awal tercatat sebagai ${hasil.jurnal.nomor}. Aset ${rupiah(
-							hasil.total_debit,
-						)}, hutang + modal ${rupiah(hasil.total_kredit)} (modal ${rupiah(
-							hasil.modal,
-						)}). Saldo kas sekarang ${rupiah(kas.total)}.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					nomor: hasil.jurnal.nomor,
+					tanggal: hasil.jurnal.tanggal,
+					total_debit: hasil.total_debit,
+					total_kredit: hasil.total_kredit,
+					modal: hasil.modal,
+					saldo_kas_sekarang: kas.total,
+					teks: `Saldo awal tercatat sebagai ${hasil.jurnal.nomor}. Aset ${rupiah(
+						hasil.total_debit,
+					)}, hutang + modal ${rupiah(hasil.total_kredit)} (modal ${rupiah(
+						hasil.modal,
+					)}). Saldo kas sekarang ${rupiah(kas.total)}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -318,20 +312,18 @@ export function sesuaikanSaldoTool(jid: string) {
 					catatan: data.catatan,
 				});
 				const saldoSekarang = saldoKas(pengguna.usaha_id, tanggalWib());
-				return {
-					output: {
-						ok: true,
-						nomor: hasil.jurnal.nomor,
-						tanggal: hasil.tanggal,
-						akun_kas: { kode: hasil.akun.kode, nama: hasil.akun.nama },
-						saldo_catatan: hasil.saldo_catatan,
-						saldo_sebenarnya: hasil.saldo_sebenarnya,
-						selisih: hasil.selisih,
-						sebab: hasil.sebab,
-						saldo_kas_sekarang: saldoSekarang.total,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					nomor: hasil.jurnal.nomor,
+					tanggal: hasil.tanggal,
+					akun_kas: { kode: hasil.akun.kode, nama: hasil.akun.nama },
+					saldo_catatan: hasil.saldo_catatan,
+					saldo_sebenarnya: hasil.saldo_sebenarnya,
+					selisih: hasil.selisih,
+					sebab: hasil.sebab,
+					saldo_kas_sekarang: saldoSekarang.total,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -394,24 +386,22 @@ export function transferKasTool(jid: string) {
 					.map((a) => `${a.nama} ${rupiah(a.saldo)}`)
 					.join(', ');
 
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						nomor: hasil.jurnal.nomor,
-						tanggal: hasil.jurnal.tanggal,
-						dari: { kode: hasil.dari.kode, nama: hasil.dari.nama },
-						ke: { kode: hasil.ke.kode, nama: hasil.ke.nama },
-						jumlah: hasil.jumlah,
-						biaya_admin: hasil.biaya_admin,
-						saldo_kas_sekarang: saldo.total,
-						teks: `Transfer ${hasil.jurnal.nomor}: ${rupiah(hasil.jumlah)} dari ${hasil.dari.nama} ke ${
-							hasil.ke.nama
-						}${hasil.biaya_admin > 0 ? `, biaya admin ${rupiah(hasil.biaya_admin)}` : ''}. ${
-							perAkun || `Saldo kas ${rupiah(saldo.total)}`
-						}.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					nomor: hasil.jurnal.nomor,
+					tanggal: hasil.jurnal.tanggal,
+					dari: { kode: hasil.dari.kode, nama: hasil.dari.nama },
+					ke: { kode: hasil.ke.kode, nama: hasil.ke.nama },
+					jumlah: hasil.jumlah,
+					biaya_admin: hasil.biaya_admin,
+					saldo_kas_sekarang: saldo.total,
+					teks: `Transfer ${hasil.jurnal.nomor}: ${rupiah(hasil.jumlah)} dari ${hasil.dari.nama} ke ${
+						hasil.ke.nama
+					}${hasil.biaya_admin > 0 ? `, biaya admin ${rupiah(hasil.biaya_admin)}` : ''}. ${
+						perAkun || `Saldo kas ${rupiah(saldo.total)}`
+					}.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -450,7 +440,7 @@ export function bukuBesarTool(jid: string) {
 				// memuat 30 baris pertama dan itu yang dibaca model. Batas 30 dibuat
 				// sama dengan MAKS_BARIS_TEKS di laporan.ts supaya tidak ada dua
 				// jumlah baris berbeda dalam satu balasan tool.
-				return { output: { ok: true, ...potongDaftar(hasil, 'mutasi', 30) } };
+				return JSON.stringify({ ok: true, ...potongDaftar(hasil, 'mutasi', 30) });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -473,7 +463,7 @@ export function daftarJurnalTool(jid: string) {
 				const pengguna = konteksKeuangan(jid);
 				const r = rentangAtauBulanIni(data.dari, data.sampai);
 				const hasil = daftarJurnal(pengguna.usaha_id, r.dari, r.sampai, data.batas ?? 30);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -499,19 +489,17 @@ export function tutupBukuTool(jid: string) {
 				const pengguna = konteksPemilik(jid);
 				const bulan = validasiBulan(data.bulan);
 				const hasil = tutupPeriode(pengguna.usaha_id, bulan, jid, data.alasan);
-				return {
-					output: {
-						ok: true,
-						sudah: hasil.sudah,
-						bulan: hasil.periode.bulan,
-						status: hasil.periode.status,
-						teks: hasil.sudah
-							? `Buku ${bulanPanjang(bulan)} memang sudah ditutup sejak ${
-									hasil.periode.ditutup_pada ? tanggalPendek(hasil.periode.ditutup_pada.slice(0, 10)) : '-'
-								}.`
-							: `Buku ${bulanPanjang(bulan)} sudah ditutup. Entri bertanggal bulan itu akan ditolak sampai dibuka kembali.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah: hasil.sudah,
+					bulan: hasil.periode.bulan,
+					status: hasil.periode.status,
+					teks: hasil.sudah
+						? `Buku ${bulanPanjang(bulan)} memang sudah ditutup sejak ${
+								hasil.periode.ditutup_pada ? tanggalPendek(hasil.periode.ditutup_pada.slice(0, 10)) : '-'
+							}.`
+						: `Buku ${bulanPanjang(bulan)} sudah ditutup. Entri bertanggal bulan itu akan ditolak sampai dibuka kembali.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -540,18 +528,16 @@ export function bukaBukuTool(jid: string) {
 				}
 				const bulan = validasiBulan(data.bulan);
 				const hasil = bukaPeriode(pengguna.usaha_id, bulan, jid, alasan);
-				return {
-					output: {
-						ok: true,
-						sudah: hasil.sudah,
-						bulan: hasil.periode.bulan,
-						status: hasil.periode.status,
-						alasan: hasil.periode.alasan,
-						teks: hasil.sudah
-							? `Buku ${bulanPanjang(bulan)} memang sudah terbuka; tidak ada yang diubah.`
-							: `Buku ${bulanPanjang(bulan)} dibuka kembali. Alasan tercatat. Entri bertanggal bulan itu bisa dicatat lagi.`,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah: hasil.sudah,
+					bulan: hasil.periode.bulan,
+					status: hasil.periode.status,
+					alasan: hasil.periode.alasan,
+					teks: hasil.sudah
+						? `Buku ${bulanPanjang(bulan)} memang sudah terbuka; tidak ada yang diubah.`
+						: `Buku ${bulanPanjang(bulan)} dibuka kembali. Alasan tercatat. Entri bertanggal bulan itu bisa dicatat lagi.`,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -581,14 +567,12 @@ export function daftarPeriodeTool(jid: string) {
 										}`,
 								),
 							].join('\n');
-				return {
-					output: {
-						ok: true,
-						jumlah: daftar.length,
-						periode: daftar.map((p) => ({ bulan: p.bulan, status: p.status, alasan: p.alasan })),
-						teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					jumlah: daftar.length,
+					periode: daftar.map((p) => ({ bulan: p.bulan, status: p.status, alasan: p.alasan })),
+					teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -612,7 +596,7 @@ export function periksaBukuTool(jid: string) {
 			try {
 				const pengguna = konteksPemilik(jid);
 				const hasil = periksaBuku(pengguna.usaha_id, data.tanggal);
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -634,7 +618,7 @@ export function backupBukuTool(jid: string) {
 			try {
 				konteksPemilik(jid);
 				const hasil = backupBuku();
-				return { output: { ok: true, ...hasil } };
+				return JSON.stringify({ ok: true, ...hasil });
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -710,14 +694,12 @@ export function panduanPembukuanTool(jid: string) {
 				const teks = pilih
 					.map((p) => [`${p.judul}:`, ...p.langkah.map((l) => `- ${l}`)].join('\n'))
 					.join('\n\n');
-				return {
-					output: {
-						ok: true,
-						bagian: pilih.map((p) => p.kode),
-						panduan: pilih,
-						teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					bagian: pilih.map((p) => p.kode),
+					panduan: pilih,
+					teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -768,18 +750,16 @@ export function jadwalkanLaporanTool(jid: string) {
 					penerima,
 					format: data.format,
 				});
-				return {
-					output: {
-						ok: true,
-						sudah_ada: hasil.sudah_ada,
-						id: hasil.jadwal.id,
-						jenis: hasil.jadwal.jenis,
-						jam: hasil.jadwal.jam,
-						menit: hasil.jadwal.menit,
-						penerima: hasil.jadwal.penerima_jid,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah_ada: hasil.sudah_ada,
+					id: hasil.jadwal.id,
+					jenis: hasil.jadwal.jenis,
+					jam: hasil.jadwal.jam,
+					menit: hasil.jadwal.menit,
+					penerima: hasil.jadwal.penerima_jid,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -797,15 +777,13 @@ export function daftarJadwalBukuTool(jid: string) {
 			try {
 				const pengguna = konteksKeuangan(jid);
 				const ringkas = ringkasJadwal(pengguna.usaha_id);
-				return {
-					output: {
-						ok: true,
-						aktif: ringkas.aktif,
-						total: ringkas.total,
-						jenis_tersedia: daftarJenisJadwal(),
-						teks: ringkas.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					aktif: ringkas.aktif,
+					total: ringkas.total,
+					jenis_tersedia: daftarJenisJadwal(),
+					teks: ringkas.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}
@@ -825,14 +803,12 @@ export function batalJadwalBukuTool(jid: string) {
 			try {
 				const pengguna = konteksPemilik(jid);
 				const hasil = batalkanJadwalBuku(pengguna.usaha_id, jid, data.id);
-				return {
-					output: {
-						ok: true,
-						sudah: hasil.sudah,
-						id: hasil.jadwal.id,
-						teks: hasil.teks,
-					},
-				};
+				return JSON.stringify({
+					ok: true,
+					sudah: hasil.sudah,
+					id: hasil.jadwal.id,
+					teks: hasil.teks,
+				});
 			} catch (error) {
 				return galatBisnis(error);
 			}

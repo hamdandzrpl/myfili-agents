@@ -4,6 +4,22 @@
 // Tanpa jaringan, tanpa model. Semua job memakai folder sementara dan tanggal
 // palsu; hanya folder data/backup/ yang dipakai bersama (dibersihkan lagi).
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -244,7 +260,7 @@ bagian('daftar_backup: ringkasan terakhir kapan + belum terkirim');
 	writeFileSync(resolve(DIR_BACKUP, namaUji), Buffer.alloc(64, 2));
 	catatBackup(namaUji, 'antre');
 
-	const hasil = await daftarBackupTool(DEV).run({ data: {} });
+	const hasil = await baca(daftarBackupTool(DEV).run({ data: {} }));
 	const ringkas = hasil.output.ringkas;
 	cek('daftar_backup ok', hasil.output.ok === true, hasil.output.ok);
 	cek('ringkas ada', Boolean(ringkas), ringkas);

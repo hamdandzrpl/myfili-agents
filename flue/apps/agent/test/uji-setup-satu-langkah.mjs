@@ -40,7 +40,23 @@ const jurnal = await import(${jalur('buku/jurnal.ts')});
 const db = await import(${jalur('buku/db.ts')});
 const OWNER = '628111000222@s.whatsapp.net';
 const LAIN = '628999000222@s.whatsapp.net';
-const jalankan = (tool, data) => tool.run({ data });
+// Flue 3: run() mengembalikan string JSON, bukan { output }, jadi hasilnya
+// dibungkus di sini supaya semua asersi .output tetap berlaku. Di Flue 2
+// hasilnya sudah { output } sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis await baca(tool.run(...)) (Promise masuk) atau
+	// baca(await tool.run(...)) (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
+const jalankan = async (tool, data) => baca(await tool.run({ data }));
 ${isi}
 db.tutupBukuDb();
 const { writeFileSync } = await import('node:fs');

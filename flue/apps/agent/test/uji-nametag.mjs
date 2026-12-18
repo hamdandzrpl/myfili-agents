@@ -30,7 +30,23 @@ const cek = (nama, syarat, rincian) => {
 
 const A = '628111@s.whatsapp.net';
 const B = '628222@s.whatsapp.net';
-const jalankan = (data) => beriNamaTool().run({ data });
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Satu pembungkus di
+// sini menjaga semua asersi `.output` di bawah tetap berlaku; di Flue 2
+// hasilnya sudah { output } sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
+const jalankan = async (data) => baca(await beriNamaTool().run({ data }));
 
 // ---------------------------------------------------------------------------
 console.log('\n== nama bawaan ==');

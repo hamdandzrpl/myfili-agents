@@ -143,10 +143,8 @@ export const webFetch = defineTool({
 			12_000,
 		),
 	}),
-	timeoutMs: 60_000,
-	annotations: { readOnlyHint: true, openWorldHint: true },
-	run: async ({ data, signal, log }) => {
-		const jawaban = await ambilUrl(data.url, data.batasKarakter, signal, log);
-		return { output: jawaban };
+	run: async ({ data, context, log }) => {
+		const jawaban = await ambilUrl(data.url, data.batasKarakter, context.abortSignal, log);
+		return JSON.stringify(jawaban);
 	},
 });

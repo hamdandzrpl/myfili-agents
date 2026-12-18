@@ -8,6 +8,22 @@
 //
 // Google ditiru (tanpa jaringan): hanya endpoint Sheets v4 + token yang dipakai.
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -185,31 +201,31 @@ process.env.BUKU_SHEETS_ID = ID_BERSAMA;
 // 1. Dua buku: "Toko" dan "Pertanian"
 // ---------------------------------------------------------------------------
 console.log('\n--- 1. Siapkan dua buku ---');
-const b1 = await aturUsahaTool(OWNER).run({ data: { nama: 'Toko', jenis_usaha: 'dagang', saldo_awal: 1_000_000 } });
+const b1 = await baca(aturUsahaTool(OWNER).run({ data: { nama: 'Toko', jenis_usaha: 'dagang', saldo_awal: 1_000_000 } }));
 cek('buku Toko dibuat', b1.output.ok === true, b1.output.kode);
 const toko = b1.output.usaha_id;
 
-const b2 = await aturUsahaTool(OWNER).run({ data: { nama: 'Pertanian', saldo_awal: 500_000, baru: true } });
+const b2 = await baca(aturUsahaTool(OWNER).run({ data: { nama: 'Pertanian', saldo_awal: 500_000, baru: true } }));
 cek('buku Pertanian dibuat', b2.output.ok === true, b2.output.kode);
 const tani = b2.output.usaha_id;
 cek('dua buku dengan id berbeda', toko !== tani, { toko, tani });
 
 // Coba tebak: apakah `baru: true` benar-benar membuat buku kedua?
 const dimiliki = daftarBukuTool(OWNER);
-const hasilDaftar = await dimiliki.run({ data: {} });
+const hasilDaftar = await baca(dimiliki.run({ data: {} }));
 const jumlahBuku = Number(hasilDaftar.output.jumlah ?? 0);
 cek('nomor punya dua buku', jumlahBuku === 2, { jumlah: jumlahBuku, daftar: hasilDaftar.output });
 
 // Kembali ke buku Toko (aktif), lalu catat transaksi di kedua buku.
-await pilihBukuTool(OWNER).run({ data: { id: toko } });
-await catatTransaksiTool(OWNER).run({
+await baca(pilihBukuTool(OWNER).run({ data: { id: toko } }));
+await baca(catatTransaksiTool(OWNER).run({
 	data: { jenis: 'masuk', jumlah: 100_000, keterangan: 'jual toko', kategori: 'Penjualan' },
-});
-await pilihBukuTool(OWNER).run({ data: { id: tani } });
-await catatTransaksiTool(OWNER).run({
+}));
+await baca(pilihBukuTool(OWNER).run({ data: { id: tani } }));
+await baca(catatTransaksiTool(OWNER).run({
 	data: { jenis: 'keluar', jumlah: 40_000, keterangan: 'beli pupuk', kategori: 'Pembelian' },
-});
-await pilihBukuTool(OWNER).run({ data: { id: toko } });
+}));
+await baca(pilihBukuTool(OWNER).run({ data: { id: toko } }));
 
 const sidikDb = (id) => sinkron.sidikCermin(sinkron.susunDataCermin(koneksiBuku(), id).baris);
 const sidikSheet = (id) => {
@@ -233,12 +249,12 @@ cek('Status Pertanian cocok dengan DB', sidikSheet(tani) === sidikDb(tani));
 // 3. Transaksi BARU hanya di buku Pertanian (buku aktif = Toko)
 // ---------------------------------------------------------------------------
 console.log('\n--- 3. Transaksi baru di buku non-aktif ---');
-await pilihBukuTool(OWNER).run({ data: { id: tani } });
-const tambahan = await catatTransaksiTool(OWNER).run({
+await baca(pilihBukuTool(OWNER).run({ data: { id: tani } }));
+const tambahan = await baca(catatTransaksiTool(OWNER).run({
 	data: { jenis: 'masuk', jumlah: 75_000, keterangan: 'jual panen', kategori: 'Penjualan' },
-});
+}));
 cek('transaksi Pertanian tercatat', tambahan.output.ok === true, tambahan.output.kode);
-await pilihBukuTool(OWNER).run({ data: { id: toko } });
+await baca(pilihBukuTool(OWNER).run({ data: { id: toko } }));
 cek('buku aktif sekarang Toko', true);
 
 const sidikTaniBaru = sidikDb(tani);
@@ -248,7 +264,7 @@ cek('DB Pertanian berubah', sidikTaniBaru !== sidikSheet(tani), { db: sidikTaniB
 // 4. Permintaan MANUAL: harus mencakup SEMUA buku, seperti job otomatis
 // ---------------------------------------------------------------------------
 console.log('\n--- 4. Manual sinkron_sheets (tanpa semua_buku) ---');
-const manual = await sinkronSheetsTool(OWNER).run({ data: {} });
+const manual = await baca(sinkronSheetsTool(OWNER).run({ data: {} }));
 cek('manual menjawab sukses', manual.output.ok === true, manual.output.kode);
 cek('manual menyentuh 2 buku', Number(manual.output.jumlah) === 2, manual.output.jumlah);
 cek('manual menyebut nama buku di teks', /Toko/.test(String(manual.output.teks)) && /Pertanian/.test(String(manual.output.teks)), manual.output.teks);
@@ -265,7 +281,7 @@ cek('manual sinkron buku Toko juga', sidikSheet(toko) === sidikDb(toko));
 // 5. semua_buku:true tetap diterima (kompatibilitas) dan hasilnya sama
 // ---------------------------------------------------------------------------
 console.log('\n--- 5. Manual sinkron_sheets semua_buku:true ---');
-const semua = await sinkronSheetsTool(OWNER).run({ data: { semua_buku: true } });
+const semua = await baca(sinkronSheetsTool(OWNER).run({ data: { semua_buku: true } }));
 cek('manual semua_buku menjawab sukses', semua.output.ok === true, semua.output.kode);
 cek('manual semua_buku menyentuh 2 buku', Number(semua.output.jumlah) === 2, semua.output.jumlah);
 cek('Status Pertanian cocok dengan DB', sidikSheet(tani) === sidikTaniBaru, {
@@ -277,7 +293,7 @@ cek('Status Pertanian cocok dengan DB', sidikSheet(tani) === sidikTaniBaru, {
 // 6. Apa yang dilihat model
 // ---------------------------------------------------------------------------
 console.log('\n--- 6. Teks yang dibaca model ---');
-const status = await statusSheetsTool(OWNER).run({ data: {} });
+const status = await baca(statusSheetsTool(OWNER).run({ data: {} }));
 console.log(status.output.teks);
 console.log('\n[manual/aktif] ', JSON.stringify(manual.output.teks));
 console.log('[manual/semua]  ', JSON.stringify(semua.output.teks));

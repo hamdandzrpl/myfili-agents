@@ -9,6 +9,22 @@
 //      multi-buku, dan nomor bukan pemilik semuanya MENOLAK.
 //   3. Status tanpa sidik ditolak (sheet belum lengkap).
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { mkdirSync, rmSync, existsSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -174,15 +190,15 @@ function hapusRencana() {
 // 1. Siapkan buku + sinkron ke sheet
 // ---------------------------------------------------------------------------
 bagian('1. Siapkan buku dan sinkron');
-const setup = await aturUsahaTool(OWNER).run({
+const setup = await baca(aturUsahaTool(OWNER).run({
 	data: { nama: 'Warung Pulih', jenis_usaha: 'dagang', saldo_awal: 1_000_000 },
-});
+}));
 cek('buku dibuat', setup.output.ok === true, setup.output.usaha_id);
 const usahaId = setup.output.usaha_id;
 
-const jual = await catatTransaksiTool(OWNER).run({
+const jual = await baca(catatTransaksiTool(OWNER).run({
 	data: { jenis: 'masuk', jumlah: 75_000, keterangan: 'jual pagi', kategori: 'Penjualan' },
-});
+}));
 cek('transaksi tercatat', jual.output.ok === true, jual.output.kode);
 
 const s1 = await sinkron.sinkronUsaha(usahaId);
@@ -252,7 +268,7 @@ process.env.BUKU_SHEETS_AUTO_PULIH = 'true';
 bagian('4b. Database berisi -> tidak dipulihkan');
 {
 	// DB sudah kosong dari 4a; isi dengan satu buku lalu jalankan.
-	await aturUsahaTool(OWNER).run({ data: { nama: 'Buku Lain', saldo_awal: 1000 } });
+	await baca(aturUsahaTool(OWNER).run({ data: { nama: 'Buku Lain', saldo_awal: 1000 } }));
 	r = await auto.autoPulihSheets();
 	cek('usaha > 0 -> kode tidak_kosong', r.kode === 'tidak_kosong', r.kode);
 	cek('usaha > 0 -> tidak ada rencana', !adaRencana());

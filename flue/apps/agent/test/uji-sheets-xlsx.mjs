@@ -16,6 +16,22 @@
 //      dimajukan (tick berikutnya mencoba lagi).
 //   8. Penjadwal hanya jalan di menit 0 dan kunci per jam dihormati.
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { mkdirSync, rmSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -140,14 +156,14 @@ function kirimKe(usahaId, id, jid = OWNER) {
 // 1. Ekspor + antre
 // ---------------------------------------------------------------------------
 bagian('1. Ekspor Drive -> berkas + antrean');
-const setup = await aturUsahaTool(OWNER).run({
+const setup = await baca(aturUsahaTool(OWNER).run({
 	data: { nama: 'Warung Uji', jenis_usaha: 'dagang', saldo_awal: 1_000_000 },
-});
+}));
 cek('buku dibuat', setup.output.ok === true, setup.output.usaha_id);
 const usahaId = setup.output.usaha_id;
-await catatTransaksiTool(OWNER).run({
+await baca(catatTransaksiTool(OWNER).run({
 	data: { jenis: 'masuk', jumlah: 75_000, keterangan: 'jual', kategori: 'Penjualan' },
-});
+}));
 
 kirimKe(usahaId, 'sheet-uji-1');
 
@@ -213,9 +229,9 @@ bagian('2. Gerbang 1 hari');
 // ---------------------------------------------------------------------------
 bagian('3. Dua buku satu spreadsheet');
 {
-	const setup2 = await aturUsahaTool(OWNER).run({
+	const setup2 = await baca(aturUsahaTool(OWNER).run({
 		data: { nama: 'Kebun Uji', jenis_usaha: 'dagang', saldo_awal: 500_000, baru: true },
-	});
+	}));
 	const usaha2 = setup2.output.usaha_id;
 	cek('buku kedua dibuat', setup2.output.ok === true, setup2.output);
 	kirimKe(usaha2, 'sheet-uji-1');
@@ -253,9 +269,9 @@ bagian('4. Keadaan dilewati');
 	cek('BUKU_SHEETS mati -> kosong', mati.length === 0, mati.length);
 	process.env.BUKU_SHEETS = 'true';
 
-	const setup3 = await aturUsahaTool(OWNER).run({
+	const setup3 = await baca(aturUsahaTool(OWNER).run({
 		data: { nama: 'Buku Tanpa Sheet', jenis_usaha: 'jasa', baru: true },
-	});
+	}));
 	const usaha3 = setup3.output.usaha_id;
 	const hasil = await xlsx.kirimXlsxSemua({ sekarang: new Date(awal.getTime() + 50 * 24 * 3_600_000), paksa: true });
 	const h3 = hasil.find((h) => h.usaha_id === usaha3);

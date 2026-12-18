@@ -39,59 +39,51 @@ export function jadwalkanTool(jid: string) {
 			let waktu = parseWaktuLokal(data.waktu);
 
 			if (!waktu) {
-				return {
-					output: {
-						tersimpan: false,
-						alasan:
-							'Waktu tidak dikenali. Kirim "YYYY-MM-DD HH:mm" (WIB) atau "HH:mm" saja; jangan kirim kata seperti "besok pagi".',
-						waktu_sekarang: sekarangWib(),
-					},
-				};
+				return JSON.stringify({
+					tersimpan: false,
+					alasan:
+						'Waktu tidak dikenali. Kirim "YYYY-MM-DD HH:mm" (WIB) atau "HH:mm" saja; jangan kirim kata seperti "besok pagi".',
+					waktu_sekarang: sekarangWib(),
+				});
 			}
 
 			let disesuaikan = false;
 			if (waktu.getTime() <= Date.now() + 5_000) {
 				if (ulang === 'sekali') {
-					return {
-						output: {
-							tersimpan: false,
-							alasan:
-								'Waktu yang diminta sudah lewat. Untuk pengingat sekali, pakai waktu di masa depan.',
-							waktu_sekarang: sekarangWib(),
-						},
-					};
+					return JSON.stringify({
+						tersimpan: false,
+						alasan:
+							'Waktu yang diminta sudah lewat. Untuk pengingat sekali, pakai waktu di masa depan.',
+						waktu_sekarang: sekarangWib(),
+					});
 				}
 				waktu = majukan(waktu, ulang);
 				disesuaikan = true;
 			}
 
 			if (hitungTugasAktif(jid) >= MAKS_TUGAS_AKTIF) {
-				return {
-					output: {
-						tersimpan: false,
-						alasan: `Batas ${MAKS_TUGAS_AKTIF} pengingat aktif sudah tercapai. Batalkan salah satu dulu.`,
-					},
-				};
+				return JSON.stringify({
+					tersimpan: false,
+					alasan: `Batas ${MAKS_TUGAS_AKTIF} pengingat aktif sudah tercapai. Batalkan salah satu dulu.`,
+				});
 			}
 
 			const tugas = buatTugas(jid, waktu.toISOString(), data.instruksi, ulang);
 			console.log(
 				`[jadwal] pengingat ${tugas.id} dibuat untuk ${formatWib(tugas.waktu)} (${tugas.ulang}): ${tugas.instruksi.slice(0, 80)}`,
 			);
-			return {
-				output: {
-					tersimpan: true,
-					id: tugas.id,
-					waktu_lokal: formatWib(tugas.waktu),
-					waktu_iso: tugas.waktu,
-					ulang: tugas.ulang,
-					instruksi: tugas.instruksi,
-					...(disesuaikan
-						? { disesuaikan: 'Waktu yang diminta sudah lewat, jadi dijadwalkan ke periode berikutnya.' }
-						: {}),
-					catatan: 'Pengingat akan dikirim ke chat ini pada waktu tersebut.',
-				},
-			};
+			return JSON.stringify({
+				tersimpan: true,
+				id: tugas.id,
+				waktu_lokal: formatWib(tugas.waktu),
+				waktu_iso: tugas.waktu,
+				ulang: tugas.ulang,
+				instruksi: tugas.instruksi,
+				...(disesuaikan
+					? { disesuaikan: 'Waktu yang diminta sudah lewat, jadi dijadwalkan ke periode berikutnya.' }
+					: {}),
+				catatan: 'Pengingat akan dikirim ke chat ini pada waktu tersebut.',
+			});
 		},
 	});
 }
@@ -104,18 +96,16 @@ export function daftarJadwalTool(jid: string) {
 		input: v.object({}),
 		async run() {
 			const aktif = daftarTugas(jid, 50).filter((t) => AKTIF.has(t.status));
-			return {
-				output: {
-					jumlah: aktif.length,
-					jadwal: aktif.map((t) => ({
-						id: t.id,
-						waktu_lokal: formatWib(t.waktu),
-						instruksi: t.instruksi,
-						ulang: t.ulang,
-						status: t.status,
-					})),
-				},
-			};
+			return JSON.stringify({
+				jumlah: aktif.length,
+				jadwal: aktif.map((t) => ({
+					id: t.id,
+					waktu_lokal: formatWib(t.waktu),
+					instruksi: t.instruksi,
+					ulang: t.ulang,
+					status: t.status,
+				})),
+			});
 		},
 	});
 }
@@ -131,33 +121,29 @@ export function batalJadwalTool(jid: string) {
 		async run({ data }) {
 			const kode = String(data?.id ?? '').trim().toUpperCase();
 			if (!kode) {
-				return { output: { ditemukan: false, pesan: 'ID pengingat kosong.' } };
+				return JSON.stringify({ ditemukan: false, pesan: 'ID pengingat kosong.' });
 			}
 			const ada = ambilTugas(kode);
 			if (!ada || ada.jid !== jid) {
-				return { output: { ditemukan: false, pesan: 'ID pengingat tidak ada di daftar user ini.' } };
+				return JSON.stringify({ ditemukan: false, pesan: 'ID pengingat tidak ada di daftar user ini.' });
 			}
 			if (ada.status === 'selesai' || ada.status === 'gagal' || ada.status === 'dibatalkan') {
-				return {
-					output: {
-						ditemukan: true,
-						dibatalkan: false,
-						status: ada.status,
-						pesan: 'Pengingat ini sudah tidak aktif; tidak ada yang diubah.',
-					},
-				};
+				return JSON.stringify({
+					ditemukan: true,
+					dibatalkan: false,
+					status: ada.status,
+					pesan: 'Pengingat ini sudah tidak aktif; tidak ada yang diubah.',
+				});
 			}
 
 			const hasil = batalkanTugas(jid, kode);
-			return {
-				output: {
-					ditemukan: true,
-					dibatalkan: hasil?.status === 'dibatalkan',
-					id: ada.id,
-					waktu_lokal: formatWib(ada.waktu),
-					instruksi: ada.instruksi,
-				},
-			};
+			return JSON.stringify({
+				ditemukan: true,
+				dibatalkan: hasil?.status === 'dibatalkan',
+				id: ada.id,
+				waktu_lokal: formatWib(ada.waktu),
+				instruksi: ada.instruksi,
+			});
 		},
 	});
 }

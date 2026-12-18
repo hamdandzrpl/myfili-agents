@@ -2,6 +2,10 @@
 # Salinan hasil sync/build. Bukan master. Lihat AGENTS.md.
 sandbox/
 
+# Clone upstream Flue v3 untuk RUJUKAN saat upgrade (30 MB). Bukan source app,
+# tidak boleh ikut commit. Boleh dihapus kapan saja setelah upgrade selesai.
+flue terbaru/
+
 # Repo git kedua di dalam flue/. Riwayat upstream 47 MB tidak ikut repo ini.
 flue/.git/
 flue/.git.upstream/

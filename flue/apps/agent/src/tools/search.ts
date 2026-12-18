@@ -173,10 +173,8 @@ export const webSearch = defineTool({
 		query: v.pipe(v.string(), v.minLength(1)),
 		jumlah: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10)), 5),
 	}),
-	timeoutMs: 90_000,
-	annotations: { readOnlyHint: true, openWorldHint: true },
-	run: async ({ data, signal, log }) => {
-		const jawaban = await cariWeb(data.query, data.jumlah, signal, log);
-		return { output: jawaban };
+	run: async ({ data, context, log }) => {
+		const jawaban = await cariWeb(data.query, data.jumlah, context.abortSignal, log);
+		return JSON.stringify(jawaban);
 	},
 });

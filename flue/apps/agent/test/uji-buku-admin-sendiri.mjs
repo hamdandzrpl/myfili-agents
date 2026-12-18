@@ -16,6 +16,22 @@
 // terdaftar (pembuatnya langsung jadi pemilik buku itu). Mengubah PROFIL buku
 // yang sudah ada tetap hanya pemiliknya.
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -49,14 +65,14 @@ const ADMIN = '6282115426229@s.whatsapp.net';
 // ---------------------------------------------------------------------------
 bagian('pemilik membuat buku "Pertanian", lalu mendaftarkan ADMIN di situ');
 {
-	const hasil = await aturUsahaTool(PEMILIK).run({
+	const hasil = await baca(aturUsahaTool(PEMILIK).run({
 		data: { nama: 'Pertanian', saldo_awal: 500000 },
-	});
+	}));
 	cek('buku Pertanian dibuat', hasil?.output?.ok === true, hasil?.output?.kode);
 
-	const tambah = await tambahPenggunaTool(PEMILIK).run({
+	const tambah = await baca(tambahPenggunaTool(PEMILIK).run({
 		data: { nomor: '082115426229', peran: 'admin', nama: 'Klien' },
-	});
+	}));
 	cek('ADMIN terdaftar di Pertanian', tambah?.output?.ok === true, tambah?.output?.kode);
 }
 
@@ -77,9 +93,9 @@ bagian('sebelum perbaikan: admin tidak punya hak membuat buku (cek regresi)');
 // ---------------------------------------------------------------------------
 bagian('admin membuat buku "Web Dev" miliknya sendiri');
 {
-	const hasil = await aturUsahaTool(ADMIN).run({
+	const hasil = await baca(aturUsahaTool(ADMIN).run({
 		data: { nama: 'Web Dev', baru: true, tipe_buku: 'usaha', saldo_awal: 250000 },
-	});
+	}));
 	cek('admin berhasil membuat buku baru', hasil?.output?.ok === true, hasil?.output);
 	cek('disebut sebagai buku baru', hasil?.output?.buku_baru === true);
 	cek('admin jadi pemilik buku itu', hasil?.output?.peran === 'pemilik', hasil?.output?.peran);
@@ -102,12 +118,12 @@ bagian('admin membuat buku "Web Dev" miliknya sendiri');
 bagian('admin tetap TIDAK bisa mengubah profil buku bersama');
 {
 	// Pindah ke buku Pertanian dulu, supaya yang dicoba diubah memang buku bersama.
-	await pilihBukuTool(ADMIN).run({ data: { nama: 'Pertanian' } });
+	await baca(pilihBukuTool(ADMIN).run({ data: { nama: 'Pertanian' } }));
 	cek('buku aktif admin = Pertanian', aksesBuku(ADMIN).pengguna?.usaha.nama === 'Pertanian');
 
-	const hasil = await aturUsahaTool(ADMIN).run({
+	const hasil = await baca(aturUsahaTool(ADMIN).run({
 		data: { nama: 'Pertanian Diubah', baru: false },
-	});
+	}));
 	cek('admin DITOLAK mengubah profil buku bersama', hasil?.output?.ok === false, hasil?.output?.kode);
 	cek('alasannya menyebut hanya pemilik', /pemilik/i.test(hasil?.output?.alasan ?? ''), hasil?.output?.alasan);
 	cek('alasannya menyebut jalan keluarnya (baru: true)', /baru/i.test(hasil?.output?.alasan ?? ''), hasil?.output?.alasan);
@@ -120,12 +136,12 @@ bagian('admin tetap TIDAK bisa mengubah profil buku bersama');
 // ---------------------------------------------------------------------------
 bagian('admin bisa pindah antara buku bersama dan bukunya sendiri');
 {
-	const kembali = await pilihBukuTool(ADMIN).run({ data: { nama: 'Pertanian' } });
+	const kembali = await baca(pilihBukuTool(ADMIN).run({ data: { nama: 'Pertanian' } }));
 	cek('admin bisa memilih buku Pertanian', kembali?.output?.ok === true, kembali?.output);
 	cek('buku aktif kembali Pertanian', aksesBuku(ADMIN).pengguna?.usaha.nama === 'Pertanian');
 	cek('peran di Pertanian tetap admin', aksesBuku(ADMIN).peran === 'admin', aksesBuku(ADMIN).peran);
 
-	const sendiri = await pilihBukuTool(ADMIN).run({ data: { nama: 'Web Dev' } });
+	const sendiri = await baca(pilihBukuTool(ADMIN).run({ data: { nama: 'Web Dev' } }));
 	cek('admin bisa kembali ke bukunya sendiri', sendiri?.output?.ok === true, sendiri?.output);
 	cek('peran di buku sendiri pemilik', aksesBuku(ADMIN).peran === 'pemilik', aksesBuku(ADMIN).peran);
 }
@@ -139,7 +155,7 @@ bagian('nomor asing tetap tidak boleh apa pun');
 	cek('nomor asing tidak boleh buat buku', akses.boleh_buat_buku === false);
 	cek('nomor asing tidak boleh atur profil', akses.boleh_atur === false);
 
-	const hasil = await aturUsahaTool(ASING).run({ data: { nama: 'Buku Liar', baru: true } });
+	const hasil = await baca(aturUsahaTool(ASING).run({ data: { nama: 'Buku Liar', baru: true } }));
 	cek('nomor asing ditolak tool', hasil?.output?.ok === false, hasil?.output?.kode);
 }
 

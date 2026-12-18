@@ -10,6 +10,22 @@
 // Juga dibuktikan bahwa buku yang dibuat SEBELUM alias baru ditambahkan tetap
 // mengenali kata baru (alias bawaan digabung saat dibaca, tanpa migrasi).
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { mkdirSync, rmSync } from 'node:fs';
 
 process.env.BUKU_DB = 'data/uji-kategori-usaha.db';
@@ -36,9 +52,9 @@ function cek(nama, syarat, rincian) {
 	);
 }
 
-const setup = await aturUsahaTool(OWNER).run({
+const setup = await baca(aturUsahaTool(OWNER).run({
 	data: { nama: 'Kebun Uji', jenis_usaha: 'campuran', saldo_awal: 1_000_000 },
-});
+}));
 cek('buku dibuat', setup.output.ok === true, setup.output.usaha_id);
 const usahaId = setup.output.usaha_id;
 

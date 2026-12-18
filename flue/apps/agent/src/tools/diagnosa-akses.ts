@@ -27,13 +27,11 @@ import { nomorIzin } from '../izin.ts';
 import { samarkan } from '../log.ts';
 
 function bukanDev() {
-	return {
-		output: {
-			ok: false,
-			kode: 'tidak_berhak',
-			alasan: 'Hanya nomor dev yang boleh memakai tool ini.',
-		},
-	};
+	return JSON.stringify({
+		ok: false,
+		kode: 'tidak_berhak',
+		alasan: 'Hanya nomor dev yang boleh memakai tool ini.',
+	});
 }
 
 // "0821...", "62821...", "+62 821-...", atau jid penuh -> jid kanonik.
@@ -68,7 +66,7 @@ export function diagnosaAksesTool(jidDev: string) {
 
 			const target = keJid(data.nomor);
 			if (!target.jid) {
-				return { output: { ok: false, kode: 'nomor_tidak_valid', alasan: target.alasan } };
+				return JSON.stringify({ ok: false, kode: 'nomor_tidak_valid', alasan: target.alasan });
 			}
 			const jid = target.jid;
 
@@ -128,30 +126,28 @@ export function diagnosaAksesTool(jidDev: string) {
 				temuan.push('Tidak ada masalah yang terlihat: nomor ini berhak memakai tool pembukuan.');
 			}
 
-			return {
-				output: {
-					ok: true,
-					nomor_diperiksa: samarkanNomor(jid),
-					bentuk: jid.endsWith('@lid') ? 'lid' : 'nomor',
-					izin_chat: { diizinkan: diIzin, jumlah: izin.jid.length, slot: izin.slot },
-					pembukuan: {
-						aktif,
-						terdaftar: Boolean(pengguna),
-						peran: pengguna?.peran ?? null,
-						usaha_id: pengguna?.usaha_id ?? null,
-						nama: pengguna?.nama ?? null,
-						boleh_keuangan: akses?.boleh_keuangan ?? false,
-						jumlah_buku: akses?.jumlah_buku ?? 0,
-					},
-					alamat_kirim: {
-						sama_dengan_identitas: alamat === jid,
-						nomor_dari_lid: nomorDariLid ? samarkanNomor(nomorDariLid) : null,
-					},
-					terdaftar_di_buku: terdaftar,
-					temuan,
-					catatan,
+			return JSON.stringify({
+				ok: true,
+				nomor_diperiksa: samarkanNomor(jid),
+				bentuk: jid.endsWith('@lid') ? 'lid' : 'nomor',
+				izin_chat: { diizinkan: diIzin, jumlah: izin.jid.length, slot: izin.slot },
+				pembukuan: {
+					aktif,
+					terdaftar: Boolean(pengguna),
+					peran: pengguna?.peran ?? null,
+					usaha_id: pengguna?.usaha_id ?? null,
+					nama: pengguna?.nama ?? null,
+					boleh_keuangan: akses?.boleh_keuangan ?? false,
+					jumlah_buku: akses?.jumlah_buku ?? 0,
 				},
-			};
+				alamat_kirim: {
+					sama_dengan_identitas: alamat === jid,
+					nomor_dari_lid: nomorDariLid ? samarkanNomor(nomorDariLid) : null,
+				},
+				terdaftar_di_buku: terdaftar,
+				temuan,
+				catatan,
+			});
 		},
 	});
 }
@@ -172,17 +168,15 @@ export function daftarAlamatTool(jidDev: string) {
 				alamat_balas: a.balas.endsWith('@lid') ? 'bentuk @lid' : 'nomor biasa',
 				diperbarui: a.diperbarui,
 			}));
-			return {
-				output: {
-					ok: true,
-					jumlah: baris.length,
-					catatan:
-						baris.length === 0
-							? 'Belum ada pasangan alamat. Ini normal kalau semua nomor datang dalam bentuk nomor biasa.'
-							: 'Alamat balas ditampilkan sebagai bentuknya saja, bukan angkanya.',
-					alamat: baris,
-				},
-			};
+			return JSON.stringify({
+				ok: true,
+				jumlah: baris.length,
+				catatan:
+					baris.length === 0
+						? 'Belum ada pasangan alamat. Ini normal kalau semua nomor datang dalam bentuk nomor biasa.'
+						: 'Alamat balas ditampilkan sebagai bentuknya saja, bukan angkanya.',
+				alamat: baris,
+			});
 		},
 	});
 }

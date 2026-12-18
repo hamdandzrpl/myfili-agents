@@ -12,6 +12,22 @@
 //      SAMA dengan manifest.ringkas_db paket.
 //   7. Paket dengan passphrase berbeda ditolak dan data tidak berubah.
 
+// Flue 3: run() mengembalikan string JSON, bukan { output }. Pembungkus ini
+// menjaga asersi `.output` tetap berlaku; di Flue 2 hasilnya sudah { output }
+// sehingga diteruskan apa adanya.
+const baca = (r) => {
+	// Pemanggil bisa menulis `await baca(tool.run(...))` (Promise masuk) atau
+	// `baca(await tool.run(...))` (hasil masuk). Keduanya harus jalan.
+	if (r && typeof r.then === 'function') return r.then(baca);
+	if (r === undefined) return {};
+	if (typeof r !== 'string') return r;
+	try {
+		return { output: JSON.parse(r) };
+	} catch {
+		return { output: r };
+	}
+};
+
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
@@ -119,7 +135,7 @@ bagian('simpan ke data/backup tanpa menimpa');
 // ---------------------------------------------------------------------------
 bagian('paket yang diterima muncul di daftar_backup');
 {
-	const hasil = await daftarBackupTool('628123000222@s.whatsapp.net').run({ data: {} });
+	const hasil = await baca(daftarBackupTool('628123000222@s.whatsapp.net').run({ data: {} }));
 	const nama = hasil.output.paket.map((p) => p.nama);
 	cek('paket terkirim terdaftar', nama.some((n) => n === namaPaket.replace(/\.abk$/, '-2.abk')), nama);
 	cek('hanya mode ringkas yang relevan', hasil.output.paket.every((p) => ['ringkas', 'lengkap', 'folder'].includes(p.mode)));
@@ -130,7 +146,7 @@ bagian('rencana_pulihkan: kode + pratinjau');
 let kode;
 {
 	const tool = rencanaPulihkanTool('628123000222@s.whatsapp.net');
-	const hasil = await tool.run({ data: { berkas: namaPaket.replace(/\.abk$/, '-2.abk') } });
+	const hasil = await baca(tool.run({ data: { berkas: namaPaket.replace(/\.abk$/, '-2.abk') } }));
 	cek('rencana ok', hasil.output.ok === true, hasil.output);
 	kode = hasil.output.kode;
 	cek('kode 6 angka', /^\d{6}$/.test(kode), kode);
@@ -160,7 +176,7 @@ bagian('kode benar: staging disiapkan');
 let stamp;
 {
 	const tool = terapkanPulihkanTool('628123000222@s.whatsapp.net');
-	const hasil = await tool.run({ data: { kode } });
+	const hasil = await baca(tool.run({ data: { kode } }));
 	cek('terapkan ok', hasil.output.ok === true, hasil.output);
 	stamp = String(hasil.output.disiapkan ?? '').split('/').pop();
 	cek('staging ada', stamp && existsSync(resolve('data/restore', stamp)), stamp);
