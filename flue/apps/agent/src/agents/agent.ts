@@ -118,6 +118,7 @@ import {
 	mintaHapusTool,
 	putuskanPermintaanTool,
 } from '../tools/memori.ts';
+import { jagaTool } from '../tools/jaga.ts';
 
 // Percakapan dipisah per nomor pengirim (lihat channel WhatsApp): id instance
 // adalah JID yang di-encode. Jadi satu sesi per user, dan memori tidak bocor
@@ -146,6 +147,14 @@ function devtoolsAktif(): boolean {
 export function Agent({ id }: AgentProps) {
 	const jid = idPercakapan(id);
 	const user = Boolean(jid) && jidWhatsApp(jid);
+
+	// Satu pintu pemasangan tool: membungkus `run` supaya kegagalannya tetap
+	// tercatat untuk `lihat_galat`. Flue 3 tidak lagi mengirim event `tool`, jadi
+	// tanpa ini riwayat galat per-tool hilang. Perilaku tool tidak berubah: galat
+	// tetap dilempar ulang ke Pi. Lihat `src/tools/jaga.ts`.
+	const pasangTool = (tool: Parameters<typeof useTool>[0]): void => {
+		useTool(jagaTool(tool, user ? jid : undefined));
+	};
 	// Tool admin (memori, backup, devtools) hanya untuk nomor WA_DEV_NUMBER.
 	const admin = user && devJid(jid);
 
@@ -164,6 +173,10 @@ export function Agent({ id }: AgentProps) {
 	// Pengukuran biaya: satu baris per balasan. Tidak memanggil model, tidak
 	// mengubah jawaban; hanya supaya pemakaian token bisa dibaca apa adanya.
 	//
+	// Flue 3 tidak lagi menyediakan `response.usage`: hitungannya dijumlah dari
+	// pesan assistant di `response.messages` (dokumentasi migration, "Finish
+	// hooks and response metadata").
+	//
 	// WAJIB dibungkus try/catch: useResponseFinish fail-fast — satu galat di
 	// sini menggagalkan seluruh balasan, dan gambar dashboard yang sudah masuk
 	// antrean di useAgentFinish tetap berangkat tanpa teks. Itulah gejala
@@ -171,14 +184,24 @@ export function Agent({ id }: AgentProps) {
 	// jawaban user.
 	useResponseFinish(({ response }) => {
 		try {
-			const u = response.usage;
+			const total = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
+			for (const pesan of response.messages) {
+				if (pesan.role !== 'assistant') continue;
+				const u = pesan.usage;
+				if (!u) continue;
+				total.input += u.input ?? 0;
+				total.output += u.output ?? 0;
+				total.cacheRead += u.cacheRead ?? 0;
+				total.cacheWrite += u.cacheWrite ?? 0;
+				total.totalTokens += u.totalTokens ?? 0;
+			}
 			catatPemakaian({
 				jid: user ? jid : undefined,
-				input: u.input,
-				output: u.output,
-				cache_read: u.cacheRead,
-				cache_write: u.cacheWrite,
-				total: u.totalTokens,
+				input: total.input,
+				output: total.output,
+				cache_read: total.cacheRead,
+				cache_write: total.cacheWrite,
+				total: total.totalTokens,
 			});
 		} catch (error) {
 			console.warn(
@@ -188,44 +211,44 @@ export function Agent({ id }: AgentProps) {
 		}
 	});
 
-	useTool(webSearch);
-	useTool(webFetch);
+	pasangTool(webSearch);
+	pasangTool(webFetch);
 
 	if (buku?.boleh_atur || buku?.boleh_buat_buku) {
-		useTool(aturUsahaTool(jid));
+		pasangTool(aturUsahaTool(jid));
 	}
 
 	// Daftar/pilih buku (Sesi E). Semua nomor terdaftar boleh melihat daftar
 	// bukunya; karyawan hanya melihat daftarnya, tidak bisa berpindah buku
 	// karena gajinya terikat ke buku tempat ia terdaftar.
 	if (buku?.terdaftar) {
-		useTool(daftarBukuTool(jid));
-		if (buku.boleh_pindah) useTool(pilihBukuTool(jid));
+		pasangTool(daftarBukuTool(jid));
+		if (buku.boleh_pindah) pasangTool(pilihBukuTool(jid));
 	}
 
 	if (buku?.boleh_keuangan) {
-		useTool(catatTransaksiTool(jid));
-		useTool(catatPenjualanTool(jid));
-		useTool(catatFakturTool(jid));
-		useTool(catatPelunasanTool(jid));
-		useTool(koreksiTransaksiTool(jid));
-		useTool(cariTransaksiTool(jid));
-		useTool(saldoKasTool(jid));
-		useTool(rekapHarianTool(jid));
-		useTool(rekapPeriodeTool(jid));
-		useTool(labaRugiTool(jid));
-		useTool(neracaTool(jid));
-		useTool(arusKasTool(jid));
+		pasangTool(catatTransaksiTool(jid));
+		pasangTool(catatPenjualanTool(jid));
+		pasangTool(catatFakturTool(jid));
+		pasangTool(catatPelunasanTool(jid));
+		pasangTool(koreksiTransaksiTool(jid));
+		pasangTool(cariTransaksiTool(jid));
+		pasangTool(saldoKasTool(jid));
+		pasangTool(rekapHarianTool(jid));
+		pasangTool(rekapPeriodeTool(jid));
+		pasangTool(labaRugiTool(jid));
+		pasangTool(neracaTool(jid));
+		pasangTool(arusKasTool(jid));
 		// Baca dan pengelolaan dasar: semua peran keuangan.
-		useTool(lihatUsahaTool(jid));
-		useTool(transferKasTool(jid));
-		useTool(bukuBesarTool(jid));
-		useTool(daftarJurnalTool(jid));
-		useTool(daftarPeriodeTool(jid));
-		useTool(daftarJadwalBukuTool(jid));
-		useTool(panduanPembukuanTool(jid));
-		useTool(eksporLaporanTool(jid));
-		useTool(dashboardTool(jid));
+		pasangTool(lihatUsahaTool(jid));
+		pasangTool(transferKasTool(jid));
+		pasangTool(bukuBesarTool(jid));
+		pasangTool(daftarJurnalTool(jid));
+		pasangTool(daftarPeriodeTool(jid));
+		pasangTool(daftarJadwalBukuTool(jid));
+		pasangTool(panduanPembukuanTool(jid));
+		pasangTool(eksporLaporanTool(jid));
+		pasangTool(dashboardTool(jid));
 
 		// Gambar ringkasan dikirim setelah pencatatan yang berhasil. Penanda
 		// ditulis oleh tool pencatatan (hanya kalau benar-benar tersimpan) dan
@@ -243,60 +266,60 @@ export function Agent({ id }: AgentProps) {
 
 	// Tool pengelolaan hanya untuk pemilik dan admin. Akuntan cukup laporan.
 	if (buku?.boleh_keuangan && (buku.peran === 'pemilik' || buku.peran === 'admin')) {
-		useTool(statusSetupTool(jid));
-		useTool(daftarPenggunaTool(jid));
+		pasangTool(statusSetupTool(jid));
+		pasangTool(daftarPenggunaTool(jid));
 	}
 
 	// Tool yang hanya boleh pemilik: kelola akses, saldo awal, kunci buku,
 	// pemeriksaan, backup, dan jadwal. Gerbang ini diulang di dalam `run`.
 	if (buku?.boleh_keuangan && buku.peran === 'pemilik') {
-		useTool(tambahPenggunaTool(jid));
-		useTool(saldoAwalTool(jid));
-		useTool(sesuaikanSaldoTool(jid));
-		useTool(tutupBukuTool(jid));
-		useTool(bukaBukuTool(jid));
-		useTool(periksaBukuTool(jid));
-		useTool(backupBukuTool(jid));
-		useTool(jadwalkanLaporanTool(jid));
-		useTool(batalJadwalBukuTool(jid));
+		pasangTool(tambahPenggunaTool(jid));
+		pasangTool(saldoAwalTool(jid));
+		pasangTool(sesuaikanSaldoTool(jid));
+		pasangTool(tutupBukuTool(jid));
+		pasangTool(bukaBukuTool(jid));
+		pasangTool(periksaBukuTool(jid));
+		pasangTool(backupBukuTool(jid));
+		pasangTool(jadwalkanLaporanTool(jid));
+		pasangTool(batalJadwalBukuTool(jid));
 
 		// Google Sheets: cermin data + pemulihan. Hanya pemilik, karena sheet
 		// memuat seluruh buku dan pemulihan menukar database saat boot. Saat
 		// BUKU_SHEETS mati, status_sheets tetap dipasang supaya pemilik bisa
 		// melihat bahwa fiturnya mati dan kenapa.
-		useTool(statusSheetsTool(jid));
+		pasangTool(statusSheetsTool(jid));
 		if (sheetsAktif()) {
-			useTool(sinkronSheetsTool(jid));
-			useTool(rapikanSheetsTool(jid));
-			useTool(pratinjauPulihSheetsTool(jid));
-			useTool(pulihkanDariSheetsTool(jid));
+			pasangTool(sinkronSheetsTool(jid));
+			pasangTool(rapikanSheetsTool(jid));
+			pasangTool(pratinjauPulihSheetsTool(jid));
+			pasangTool(pulihkanDariSheetsTool(jid));
 		}
 	}
 
 	// Tool gaji hanya kalau BUKU_GAJI menyala. Admin boleh menyiapkan dan
 	// menjalankan pratinjau; finalisasi dan pengiriman slip hanya pemilik.
 	if (gaji?.boleh_keuangan) {
-		useTool(daftarKaryawanTool(jid));
-		useTool(catatAbsensiTool(jid));
-		useTool(catatLemburTool(jid));
-		useTool(jalankanGajiTool(jid));
-		useTool(rekapGajiTool(jid));
-		useTool(eksporGajiTool(jid));
-		useTool(slipGajiTool(jid));
+		pasangTool(daftarKaryawanTool(jid));
+		pasangTool(catatAbsensiTool(jid));
+		pasangTool(catatLemburTool(jid));
+		pasangTool(jalankanGajiTool(jid));
+		pasangTool(rekapGajiTool(jid));
+		pasangTool(eksporGajiTool(jid));
+		pasangTool(slipGajiTool(jid));
 	}
 
 	if (gaji?.boleh_keuangan && (gaji.peran === 'pemilik' || gaji.peran === 'admin')) {
-		useTool(tambahKaryawanTool(jid));
-		useTool(tambahKaryawanBatchTool(jid));
-		useTool(imporKaryawanTool(jid));
-		useTool(ubahKaryawanTool(jid));
+		pasangTool(tambahKaryawanTool(jid));
+		pasangTool(tambahKaryawanBatchTool(jid));
+		pasangTool(imporKaryawanTool(jid));
+		pasangTool(ubahKaryawanTool(jid));
 	}
 
 	if (gaji?.boleh_keuangan && gaji.peran === 'pemilik') {
-		useTool(catatPinjamanTool(jid));
-		useTool(aturGajiTool(jid));
-		useTool(konfirmasiGajiTool(jid));
-		useTool(kirimSlipTool(jid));
+		pasangTool(catatPinjamanTool(jid));
+		pasangTool(aturGajiTool(jid));
+		pasangTool(konfirmasiGajiTool(jid));
+		pasangTool(kirimSlipTool(jid));
 	}
 
 	// Sisi karyawan: verifikasi, slip sendiri, pinjaman sendiri. Dipasang untuk
@@ -304,58 +327,58 @@ export function Agent({ id }: AgentProps) {
 	// admin yang juga terdaftar sebagai karyawan tetap perlu melihat slipnya
 	// sendiri; gerbang "hanya slip sendiri" ada di dalam tool.
 	if (gaji?.terdaftar) {
-		useTool(verifikasiKaryawanTool(jid));
-		useTool(slipSayaTool(jid));
-		useTool(pinjamanSayaTool(jid));
+		pasangTool(verifikasiKaryawanTool(jid));
+		pasangTool(slipSayaTool(jid));
+		pasangTool(pinjamanSayaTool(jid));
 	}
 
 	if (user) {
-		useTool(beriNamaTool());
-		useTool(ingatTool(jid));
-		useTool(cariArsipTool(jid));
-		useTool(mintaHapusTool(jid));
-		useTool(cekPermintaanTool(jid));
-		useTool(jadwalkanTool(jid));
-		useTool(daftarJadwalTool(jid));
-		useTool(batalJadwalTool(jid));
+		pasangTool(beriNamaTool());
+		pasangTool(ingatTool(jid));
+		pasangTool(cariArsipTool(jid));
+		pasangTool(mintaHapusTool(jid));
+		pasangTool(cekPermintaanTool(jid));
+		pasangTool(jadwalkanTool(jid));
+		pasangTool(daftarJadwalTool(jid));
+		pasangTool(batalJadwalTool(jid));
 	}
 
 	// Tool admin hanya dipasang untuk nomor dev. User biasa tidak bisa
 	// menyetujui penghapusan, dan model tidak melihat tool yang tidak ada.
 	if (admin) {
-		useTool(daftarPermintaanTool());
-		useTool(putuskanPermintaanTool(jid));
-		useTool(lihatGalatTool());
-		useTool(kirimKeDevTool());
+		pasangTool(daftarPermintaanTool());
+		pasangTool(putuskanPermintaanTool(jid));
+		pasangTool(lihatGalatTool());
+		pasangTool(kirimKeDevTool());
 		// Backup/pemulihan seluruh aplikasi. Terpisah dari backup_sekarang
 		// (pembukuan) yang hanya menyalin satu database.
-		useTool(backupPaketTool(jid));
-		useTool(daftarBackupTool(jid));
-		useTool(cocokkanPaketTool(jid));
-		useTool(rencanaPulihkanTool(jid));
-		useTool(terapkanPulihkanTool(jid));
+		pasangTool(backupPaketTool(jid));
+		pasangTool(daftarBackupTool(jid));
+		pasangTool(cocokkanPaketTool(jid));
+		pasangTool(rencanaPulihkanTool(jid));
+		pasangTool(terapkanPulihkanTool(jid));
 
 		// Diagnosa akses pembukuan: kenapa satu nomor cuma bisa chat biasa.
 		// Hanya membaca, jadi tidak perlu DEVTOOLS_ENABLED.
-		useTool(diagnosaAksesTool(jid));
-		useTool(daftarAlamatTool(jid));
+		pasangTool(diagnosaAksesTool(jid));
+		pasangTool(daftarAlamatTool(jid));
 
 		// Devtools (reset, restart, matikan, diagnosa) hanya kalau
 		// DEVTOOLS_ENABLED=true. Default mati: restart/matikan di produksi
 		// adalah risiko yang tidak perlu sampai penjaga boot-loop terbukti.
 		if (devtoolsAktif()) {
-			useTool(statusSistemTool(jid));
-			useTool(diagnosaTool(jid));
-			useTool(pemakaianTokenTool(jid));
-			useTool(rencanaResetTool(jid));
-			useTool(resetDataTool(jid));
-			useTool(restartServerTool(jid));
-			useTool(batalRestartTool(jid));
-			useTool(matikanServerTool(jid));
-			useTool(jalanJobTool(jid));
-			useTool(bersihkanBerkasTool(jid));
-			useTool(statusMasaAktifTool(jid));
-			useTool(cekMasaAktifTool(jid));
+			pasangTool(statusSistemTool(jid));
+			pasangTool(diagnosaTool(jid));
+			pasangTool(pemakaianTokenTool(jid));
+			pasangTool(rencanaResetTool(jid));
+			pasangTool(resetDataTool(jid));
+			pasangTool(restartServerTool(jid));
+			pasangTool(batalRestartTool(jid));
+			pasangTool(matikanServerTool(jid));
+			pasangTool(jalanJobTool(jid));
+			pasangTool(bersihkanBerkasTool(jid));
+			pasangTool(statusMasaAktifTool(jid));
+			pasangTool(cekMasaAktifTool(jid));
 		}
 	}
 

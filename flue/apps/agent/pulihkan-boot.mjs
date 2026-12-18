@@ -1,5 +1,6 @@
 // Pemulihan saat boot. Dipanggil boot.mjs SEBELUM import('./dist/server.mjs')
-// karena flue.db dipegang runtime Flue: menimpa DB yang terbuka = korupsi.
+// karena database runtime Flue (data/agents/) dipegang runtime itu sendiri:
+// menimpa DB yang terbuka = korupsi.
 //
 // Tidak ada data/restore/rencana.json -> langsung selesai, nol biaya.
 // Kalau ada: tukar seluruh isi data/ dengan isi staging, all-or-nothing.
@@ -82,8 +83,8 @@ function utama() {
 	log(`rencana ditemukan: ${stamp} (mode ${rencana.mode}, auth ${rencana.dengan_auth ? 'ya' : 'tidak'})`);
 
 	// Mode `memori` hanya membawa data/agent.db (+ memori-ringkasan.txt).
-	// Menukar SELURUH data/ dengan isi staging akan menghapus pembukuan.db dan
-	// flue.db — data yang justru tidak ada di paket memori. Jadi untuk mode ini
+	// Menukar SELURUH data/ dengan isi staging akan menghapus pembukuan.db
+	// — data yang justru tidak ada di paket memori. Jadi untuk mode ini
 	// hanya agent.db yang diganti, sisanya dibiarkan.
 	if (rencana.mode === 'memori') {
 		pulihkanMemori(akar, data, stamp);
@@ -116,6 +117,16 @@ function utama() {
 		const kunciLama = join(lama, '.backup-key');
 		if (existsSync(kunciLama) && !existsSync(join(data, '.backup-key'))) {
 			copyFileSync(kunciLama, join(data, '.backup-key'));
+		}
+
+		// Riwayat percakapan runtime Flue 3 (data/agents/) TIDAK ikut di paket:
+		// isinya satu berkas per percakapan, sedangkan paket membawa agent.db dan
+		// pembukuan.db. Karena seluruh data/ ditukar, folder itu ikut pindah ke
+		// data.sebelum-pulih-<stamp>/ — tidak hilang, tetapi bot memulai percakapan
+		// dari nol sesudah pulih. Ini perilaku yang sama dengan flue.db di Flue 2;
+		// yang baru hanya bahwa akibatnya sekarang disebut di log.
+		if (existsSync(join(lama, 'agents'))) {
+			log('riwayat percakapan (data/agents/) ikut dipindah ke data lama; bot mulai dari percakapan kosong');
 		}
 
 		let authDipulihkan = false;
@@ -172,9 +183,9 @@ function utama() {
 
 // Pemulihan mode `memori`: hanya agent.db yang ditukar.
 //
-// Paket memori sengaja TIDAK memuat pembukuan.db dan flue.db (pembukuan ada di
-// Google Sheets, flue.db bisa dibangun ulang). Kalau di sini seluruh data/
-// ditukar seperti mode lain, kedua database itu ikut hilang — padahal paketnya
+// Paket memori sengaja TIDAK memuat pembukuan.db (pembukuan ada di Google
+// Sheets). Kalau di sini seluruh data/
+// ditukar seperti mode lain, database itu ikut hilang — padahal paketnya
 // tidak membawanya. Jadi:
 //   1. data/restore/<stamp>/agent.db disalin ke posisi sementara,
 //   2. agent.db lama (beserta -wal/-shm) dipindah ke samping sebagai cadangan,

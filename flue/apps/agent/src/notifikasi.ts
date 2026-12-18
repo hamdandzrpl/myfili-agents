@@ -122,6 +122,15 @@ export function logFitur(): void {
 			console.warn('[fitur] MASA_AKTIF_ENABLED nyala tapi MASA_AKTIF_SHEET_ID kosong: tidak ada sumber tanggal.');
 		}
 	}
+	// Flue 3: CompactionPolicy tidak lagi punya `model`, jadi env pemilih model
+	// peringkas tidak berpengaruh apa pun. Sebut sekali di boot supaya yang masih
+	// mengisinya di .env tahu kenapa tidak ada efeknya (tidak ada galat, hanya
+	// perilaku yang berbeda dari Flue 2).
+	if (process.env.CUSTOM_KOMPAKSI_MODEL?.trim()) {
+		console.warn(
+			'[fitur] CUSTOM_KOMPAKSI_MODEL diabaikan di Flue 3: kompaksi selalu memakai model agent sendiri. Hapus baris itu dari .env.',
+		);
+	}
 }
 
 // Gerbang tool admin (backup, devtools, permintaan hapus memori). Satu tempat,

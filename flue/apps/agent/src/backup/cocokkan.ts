@@ -14,7 +14,7 @@ import { hitungSidik, TABEL_SIDIK } from './sidik.ts';
 // tidak mengubah status paket.
 //
 // Lingkup perbandingan sengaja sempit: hanya tabel data usaha (TABEL_SIDIK),
-// bukan seluruh server (flue.db, outbox, arsip, job tidak ikut).
+// bukan seluruh server (outbox, arsip, job tidak ikut).
 
 export type StatistikTabel = {
 	db: 'pembukuan' | 'agent';

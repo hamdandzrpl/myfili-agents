@@ -62,6 +62,20 @@ foreach ($nama in $wajib) {
 }
 $src = Join-Path $app 'src'
 if (-not (Test-Path (Join-Path $src 'backup\impor-folder.ts'))) { throw 'file wajib hilang: src/backup/impor-folder.ts' }
+
+# 3b. package.json dan package-lock.json harus sepakat.
+# Pernah terjadi (2026-12-18): package.json sudah 3.0.0-beta.4 tetapi lock masih 2.3.1
+# karena sync.cmd menyalin lock lama dari source menimpa lock baru hasil npm install.
+# Server akan gagal `npm install` ("lock file does not satisfy") dan bot tidak pernah
+# hidup. Pagar ini menolak zip sebelum terlanjur dikirim.
+Push-Location $sandbox
+try {
+	$cekLock = node (Join-Path $root 'cek-lock.mjs') $sandbox 2>&1
+	if ($LASTEXITCODE -ne 0) { throw "package-lock.json tidak cocok dengan package.json:`n$cekLock`nJalankan: cd sandbox; npm install --package-lock-only --ignore-scripts; lalu salin sandbox\package-lock.json ke flue\apps\agent." }
+	Write-Host "[pack] $cekLock"
+} finally {
+	Pop-Location
+}
 $dist = Join-Path $sandbox 'dist'
 if (-not (Test-Path $dist)) { throw 'dist tidak ada; build gagal?' }
 if (-not (Get-ChildItem $dist -Recurse -File)) { throw 'dist kosong' }
@@ -410,6 +424,17 @@ try {
 }
 if ($salah.Count -gt 0) { throw "entry masih memakai backslash: $($salah[0].FullName)" }
 if ($punyaDist -eq 0) { throw 'tidak ada entry dist/ di zip' }
+
+# 6b. Isi paket: berkas wajib ada, berkas rahasia/state tidak boleh ikut.
+# Pemeriksaan di atas hanya melihat backslash dan dist/. Ini menutup sisanya:
+# .env, data/, auth_state/, node_modules/ tidak boleh ada di zip (kalau ada,
+# unarchive di panel akan menimpa data atau membocorkan rahasia).
+$cekIsi = node (Join-Path $root 'cek-zip.mjs') $ZipPath 2>&1
+if ($LASTEXITCODE -ne 0) {
+	Remove-Item $ZipPath -Force -ErrorAction SilentlyContinue
+	throw "isi paket tidak sah (zip dihapus supaya tidak terlanjur dikirim):`n$cekIsi"
+}
+Write-Host "[pack] $cekIsi"
 
 $ukuran = (Get-Item $ZipPath).Length
 Write-Host ("[pack] OK: {0} ({1:N1} KB, {2} entry, dist/ {3} file)" -f $ZipPath, ($ukuran / 1KB), $jumlah, $punyaDist)

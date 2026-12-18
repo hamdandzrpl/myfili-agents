@@ -59,7 +59,7 @@ function buatDb(jalur, tabel) {
 // agent.db: tabel milik memori.ts harus memakai skema ASLINYA. Kalau dibuat
 // manual dengan kolom palsu, migrasi memori.ts gagal ("no such column: jid").
 // Jadi: nyalakan memori dulu supaya skema dibuat, tutup, baru isi baris.
-buatDb(resolve(DIR_DATA, 'flue.db'), { percakapan: 1 });
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 buatDb(resolve(DIR_DATA, 'pembukuan.db'), { usaha: 1, akun: 2, jurnal: 4, jurnal_baris: 9, pengguna: 1 });
 
 const memoriAwal = await import('../src/memori.ts');

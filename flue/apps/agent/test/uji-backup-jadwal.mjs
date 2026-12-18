@@ -58,7 +58,7 @@ mkdirSync(DIR_DATA, { recursive: true });
 mkdirSync(DIR_TUJUAN, { recursive: true });
 buatDb(resolve(DIR_DATA, 'agent.db'), { profil: 2, arsip: 2, outbox: 0, tugas: 0, job: 0 });
 buatDb(resolve(DIR_DATA, 'pembukuan.db'), { usaha: 1, akun: 1, jurnal: 3, jurnal_baris: 6, pengguna: 1 });
-buatDb(resolve(DIR_DATA, 'flue.db'), { percakapan: 1 });
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 
 const { JOB_BACKUP, jalankanJobBackup, periksaJadwalBackup, kunciPeriode, sisaDisk, SISA_DISK_MINIMUM, konfigurasiJobBackup, jamPaketBackup, simpanRingkasBackup, simpanMemoriBackup, setiapHariMemori } =
 	await import('../src/backup/jadwal.ts');

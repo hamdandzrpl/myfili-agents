@@ -125,7 +125,15 @@ let paketRingkas;
 	const isi = bacaZip(dekripsi(mentah));
 	const nama = isi.map((e) => e.nama);
 	cek('manifest ada', nama.includes('manifest.json'), nama);
-	cek('tiga database ikut', ['data/agent.db', 'data/pembukuan.db', 'data/flue.db'].every((n) => nama.includes(n)), nama);
+	cek(
+		'dua database ikut',
+		['data/agent.db', 'data/pembukuan.db'].every((n) => nama.includes(n)),
+		nama,
+	);
+	// Flue 3 menyimpan percakapan sebagai berkas per percakapan di data/agents/,
+	// dan folder itu sengaja tidak ikut paket. flue.db lama tidak lagi disalin.
+	cek('tanpa flue.db', !nama.includes('data/flue.db'), nama);
+	cek('tanpa folder data/agents', !nama.some((n) => n.startsWith('data/agents/')), nama);
 	cek('tanpa auth_state', !nama.some((n) => n.startsWith('auth_state/')), nama);
 	cek('tanpa .env', !nama.some((n) => n.endsWith('.env')), nama);
 	cek('tanpa data/masuk', !nama.some((n) => n.startsWith('data/masuk/')), nama);

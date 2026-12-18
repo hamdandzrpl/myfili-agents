@@ -69,7 +69,7 @@ buatDb(
 	 CREATE TABLE tugas (id TEXT PRIMARY KEY);
 	 CREATE TABLE permintaan (id TEXT PRIMARY KEY);`,
 );
-buatDb(resolve(DIR_DATA, 'flue.db'), 'CREATE TABLE percakapan (id INTEGER PRIMARY KEY, isi TEXT);');
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 
 function eksekusi(db, sql, ...args) {
 	const k = new DatabaseSync(db);

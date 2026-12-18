@@ -95,7 +95,7 @@ buatDb(
 	 CREATE TABLE outbox (id INTEGER PRIMARY KEY, teks TEXT);
 	 CREATE TABLE job (nama TEXT PRIMARY KEY);`,
 );
-buatDb(resolve(DIR_DATA, 'flue.db'), 'CREATE TABLE percakapan (id INTEGER PRIMARY KEY, isi TEXT);');
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 
 const BUKU = resolve(DIR_DATA, 'pembukuan.db');
 function eksekusi(sql, ...args) {

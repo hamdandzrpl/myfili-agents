@@ -74,7 +74,7 @@ function namaImport() {
 // Data aplikasi "sekarang".
 buatDb(resolve(DATA, 'agent.db'), { profil: 5, arsip: 9, outbox: 2, tugas: 1, job: 3 });
 buatDb(resolve(DATA, 'pembukuan.db'), { usaha: 1, akun: 6, jurnal: 12, jurnal_baris: 30, pengguna: 2 });
-buatDb(resolve(DATA, 'flue.db'), { percakapan: 3 });
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 
 const { imporFolder } = await import('../src/backup/impor-folder.ts');
 const { buatPaket } = await import('../src/backup/paket.ts');

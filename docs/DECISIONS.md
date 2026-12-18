@@ -3,6 +3,8 @@
 Alasan di balik pilihan yang sudah diambil. Sesi baru tidak perlu mengulang debat yang sama;
 kalau mau membalik keputusan, baca konsekuensinya dulu.
 
+<!-- Entri terbaru di AKHIR berkas (urut waktu). Lihat "Prinsip tetap" di bawah. -->
+
 ## 2026-12-01 — App dipisah dari monorepo
 
 - **Keputusan:** App ada di `flue/apps/agent/` sebagai proyek npm biasa, bukan menjalankan
@@ -844,11 +846,50 @@ mengubah `labaRugi()` agar memuat akun aset (itu akan merusak laporan laba rugi)
 - Diuji bagian 16 `test/uji-sheets.mjs` (131 cek) dan `test/uji-auto-pulih.mjs` (41 cek). Laporan:
   `artifacts/2026-12-13-tab-per-buku.md`.
 
+## 2026-12-18 — Upgrade ke Flue 3 di branch sendiri
+
+- **Keputusan:** app naik dari Flue 2.3.1 ke `3.0.0-beta.4` di branch `upgrade-flue3`. `main`
+  tetap v2.3.1 dan **tidak** disentuh selama upgrade.
+- **Alasan:** v2.3.1 sudah terbukti jalan di panel. Upgrade menyentuh 54 berkas + seluruh cara
+  kerja framework (penyimpanan percakapan, bentuk hasil tool, event galat, SDK klien). Kalau
+  dikerjakan langsung di `main`, jalan pulang hilang. Dengan branch, batal = `git switch main`.
+- **Konsekuensi:** dua versi hidup berdampingan; dokumen harus menyebut branch. Riwayat percakapan
+  `flue.db` Flue 2 **tidak terbaca** di v3 (format berubah) — data lama dibiarkan di disk, bot
+  mulai dari riwayat kosong. Memori (`agent.db`) dan pembukuan (`pembukuan.db` + Sheets) tidak
+  terpengaruh.
+- **Kalau dibalik:** `git switch main` + `cmd /c sync.cmd` + `npx vite build`.
+
+## 2026-12-18 — `data/agents/` sengaja TIDAK ikut paket backup
+
+- **Keputusan:** `daftarDb()` hanya `agent` + `pembukuan`; riwayat percakapan Flue 3
+  (`data/agents/`, satu berkas per percakapan) tidak disalin ke `.abk`.
+- **Alasan:** paket `.abk` dikirim lewat WhatsApp (maks 20 MB); ratusan berkas percakapan akan
+  membengkakkan paket tanpa menambah nilai pemulihan — yang tidak bisa dibangun ulang hanyalah
+  **ingatan** (fakta, pengingat, nama bot) dan **pembukuan**. Pembukuan sudah punya cermin Google
+  Sheets + `.xlsx` harian.
+- **Konsekuensi:** kalau disk server hilang, riwayat percakapan hilang. Disebut tegas di
+  `artifacts/2026-12-18-upgrade-flue3.md` §5 dan `HANDOFF.md`.
+- **Kalau dibalik:** tambahkan penyalinan folder (bukan satu DB) di `paket.ts` + perlakuan khusus
+  di `pulihkan-boot.mjs`, dan siap-siap paket membesar.
+
+## 2026-12-18 — Galat per-tool dibungkus sendiri (`jagaTool`)
+
+- **Keputusan:** setiap tool dibungkus `jagaTool()` sebelum `useTool()`, bukan membuang fitur
+  riwayat galat tool.
+- **Alasan:** Flue 3 menghapus `observe()`; `onReport()` **tidak** melaporkan tool yang melempar
+  galat biasa (hanya `cancel` dan pelanggaran structured output di `harness/tool.js:828`).
+  Tanpa pembungkus, `lihat_galat` kehilangan seluruh riwayat galat tool — justru yang paling
+  berguna saat memeriksa masalah di panel.
+- **Konsekuensi:** satu pembungkus tipis di jalur semua tool; galat tetap dilempar ulang (perilaku
+  tidak berubah), `assertKnownKeys` tetap lolos karena kunci tidak bertambah.
+- **Kalau dibalik:** hapus `pasangTool()` -> `useTool()` dan terima hilangnya riwayat galat tool.
+
 ## Prinsip tetap
 
 - **Tanpa bot logic:** tidak ada parsing command, keyword routing, template, menu bernomor.
   Model yang memutuskan; kode hanya transport.
-- **Sesi percakapan** kini disimpan di `data/flue.db` (SQLite), bukan in-memory. Restart tidak lagi
-  menghapus konteks agent. Sebelumnya (sampai 2026-12-02) masih in-memory.
+- **Sesi percakapan** disimpan di `data/agents/` (Flue 3, SQLite satu berkas per percakapan),
+  bukan in-memory. Restart tidak menghapus konteks agent. Sebelumnya (sampai 2026-12-02)
+  in-memory; lalu `data/flue.db` (Flue 2).
 - **`auth_state/` + `data/`** adalah state yang harus dijaga; backup rutin keduanya.
-- **Satu perubahan satu tujuan**; review `git -C flue diff` sebelum upload.
+- **Satu perubahan satu tujuan**; review `git diff -- flue/apps/agent` sebelum upload.

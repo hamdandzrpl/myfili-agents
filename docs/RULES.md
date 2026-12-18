@@ -2,17 +2,18 @@
 
 ## 0. Branch kerja git (WAJIB sejak 2026-12-13)
 
-> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.**
-> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push).
-> `main` sekarang boleh dipakai untuk commit/push lagi.
+> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.**
+> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan di
+> panel, jadi `main` sengaja dibiarkan sebagai jalan pulang. Batal = `git switch main`.
+> Sebelumnya (2026-12-15): `batas-expired` sudah di-merge ke `main` (`f0353a3`, ter-push).
 
-- Cek dulu: `git branch --show-current`. `main` sah untuk kerja sekarang.
-- Simpan hasil kerja: `git add ...` -> `git commit -m "..."` -> `git push origin main`.
+- Cek dulu: `git branch --show-current`. Selama upgrade, branch kerja **`upgrade-flue3`**.
+- Simpan hasil kerja: `git add ...` -> `git commit -m "..."` -> `git push origin upgrade-flue3`.
 - Dilarang tanpa perintah user: merge, rebase/reset branch, atau memindahkan commit lama.
-- `batas-expired` sudah di-merge 2026-12-15 (`40be5db..f0353a3`). Kalau nanti kerja lewat
-  branch lagi dan user menyuruh merge: `git switch main` -> `git merge <branch>` ->
-  `git push origin main`, lalu perbarui **STATUS BRANCH** di `AGENTS.md`, `HANDOFF.md`
-  bagian 0, `docs/STATUS.md`, `docs/NEXT-SESSION.md`, `README.md`, dan file ini.
+- Setelah upgrade terbukti di panel dan user menyuruh merge: `git switch main` ->
+  `git merge upgrade-flue3` -> `git push origin main`, lalu perbarui **STATUS BRANCH** di
+  `AGENTS.md`, `HANDOFF.md` bagian 0, `docs/STATUS.md`, `docs/NEXT-SESSION.md`, `README.md`,
+  dan file ini.
 - Satu branch = satu rangkaian pekerjaan. Jangan membuat branch baru lain tanpa perintah user.
 
 ## 1. Wilayah edit
@@ -40,8 +41,9 @@
 5. Jalankan hasil produksi di `sandbox/`: `node boot.mjs` dengan `PORT` dari env dan
    `WA_ENABLED=false` untuk uji tanpa WhatsApp.
 6. Test pakai data uji, bukan data klien.
-7. Sebelum dianggap selesai: review `git -C flue diff`; typecheck kalau ada TypeScript.
-8. Commit + push ke branch kerja **`batas-expired`** (lihat bagian 0), bukan `main`.
+7. Sebelum dianggap selesai: review `git diff -- flue/apps/agent`; **typecheck tidak tersedia**
+   (tidak ada `tsc` di `sandbox/`), jadi tipe diverifikasi lewat boot nyata + baca `.d.mts`.
+8. Commit + push ke branch kerja **`upgrade-flue3`** (lihat bagian 0), bukan `main`.
 
 ## 3. LARANGAN: logika bot yang menggantikan agent
 
@@ -134,19 +136,20 @@ Halaman yang paling mengikat untuk app ini:
 - Menyentuh `flue/packages/` untuk "memperbaiki" framework. App memakai `@flue/runtime` dari
   npm; mengedit source framework **tidak berpengaruh** ke app dan menyembunyikan masalah.
 - Menyalin kode dari `flue/examples/` tanpa memeriksa apakah contoh itu memakai versi yang sama.
-  Contoh bisa lebih baru atau lebih lama dari 2.3.1.
+  Contoh bisa lebih baru atau lebih lama dari `3.0.0-beta.4`.
 - Menghapus atau mengakali validasi runtime (mis. melewati skema `valibot` karena "susah").
 
 ### 5.4 Kalau Flue rilis versi baru
 
-1. **Jangan upgrade langsung.** Versi dipin persis (`2.3.1`, tanpa `^`) — itu sengaja.
+1. **Jangan upgrade langsung.** Versi dipin persis (`3.0.0-beta.4`, tanpa `^`) — itu sengaja.
 2. Baca dulu changelog rilis + halaman yang terdampak (`npx flue docs read ...`).
-   `guide/migration` **hanya** membahas lompatan v1-beta ke v2.0.0 — untuk versi 2.x ke 2.y
-   panduannya changelog rilis, bukan halaman itu.
-3. Cek daftar permukaan Flue yang benar-benar dipakai app ini:
-   `useModel`, `useTool`, `defineTool`, `createAgentRouter`, `setProvider`,
-   `createFlueClient` (SDK), `DeliveredMessage` (`kind`, `body`, `attachments`),
-   `PromptImage`, dan field model `input`/`contextWindow`/`maxTokens`.
+   `guide/migration` membahas lompatan yang sudah terjadi (v1-beta -> v2.0.0, v2 -> v3);
+   untuk 3.0.0-beta.x ke beta.y panduannya changelog rilis, bukan halaman itu.
+3. Cek daftar permukaan Flue yang benar-benar dipakai app ini (`docs/FLUE-CONTRACT.md` §1):
+   `useModel`, `useTool`, `defineTool` (`run` mengembalikan **string**), `onReport`,
+   `createAgentRouter`, `setProvider`, `createFlueClient` (`dispatch` + `read`),
+   `DeliveredMessage` (`kind`, `body`, `attachments`), `context.abortSignal`,
+   dan field model `input`/`contextWindow`/`maxTokens`.
 4. Uji ulang **semua** yang tercatat di `docs/STATUS.md` sebelum naik versi.
 5. Catat hasilnya di `artifacts/` + `docs/DECISIONS.md`.
 
@@ -212,8 +215,8 @@ Syarat minimal sebelum naik:
 ## 9. Batasan
 
 - PR ke upstream tidak diterima (maintainer auto-close). Ini fork pribadi.
-- **Branch kerja `main` sejak 2026-12-15** (lihat bagian 0); `batas-expired` sudah di-merge
-  dan `main` tidak terkunci lagi.
+- **Branch kerja `upgrade-flue3` sejak 2026-12-18** (lihat bagian 0); `main` = v2.3.1 yang
+  terbukti di panel, sengaja tidak disentuh selama upgrade Flue 3.
 - Satu perubahan = satu tujuan. Jangan campur refactor dengan fitur.
 - Jangan menambah fitur bisnis sebelum diminta; app masih skeleton.
 - Kalau macet, tulis yang sudah dicoba di `artifacts/` sebelum tanya.

@@ -15,10 +15,10 @@ import { daftarDb, jalurDb, salinDb, type NamaDb } from './salinan.ts';
 // Empat mode (artifacts/2026-12-05-rencana-backup-devtools.md §4):
 //   memori  -> satu .abk terenkripsi berisi agent.db + memori-ringkasan.txt.
 //              Mode utama sejak Sheets memegang pembukuan: pembukuan tidak ikut
-//              (sudah ada di spreadsheet), flue.db tidak ikut (bisa dibangun
-//              ulang), arsip chat tidak ikut (bukan ingatan). Yang tersisa hanya
-//              tabel ingatan: profil, tugas, permintaan, pengaturan.
-//   ringkas -> satu .abk (ZIP) terenkripsi, 3 DB (jalur lama, masih sah)
+//              (sudah ada di spreadsheet), arsip chat tidak ikut (bukan
+//              ingatan). Yang tersisa hanya tabel ingatan: profil, tugas,
+//              permintaan, pengaturan.
+//   ringkas -> satu .abk (ZIP) terenkripsi, 2 DB (jalur lama, masih sah)
 //   lengkap -> .abk terenkripsi + auth_state/, WAJIB BACKUP_PASSPHRASE
 //   folder  -> direktori berisi berkas terpisah, TANPA enkripsi, tanpa auth
 //   media   -> tambahan pada mode mana pun: data/masuk + data/ekspor
@@ -240,8 +240,8 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 		const ringkasDb: Record<string, Record<string, number>> = {};
 
 		// Mode `memori` hanya membawa agent.db. Pembukuan sudah tercermin di
-		// Google Sheets, flue.db bisa dibangun ulang runtime, dan arsip chat
-		// sengaja tidak ikut (lihat src/backup/memori.ts).
+		// Google Sheets, dan arsip chat sengaja tidak ikut (lihat
+		// src/backup/memori.ts).
 		const daftarNama = mode === 'memori' ? (['agent'] as const) : daftarDb();
 
 		for (const nama of daftarNama) {
@@ -325,7 +325,7 @@ export function buatPaket(opsi: OpsiPaket = {}): HasilPaket {
 			dengan_auth: mode === 'lengkap',
 			dengan_media: media,
 			app: { nama: 'agent-flue', versi: '0.1.0' },
-			skema: { agent: 0, pembukuan: VERSI_SKEMA_APLIKASI, flue: 0 },
+			skema: { agent: 0, pembukuan: VERSI_SKEMA_APLIKASI },
 			berkas: entri.map((e) => ({ nama: e.nama, ukuran: e.data.length, sha256: sha256(e.data) })),
 			ringkas_db: ringkasDb,
 			...(sidikData ? { sidik_data: sidikData } : {}),

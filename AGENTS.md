@@ -5,7 +5,8 @@ Bacanya sebelum menyentuh file. Dokumen ini yang mencegah sesi berikutnya salah 
 ## Apa isi workspace
 
 Fork pribadi `withastro/flue` **v2.3.1** (framework agent TypeScript) plus satu app Flue yang
-akan dijalankan di Pterodactyl egg Node.js.
+akan dijalankan di Pterodactyl egg Node.js. **App sudah dipindah ke Flue 3 (`3.0.0-beta.4`) di
+branch `upgrade-flue3`**; `main` masih v2.3.1. Lihat butir teratas `## Kondisi app saat ini`.
 
 App adalah **agent umum** (satu agent, bukan kumpulan app per role): satu agent generik +
 transport WhatsApp + dua tool internet (`web_search`, `web_fetch`) + input gambar. Sejak
@@ -34,6 +35,8 @@ sudah ada.
 | `JALANKAN.cmd` | **Untuk user.** Double-click: cek env -> sync -> build -> start -> buka browser. | Ya |
 | `run-local.cmd` | Versi ringkas sync + build + start (tanpa cek env). | Ya |
 | `pack.cmd` / `pack-upload.ps1` | Sync + build + zip upload dengan entry ber-pemisah `/`. | Ya |
+| `cek-lock.mjs` | Pagar: `package.json` dan `package-lock.json` harus sepakat. Dipanggil `pack-upload.ps1` sebelum zip; jalankan manual `node cek-lock.mjs sandbox`. Dibuat 2026-12-18 setelah lock tertinggal di v2.3.1. | Ya |
+| `cek-zip.mjs` | Pagar isi paket upload: berkas wajib (`package.json`, `boot.mjs`, `src/backup/impor-folder.ts`, dll) harus ada; `.env`, `data/`, `auth_state/`, `node_modules/`, `.git/` harus **tidak** ada. Dipanggil `pack-upload.ps1` sesudah zip; zip yang tidak sah dihapus. | Ya |
 | `buat-template.cmd` / `buat-template.ps1` | **Dihapus 2026-12-02.** Diganti `duplikat-workspace` yang menyalin seluruh workspace, bukan hanya source. | — |
 | `duplikat-workspace.cmd` / `.ps1` | Klon **seluruh workspace** ke `..\<nama>` untuk klien baru. Tanpa `node_modules`, `.git`, `fl.zip`, `.env`, `auth_state`, `dist` -> 13 MB, bukan 335 MB. `-IkutkanRahasia` untuk cadangan pribadi. | Ya |
 
@@ -41,19 +44,22 @@ sudah ada.
 
 ## Aturan git: branch kerja (WAJIB, dibaca sebelum commit)
 
-> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.**
-> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push ke
-> origin). Boleh commit/push ke `main` lagi.
+> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.**
+> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan
+> di panel, jadi `main` **sengaja dibiarkan** sebagai jalan pulang. Semua kerja upgrade di
+> branch `upgrade-flue3`. Batal = `git switch main` (tidak ada yang hilang).
+>
+> Sebelumnya (2026-12-15): `batas-expired` sudah di-merge ke `main` (`f0353a3`, ter-push).
 
-- Sebelum kerja, pastikan branch benar: `git branch --show-current`. `main` sekarang sah
-  untuk commit/push; `batas-expired` tetap ada sebagai riwayat.
-- Selesai kerja: `git add` -> `git commit` -> `git push origin main` (atau `batas-expired`,
-  lalu merge, kalau user meminta lewat branch lagi).
-- Jangan merge sendiri tanpa perintah user, jangan rebase/reset branch tanpa perintah user.
-- Kalau nanti kerja lewat branch lagi dan user menyuruh merge: `git switch main` ->
-  `git merge <branch>` -> `git push origin main`, lalu perbarui blok **STATUS BRANCH** ini dan
-  baris `Branch kerja` di `HANDOFF.md` beserta blok serupa di `docs/STATUS.md`,
+- Sebelum kerja, pastikan branch benar: `git branch --show-current`. Selama upgrade Flue 3,
+  branch kerja **`upgrade-flue3`**. Jangan commit ke `main` dan jangan merge sendiri tanpa
+  perintah user.
+- Selesai kerja: `git add` -> `git commit` -> `git push origin upgrade-flue3`.
+- Setelah upgrade terbukti di panel dan user menyuruh merge: `git switch main` ->
+  `git merge upgrade-flue3` -> `git push origin main`, lalu perbarui blok **STATUS BRANCH** ini
+  dan baris `Branch kerja` di `HANDOFF.md` beserta blok serupa di `docs/STATUS.md`,
   `docs/RULES.md`, `docs/NEXT-SESSION.md`, dan `README.md`.
+- Jangan rebase/reset branch tanpa perintah user.
 - Kalau ragu status branch, baca `HANDOFF.md` bagian **0** — di situ selalu ada baris
   `Branch kerja` yang paling baru.
 
@@ -63,11 +69,15 @@ sudah ada.
 2. `cmd /c sync.cmd` dari root workspace.
 3. `npm install --ignore-scripts` **hanya** kalau `package.json` berubah, dan **hanya dengan izin user**.
    Lalu salin `sandbox/package-lock.json` balik ke `flue/apps/agent/`.
+   **Perhatikan:** `sync.cmd` menyalin lock dari `flue/apps/agent/` ke `sandbox/`, jadi kalau
+   lupa menyalin balik, `npm install` berikutnya akan memakai lock lama. Pagar `cek-lock.mjs`
+   (dipanggil `pack-upload.ps1`) menolak zip kalau isi lock tidak cocok dengan `package.json`.
+   Cek manual kapan saja: `node cek-lock.mjs sandbox` dari root workspace.
 4. Build di sandbox: `npx vite build`.
 5. Jalankan hasil produksi: `node boot.mjs` dengan `PORT` dan `WA_ENABLED=false`.
 6. Uji `/healthz` lalu endpoint agent. Pakai data uji, bukan data klien.
 7. Review `git diff -- flue/apps/agent` dari root workspace. Satu perubahan = satu tujuan.
-8. Commit ke branch kerja **`batas-expired`**, bukan `main` (lihat bagian "Aturan git: branch
+8. Commit ke branch kerja **`upgrade-flue3`**, bukan `main` (lihat bagian "Aturan git: branch
    kerja" di atas).
 9. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
 
@@ -118,6 +128,38 @@ sudah ada.
 
 ## Kondisi app saat ini
 
+- **Upgrade ke Flue 3 (`3.0.0-beta.4`) di branch `upgrade-flue3` (2026-12-18)**: app dipindah dari
+  Flue 2.3.1 ke 3.0.0-beta.4 **tanpa menyentuh `main`**. Yang berubah di sisi app (semua karena
+  framework berganti, bukan fitur baru):
+  - `src/db.ts` -> `sqlite('./data/agents')`. Flue 3 menyimpan **satu berkas per percakapan**
+    di folder itu, bukan satu `flue.db`. Nama `flue.db` tidak bisa dipakai karena di panel sudah
+    ada **berkas** bernama itu (mkdir gagal). Riwayat Flue 2 dibiarkan di disk: tidak dibaca,
+    tidak dihapus, dan **tidak bisa dibaca v3**.
+  - Semua tool sekarang `return JSON.stringify(...)`, bukan `return { output: ... }` (149 titik,
+    13 berkas). `json.stringify(undefined)` = hasil kosong, jadi aman.
+  - `src/tools/fetch.ts` + `search.ts`: `signal` dari `context.abortSignal`; `timeoutMs` dan
+    `annotations` dihapus (tidak ada di v3).
+  - `src/log.ts` ditulis ulang: `observe()` sudah tidak ada, diganti `onReport(handler)`. Laporan
+    `task_faulted`/`storage_failed`/`task_interrupted`/`migration_failed`/`task_outdated` dikirim
+    ke dev; `extension_error`/`host_error`/`task_error`/`listener_error` hanya dicatat lokal.
+  - Galat per-tool tidak lagi dilaporkan framework, jadi ada pembungkus `src/tools/jaga.ts`
+    (`jagaTool()`), dipasang lewat `pasangTool()` di `src/agents/agent.ts` (91 tool). Perilakunya
+    sama: galat tetap dilempar ke model, hanya dicatat lebih dulu.
+  - `klien.send()` -> `klien.dispatch(req, { signal })` + `klien.read(terima, { signal })` di
+    channel dan jadwal. `read()` **tidak lagi melempar** saat gagal; ia mengembalikan
+    `{ status: 'unanswered', reason, detail }`, jadi kegagalan dilaporkan lewat
+    `laporBalasanGagal()`. `reason: 'aborted'` hanya dicatat lokal (itu bukan cacat).
+  - `response.usage` dihapus; token dijumlah dari `usage` pesan asisten di `response.messages`.
+  - `BATAS_GAMBAR_BASE64` 14 MiB -> `4_718_592` (batas `MAX_IMAGE_DATA_LENGTH` v3).
+  - Backup: `daftarDb()` sekarang hanya `agent` + `pembukuan` (tidak ada `flue.db`), dan
+    `data/agents/` sengaja tidak ikut paket. Pemulihan penuh tetap menukar seluruh `data/`, jadi
+    riwayat percakapan pindah ke `data.sebelum-pulih-<stamp>/` — sama seperti `flue.db` di v2,
+    sekarang cuma disebut di log.
+  - `CUSTOM_KOMPAKSI_MODEL` tidak berpengaruh lagi (v3 selalu memakai model agent sendiri);
+    barisnya dihapus dari `.env.example` dan bot memberi tahu sekali saat boot kalau masih diisi.
+  - Uji baru `test/uji-log-v3.mjs` (36 cek) untuk `log.ts` + `jagaTool`. Suite penuh
+    **3179 LULUS / 0 GAGAL / 71 berkas**, `npx vite build` sukses, boot nyata `/healthz` 200.
+  - **Belum diuji di panel.** Laporan: `artifacts/2026-12-18-upgrade-flue3.md`.
 - **`BUKU_SHEETS_ID` menang atas penanda lokal saat pemulihan otomatis (2026-12-15)**: `autoPulihSheets()`
   (`src/buku/sheets/auto-pulih.ts`) dulu membaca `data/sheets.json` lebih dulu, sedangkan
   `pastikanSpreadsheet()` di `sinkron.ts` memakai `BUKU_SHEETS_ID` dari `.env` lebih dulu. Panel
@@ -420,10 +462,13 @@ sudah ada.
   Tool user: `ingat`, `cari_arsip`, `minta_hapus`, `cek_permintaan`. Tool admin (hanya untuk
   `WA_DEV_NUMBER`): `daftar_permintaan`, `putuskan_permintaan`, `lihat_galat`, `kirim_ke_dev`.
   Penghapusan memori **wajib disetujui dev**.
-- **Percakapan durabel**: `src/db.ts` -> `data/flue.db` via `sqlite()` dari `@flue/runtime/node`.
+- **Percakapan durabel**: `src/db.ts` -> `sqlite('./data/agents')` dari `@flue/runtime/node`.
+  Flue 3 menyimpan satu berkas SQLite per percakapan di folder itu (bukan satu `flue.db`).
 - **Notifikasi ke dev**: `src/notifikasi.ts` (antrean `outbox`, retry, batas percobaan).
-- **Penangkap galat**: `src/log.ts` (`observe()` + `uncaughtException`/`unhandledRejection`).
-  Hanya kegagalan terminal yang dikirim ke dev; galat per-turn/per-tool dicatat lokal.
+- **Penangkap galat**: `src/log.ts` (`onReport()` + `jagaTool()` + `uncaughtException`/
+  `unhandledRejection`). `observe()` tidak ada lagi di Flue 3: laporan latar belakang datang lewat
+  `onReport(handler)`, galat per-tool lewat pembungkus `src/tools/jaga.ts`. Hanya kegagalan
+  terminal yang dikirim ke dev; galat per-turn/per-tool dicatat lokal.
 - **Jadwal**: `src/jadwal.ts`, 4 job perawatan (tanpa dependency, tanpa panggilan model) **plus
   pengirim pengingat buatan user**: tiap menit mengambil `tugas` yang jatuh tempo, menyusun
   kalimat lewat model di percakapan internal, lalu menaruhnya di `outbox`. Juga memanggil
@@ -598,7 +643,8 @@ sudah ada.
   (khusus uji; jeda dasar percobaan ulang setelah gagal), `KIRIM_GABUNG_MS` (default 4000; jendela
   gabung pesan masuk WhatsApp), `CUSTOM_KOMPAKSI_RESERVE` + `CUSTOM_KOMPAKSI_SIMPAN` (opsional; token
   sisa sebelum meringkas / token riwayat terbaru yang utuh; kosong = perilaku lama persis),
-  `CUSTOM_KOMPAKSI_MODEL` (opsional; model peringkas `provider/model`),
+  `CUSTOM_KOMPAKSI_MODEL` (**tidak berlaku di Flue 3**; diabaikan, bot memberi tahu sekali saat
+  boot kalau barisnya masih diisi — v3 selalu memakai model agent sendiri),
   `BUKU_SHEETS` (default false; cermin Google Sheets + 4 tool pemilik),
   `GOOGLE_SA_JSON` (isi JSON service account, boleh utuh boleh base64),
   `BUKU_SHEETS_ID` (opsional; ID spreadsheet milik pemilik — **wajib untuk service

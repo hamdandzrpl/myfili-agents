@@ -48,7 +48,7 @@ mkdirSync(DIR_DATA, { recursive: true });
 mkdirSync(DIR_TUJUAN, { recursive: true });
 buatDb(resolve(DIR_DATA, 'agent.db'), { profil: 4, arsip: 6, outbox: 0, tugas: 0, job: 1 });
 buatDb(resolve(DIR_DATA, 'pembukuan.db'), { usaha: 1, akun: 3, jurnal: 8, jurnal_baris: 20, pengguna: 1 });
-buatDb(resolve(DIR_DATA, 'flue.db'), { percakapan: 2 });
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 
 const { buatPaket, stempel } = await import('../src/backup/paket.ts');
 const { rencanaPulihkan, terapkanPulihkan, PulihError, namaEntriAman, namaStaging } = await import(

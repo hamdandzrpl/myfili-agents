@@ -74,7 +74,7 @@ async function kirim(jid, body) {
 	const { createFlueClient } = await import('@flue/sdk');
 	const klien = createFlueClient({ url: `http://127.0.0.1:${PORT}/agents/agent/${encodeURIComponent(jid)}` });
 	try {
-		const terima = await klien.send({ message: { kind: 'user', body } });
+		const terima = await klien.dispatch({ message: { kind: 'user', body } });
 		const balasan = await klien.read(terima);
 		return (balasan.text ?? '').trim();
 	} catch (error) {

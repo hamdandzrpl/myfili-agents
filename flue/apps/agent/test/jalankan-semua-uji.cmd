@@ -73,6 +73,7 @@ call :jalankan uji-kirim-alamat-e2e.mjs
 call :jalankan uji-izin-chat.mjs
 call :jalankan uji-versi-wa.mjs
 call :jalankan uji-log-wa.mjs
+call :jalankan uji-log-v3.mjs
 call :jalankan uji-suara.mjs
 call :jalankan uji-nametag.mjs
 call :jalankan uji-pemakaian.mjs

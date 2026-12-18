@@ -93,7 +93,7 @@ async function ukur(judul, port, env, siapkan, jid) {
 
 	const { createFlueClient } = await import('@flue/sdk');
 	const klien = createFlueClient({ url: `http://127.0.0.1:${port}/agents/agent/${encodeURIComponent(jid)}` });
-	const terima = await klien.send({ message: { kind: 'user', body: 'halo' } });
+	const terima = await klien.dispatch({ message: { kind: 'user', body: 'halo' } });
 	const balasan = await klien.read(terima);
 	const teks = balasan.text ?? '';
 
@@ -142,7 +142,7 @@ try {
 				// Siapkan buku lewat jalur nyata: user memanggil atur_usaha.
 				const { createFlueClient } = await import('@flue/sdk');
 				const klien = createFlueClient({ url: `http://127.0.0.1:${port}/agents/agent/${encodeURIComponent(jid)}` });
-				await klien.read(await klien.send({ message: { kind: 'user', body: 'USAHA' } }));
+				await klien.read(await klien.dispatch({ message: { kind: 'user', body: 'USAHA' } }));
 			},
 			'628111222333@s.whatsapp.net',
 		),

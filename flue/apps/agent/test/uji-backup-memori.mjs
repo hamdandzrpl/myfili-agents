@@ -149,15 +149,16 @@ bagian('ringkasan tahan database rusak / tidak ada');
 // ---------------------------------------------------------------------------
 bagian('ukuran lebih kecil daripada mode ringkas');
 {
-	// Pembukuan dan flue.db harus ada supaya perbandingan adil.
+	// Pembukuan harus ada supaya perbandingan adil: mode ringkas memuatnya,
+	// mode memori tidak.
 	const buku = new DatabaseSync(process.env.BUKU_DB);
 	buku.exec('CREATE TABLE usaha (id INTEGER PRIMARY KEY, nama TEXT);');
 	buku.exec("INSERT INTO usaha (id, nama) VALUES (1, 'Toko')");
 	buku.close();
-	const flue = new DatabaseSync(resolve(DIR_DATA, 'flue.db'));
-	flue.exec('CREATE TABLE percakapan (id INTEGER PRIMARY KEY, isi TEXT);');
-	for (let i = 0; i < 50; i += 1) flue.exec(`INSERT INTO percakapan (isi) VALUES ('${'x'.repeat(200)}')`);
-	flue.close();
+
+	// Flue 3 menyimpan percakapan sebagai berkas di data/agents/ dan folder itu
+	// tidak ikut paket ringkas maupun memori, jadi tidak perlu disiapkan. Selisih
+	// ukuran datang dari arsip chat (400 baris) yang dibuang mode memori.
 
 	const ringkas = buatPaket({ mode: 'ringkas', dirData: DIR_DATA, dirTujuan: DIR_TUJUAN, dirAuth: DIR_AUTH });
 	cek('paket ringkas juga terverifikasi', ringkas.terverifikasi === true, ringkas.alasan);

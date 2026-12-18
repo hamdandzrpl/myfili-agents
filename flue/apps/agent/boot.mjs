@@ -92,7 +92,7 @@ try {
 
 // Pemulihan dua tahap: tool hanya menaruh isi paket di data/restore/<stamp>/.
 // Penukaran berkas terjadi di sini, SEBELUM dist/server.mjs diimpor, karena
-// flue.db dipegang runtime Flue saat hidup.
+// database runtime Flue (data/agents/) dipegang runtime saat hidup.
 await import('./pulihkan-boot.mjs');
 
 // Server. Kalau impornya gagal (modul hilang, node_modules tidak lengkap,

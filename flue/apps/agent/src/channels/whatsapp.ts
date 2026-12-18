@@ -9,7 +9,7 @@ import makeWASocket, {
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import qrcode from 'qrcode-terminal';
-import { laporGalat } from '../log.ts';
+import { laporGalat, laporBalasanGagal } from '../log.ts';
 import { simpanArsip, simpanAlamatKirim, tandaiBackupTerkirim, alamatKirim, jidDariAlamat, type ItemOutbox } from '../memori.ts';
 import { bacaBerkasKeluar } from '../buku/berkas.ts';
 import { periksaPaketBackup } from '../backup/kirim-wa.ts';
@@ -446,9 +446,12 @@ function gabungDenganBalasan(teks: string, balasan: { teks?: string; media?: str
 	return teks ? `${teks}\n\n${kutipan}` : kutipan;
 }
 
-// Batas dari runtime Flue: 14 MiB karakter base64 per lampiran. Dicek di sini
-// supaya gambar kebesaran tidak membuat request ditolak 400.
-const BATAS_GAMBAR_BASE64 = 14 * 1024 * 1024;
+// Batas dari runtime Flue 3: 4_718_592 karakter base64 per lampiran
+// (`MAX_IMAGE_DATA_LENGTH` di packages/runtime/src/entries.ts). Di Flue 2
+// batasnya 14 MiB; gambar yang lebih besar dari batas ini akan ditolak sebagai
+// hasil error, jadi disaring di sini lebih dulu. 4_718_592 karakter base64
+// kira-kira 3,4 MB berkas gambar asli.
+const BATAS_GAMBAR_BASE64 = 4_718_592;
 
 // WhatsApp hanya mengirim SALINAN pesan yang di-reply, dan salinan itu tidak
 // selalu membawa `url` media (bergantung platform pengirim). Jadi gambar yang
@@ -878,14 +881,16 @@ async function prosesPesan(g: Gabungan): Promise<void> {
 
 	let balasan;
 	try {
-		const diterima = await klien.send({
-			message: {
-				kind: 'user',
-				body: isiPesan,
-				...(lampiran.length > 0 ? { attachments: lampiran } : {}),
+		const diterima = await klien.dispatch(
+			{
+				message: {
+					kind: 'user',
+					body: isiPesan,
+					...(lampiran.length > 0 ? { attachments: lampiran } : {}),
+				},
 			},
-			signal: pembatal.signal,
-		});
+			{ signal: pembatal.signal },
+		);
 		balasan = await klien.read(diterima, { signal: pembatal.signal });
 	} catch (error) {
 		if (pembatal.signal.aborted) {
@@ -896,6 +901,15 @@ async function prosesPesan(g: Gabungan): Promise<void> {
 	} finally {
 		clearTimeout(jamBalasan);
 		selesaiMengetik();
+	}
+
+	// Flue 3: read() tidak lagi melempar untuk balasan yang tidak selesai; ia
+	// mengembalikan status 'unanswered' beserta sebabnya. Ini pengganti sinyal
+	// terminal `submission_settled` di Flue 2, jadi kegagalannya dilaporkan di
+	// sini — sekali, hanya untuk jawaban yang benar-benar hilang.
+	if (balasan.status !== 'done') {
+		laporBalasanGagal(jid, balasan.reason, balasan.detail);
+		return;
 	}
 	const jawaban = (balasan.text ?? '').trim();
 	if (!jawaban) {

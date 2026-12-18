@@ -13,8 +13,8 @@ import { bacaSidik, hitungSidik, hanyaJikaBerubah, paksaJam, tulisSidik } from '
 // deterministik, tanpa panggilan model.
 //
 // Sejak Google Sheets memegang pembukuan, paket `.abk` tiap jam tidak lagi
-// dibuat: isinya (pembukuan + flue.db) sudah ada di tempat lain, jadi paket
-// hanya memboroskan disk dan kuota. Yang tersisa adalah MEMORI agent
+// dibuat: isinya sudah ada di tempat lain, jadi paket hanya memboroskan disk
+// dan kuota. Yang tersisa adalah MEMORI agent
 // (profil, pengingat, permintaan, nama bot) — satu-satunya data yang tidak
 // punya salinan lain.
 //

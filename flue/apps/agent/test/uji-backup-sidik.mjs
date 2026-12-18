@@ -76,7 +76,10 @@ buatDb(
 	 CREATE TABLE backup_terkirim (id INTEGER PRIMARY KEY);
 	 CREATE TABLE galat (id INTEGER PRIMARY KEY);`,
 );
-buatDb(resolve(DIR_DATA, 'flue.db'), 'CREATE TABLE percakapan (id INTEGER PRIMARY KEY, isi TEXT);');
+// Flue 3 menyimpan percakapan sebagai berkas per percakapan di data/agents/,
+// bukan satu flue.db. Folder itu tidak ikut paket backup.
+mkdirSync(resolve(DIR_DATA, 'agents'), { recursive: true });
+writeFileSync(resolve(DIR_DATA, 'agents', 'percakapan-uji.json'), '{"entri":[]}');
 
 function eksekusi(db, sql, ...args) {
 	const k = new DatabaseSync(db);
@@ -89,7 +92,7 @@ function eksekusi(db, sql, ...args) {
 
 const BUKU = resolve(DIR_DATA, 'pembukuan.db');
 const AGENT = resolve(DIR_DATA, 'agent.db');
-const FLUE = resolve(DIR_DATA, 'flue.db');
+const AGENTS_DIR = resolve(DIR_DATA, 'agents');
 
 // Isi awal: satu usaha, satu akun, dua jurnal.
 eksekusi(BUKU, "INSERT INTO usaha (id, x) VALUES (1, 'Toko')");
@@ -262,9 +265,9 @@ bagian('tabel > 50.000 baris tetap ter-hash utuh (bertahap)');
 }
 
 // ---------------------------------------------------------------------------
-bagian('pesan obrolan baru di flue.db TIDAK memicu paket');
+bagian('percakapan Flue 3 di data/agents/ TIDAK memicu paket');
 {
-	eksekusi(FLUE, "INSERT INTO percakapan (id, isi) VALUES (1, 'halo')");
+	writeFileSync(resolve(AGENTS_DIR, 'percakapan-uji.json'), '{"entri":[{"isi":"halo"}]}');
 	const sebelum = jumlah();
 	const hasil = await jalankanJobBackup('backup-harian', opsi);
 	cek('tidak membuat paket', hasil.dijalankan === false && hasil.alasan === 'tidak_ada_perubahan', hasil.alasan);
@@ -292,13 +295,16 @@ bagian('pesan profil/tugas (agent.db) MEMICU paket');
 // ---------------------------------------------------------------------------
 bagian('paket gagal verifikasi tidak menulis sidik');
 {
-	// Ubah data (supaya sidik berbeda) lalu rusak flue.db supaya buatPaket gagal.
+	// Ubah data (supaya sidik berbeda) lalu rusak pembukuan.db supaya buatPaket
+	// gagal. Dulu yang dirusak flue.db; di Flue 3 file itu tidak ikut paket lagi,
+	// jadi kerusakannya harus di database yang benar-benar disalin.
 	eksekusi(BUKU, 'INSERT INTO jurnal (id, x) VALUES (4, ?)', 'd');
 	const sidikLama = bacaSidik(DIR_TUJUAN)?.sidik;
 	const sidikBaru = hitungSidik({ dirData: DIR_DATA });
 	cek('sidik data memang berubah', sidikLama !== sidikBaru);
 
-	writeFileSync(FLUE, 'BUKAN SQLITE SAMA SEKALI');
+	const isiAsli = readFileSync(BUKU);
+	writeFileSync(BUKU, 'BUKAN SQLITE SAMA SEKALI');
 	let melempar = false;
 	try {
 		await jalankanJobBackup('backup-harian', opsi);
@@ -308,8 +314,9 @@ bagian('paket gagal verifikasi tidak menulis sidik');
 	cek('job melempar (paket gagal)', melempar === true);
 	cek('sidik TIDAK diperbarui', bacaSidik(DIR_TUJUAN)?.sidik === sidikLama, bacaSidik(DIR_TUJUAN)?.sidik);
 
-	// Pulihkan flue.db: percobaan berikutnya harus membuat paket.
-	buatDb(FLUE, 'CREATE TABLE percakapan (id INTEGER PRIMARY KEY, isi TEXT);');
+	// Kembalikan isi aslinya (byte demi byte): percobaan berikutnya harus
+	// membuat paket.
+	writeFileSync(BUKU, isiAsli);
 	const hasil = await jalankanJobBackup('backup-harian', opsi);
 	cek('percobaan berikutnya membuat paket', hasil.dijalankan === true, hasil.alasan);
 	cek('sidik diperbarui sesudah sukses', bacaSidik(DIR_TUJUAN)?.sidik === sidikBaru);

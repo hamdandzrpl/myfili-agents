@@ -10,8 +10,8 @@ menambah fitur bisnis.
 
 | Folder | Peran | Boleh diedit? |
 |---|---|---|
-| `flue/` | Clone upstream `withastro/flue` @ `129c679` (v2.3.1) + app di `flue/apps/agent/`. Git sendiri, tanpa remote. | Ya |
-| `sandbox/` | Salinan test hasil `sync.cmd` + `node_modules` (219,4 MB) + `dist/` + `.env` + `auth_state/` (setelah pairing). | Tidak; hasil generate |
+| `flue/` | Clone upstream `withastro/flue` @ `129c679` (v2.3.1) sebagai riwayat + app di `flue/apps/agent/`. Sejak 2026-12-07 repo root workspace yang memegang git; riwayat upstream di `.git-upstream/`. | Ya |
+| `sandbox/` | Salinan test hasil `sync.cmd` + `node_modules` (~272 MB sejak Flue 3) + `dist/` + `.env` + `auth_state/` (setelah pairing). | Tidak; hasil generate |
 | `docs/` | Dokumen formal: stack, aturan, deploy. | Ya, kalau keputusan berubah |
 | `artifacts/` | Laporan bertanggal dan zip siap upload. | Ya, hasil generate |
 
@@ -55,8 +55,9 @@ lalu salin `sandbox/package-lock.json` balik ke app.
 - Node.js **24.18.0** lokal; image server `ghcr.io/parkervcp/yolks:nodejs_26`.
 - Syarat minimum dependency: Node **>= 22.19.0** (`@flue/runtime`, `@earendil-works/pi-ai`).
 - npm 11.16.0, lockfile v3.
-- TypeScript, Vite 8, Hono 4, `@flue/runtime` + `@flue/sdk` + `@flue/vite` + `@flue/cli` 2.3.1.
-- Model: protokol provider Pi, `@earendil-works/pi-ai` 1.7.0; **hanya** endpoint
+- TypeScript, Vite 8, Hono 4, `@flue/runtime` + `@flue/sdk` + `@flue/vite` + `@flue/cli`
+  **3.0.0-beta.4** (branch `upgrade-flue3`; `main` masih 2.3.1).
+- Model: protokol provider Pi, `@earendil-works/pi-ai` **1.8.0**; **hanya** endpoint
   OpenAI-compatible sendiri (`CUSTOM_BASE_URL` + `CUSTOM_MODEL`).
 - WhatsApp: `baileys` 6.7.24 (library tidak resmi) + `qrcode-terminal` 0.12.0 untuk QR di console.
 - Deploy: Pterodactyl egg Node.js, SFTP/manual upload.

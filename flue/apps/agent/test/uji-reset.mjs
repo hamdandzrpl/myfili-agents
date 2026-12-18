@@ -42,7 +42,7 @@ mkdirSync(resolve(A, 'data'), { recursive: true });
 mkdirSync(resolve(A, 'auth_state'), { recursive: true });
 buatDb(resolve(A, 'data', 'agent.db'), { profil: 3, arsip: 12, outbox: 0, tugas: 1, job: 2 });
 buatDb(resolve(A, 'data', 'pembukuan.db'), { usaha: 2, akun: 5, jurnal: 40, jurnal_baris: 90, pengguna: 3 });
-buatDb(resolve(A, 'data', 'flue.db'), { percakapan: 4 });
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 writeFileSync(resolve(A, 'auth_state', 'creds.json'), 'KREDENSIAL-ASLI');
 mkdirSync(resolve(A, 'data', 'ctl'), { recursive: true });
 writeFileSync(resolve(A, 'data', 'ctl', 'laju.json'), JSON.stringify({ restart: [Date.now()] }));

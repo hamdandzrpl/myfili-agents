@@ -8,7 +8,7 @@ import { jalurDb } from './salinan.ts';
 // benar-benar berubah.
 //
 // Yang dihitung HANYA tabel data milik usaha. Tabel yang ditulis proses
-// internal sengaja TIDAK dihitung (flue.db seluruhnya, agent.arsip/outbox/
+// internal sengaja TIDAK dihitung (agent.arsip/outbox/
 // kirim/backup_terkirim/job/galat, pembukuan.kunci_job/nomor_urut/
 // verifikasi_kode): kalau ikut dihitung, sidik tidak pernah diam dan outbox
 // malah membuat backup memicu backup sendiri.

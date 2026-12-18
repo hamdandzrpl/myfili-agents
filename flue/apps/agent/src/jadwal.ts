@@ -1,5 +1,5 @@
 import { createFlueClient } from '@flue/sdk';
-import { samarkan } from './log.ts';
+import { laporBalasanGagal, samarkan } from './log.ts';
 import {
 	ambilTugasJatuhTempo,
 	bacaJob,
@@ -88,18 +88,29 @@ async function panggilModel(
 	jam.unref?.();
 
 	try {
-		const terima = await klien.send({
-			message: {
-				kind: 'signal',
-				type: pesan.type,
-				body: pesan.body,
-				attributes: pesan.attributes,
+		const terima = await klien.dispatch(
+			{
+				message: {
+					kind: 'signal',
+					type: pesan.type,
+					body: pesan.body,
+					attributes: pesan.attributes,
+				},
 			},
 			// Tanpa signal, POST yang menggantung membuat pengingat tertahan
 			// selamanya (bukan cuma bacaannya yang dibatasi).
-			signal: pembatal.signal,
-		});
+			{ signal: pembatal.signal },
+		);
 		const balasan = await klien.read(terima, { signal: pembatal.signal });
+		// Flue 3: balasan yang tidak selesai tidak lagi melempar; statusnya
+		// 'unanswered' dengan sebabnya. Pemanggil sudah memperlakukan teks kosong
+		// sebagai "model tidak bisa dipakai", tetapi sebabnya perlu terlihat di log
+		// — dulu hilang tanpa jejak. Percakapan jadwal bersifat internal, jadi
+		// laporBalasanGagal hanya menulis console (tidak mengirim WhatsApp).
+		if (balasan.status !== 'done') {
+			laporBalasanGagal(id, balasan.reason, balasan.detail);
+			return undefined;
+		}
 		const teks = (balasan.text ?? '').trim();
 		return teks || undefined;
 	} catch (error) {

@@ -11,7 +11,13 @@ import { DatabaseSync } from 'node:sqlite';
 // Sesudah disalin: quick_check + hitung baris tabel kunci. Gagal -> dilempar,
 // pemanggil membatalkan paket (tidak ada berkas setengah jadi yang dipakai).
 
-export type NamaDb = 'agent' | 'pembukuan' | 'flue';
+// Flue 3 menyimpan percakapan sebagai satu berkas per percakapan di dalam
+// folder `data/agents/`, bukan satu `flue.db`. Folder itu sengaja TIDAK ikut
+// paket backup: isinya riwayat percakapan (ratusan berkas kecil), sedangkan
+// paket ini untuk MEMORI agent + pembukuan. Konsekuensinya disebut di
+// `artifacts/2026-12-18-upgrade-flue3.md`: kalau disk server hilang, riwayat
+// percakapan ikut hilang. Keputusan ini sudah dikonfirmasi user.
+export type NamaDb = 'agent' | 'pembukuan';
 
 export type HasilSalinan = {
 	nama: NamaDb;
@@ -26,18 +32,15 @@ export type HasilSalinan = {
 export const TABEL_KUNCI: Record<NamaDb, string[]> = {
 	agent: ['profil', 'arsip', 'outbox', 'tugas', 'job'],
 	pembukuan: ['usaha', 'akun', 'jurnal', 'jurnal_baris', 'pengguna'],
-	// Skema flue.db milik runtime Flue; hanya quick_check yang dijanjikan.
-	flue: [],
 };
 
 export function daftarDb(): NamaDb[] {
-	return ['agent', 'pembukuan', 'flue'];
+	return ['agent', 'pembukuan'];
 }
 
 export function jalurDb(nama: NamaDb): string {
 	if (nama === 'agent') return resolve(process.cwd(), process.env.MEMORI_DB?.trim() || 'data/agent.db');
-	if (nama === 'pembukuan') return resolve(process.cwd(), process.env.BUKU_DB?.trim() || 'data/pembukuan.db');
-	return resolve(process.cwd(), 'data/flue.db');
+	return resolve(process.cwd(), process.env.BUKU_DB?.trim() || 'data/pembukuan.db');
 }
 
 function sha256Berkas(jalur: string): string {

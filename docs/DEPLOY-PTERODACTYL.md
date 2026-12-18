@@ -105,13 +105,18 @@ di root; npm tidak mengenal `workspace:*`, jadi install gagal sebelum app sempat
 juga tidak punya script `start`.
 
 App yang di-deploy adalah `flue/apps/agent/`: proyek npm biasa dengan dependency
-`@flue/runtime` 2.3.1. Saat `npm install`, npm mengunduh paket framework itu. Jadi framework
-tetap "dibawa", tetapi sebagai paket npm, bukan source. Ini sesuai docs Flue: build
+`@flue/runtime` **3.0.0-beta.4**. Saat `npm install`, npm mengunduh paket framework itu. Jadi
+framework tetap "dibawa", tetapi sebagai paket npm, bukan source. Ini sesuai docs Flue: build
 mengeksternalkan dependency, lalu `dist/` dijalankan dengan `node_modules` terpasang.
 
 Tidak ada bagian framework yang ditulis ulang. App hanya memakai API `@flue/runtime`, dan
-versinya dipin persis **2.3.1** di `package.json` + `package-lock.json`, jadi server memakai
-kode framework yang sama dengan lokal.
+versinya dipin persis **3.0.0-beta.4** di `package.json` + `package-lock.json`, jadi server
+memakai kode framework yang sama dengan lokal.
+
+> **Penting saat pindah dari 2.3.1 ke 3.0.0-beta.4 di server:** `npm install` di panel akan
+> **menghapus 83 paket** dan menambah 12 (Express family keluar dari `@flue/runtime`). Jangan
+> unarchive zip baru di atas `node_modules` lama; biarkan `npm install` panel yang merapikan.
+> `data/` dan `auth_state/` tidak tersentuh (tidak ada di zip).
 
 ## 3. Upload manual
 
@@ -211,9 +216,10 @@ dengan dua bentuk:
 | Berkas `.xlsx` | salinan pembukuan (default tiap 2 hari) | ekspor spreadsheet cermin Google Sheets | `BUKU_SHEETS` nyala + spreadsheet sudah tersimpan |
 
 Sejak 2026-12-13 paket otomatis memakai mode **`memori`**: hanya ingatan agent (`agent.db`
-tanpa riwayat chat) + `memori-ringkasan.txt` yang bisa dibaca di HP. `pembukuan.db` dan `flue.db`
-**tidak** ikut karena pembukuan sudah punya cermin Google Sheets. Paket dibuat tiap
-`BACKUP_MEMORI_HARI` hari (default 2) dan hanya kalau datanya berubah.
+tanpa riwayat chat) + `memori-ringkasan.txt` yang bisa dibaca di HP. `pembukuan.db`
+**tidak** ikut karena pembukuan sudah punya cermin Google Sheets. Sejak Flue 3, `flue.db` tidak
+ada lagi — riwayat percakapan disimpan per berkas di `data/agents/` dan **tidak** ikut paket.
+Paket dibuat tiap `BACKUP_MEMORI_HARI` hari (default 2) dan hanya kalau datanya berubah.
 
 Salinan **pembukuan** tidak ikut di paket `.abk`. Pembukuan disalin terpisah: bot mengekspor
 spreadsheet cermin dari Google Drive sebagai `.xlsx` lalu mengirimnya ke nomor **pemilik buku**

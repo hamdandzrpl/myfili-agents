@@ -6,9 +6,11 @@
 > berperingkat, bukti yang harus diminta dulu sebelum patch, dan daftar koreksi atas
 > klaim yang salah di sesi sebelumnya.
 
-> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.** `batas-expired` sudah
-> di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push). Boleh commit/push ke `main`
-> lagi. Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch kerja".
+> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.** App sedang
+> dipindah ke Flue 3 (`3.0.0-beta.4`); `main` = v2.3.1 yang terbukti jalan di panel, sengaja
+> dibiarkan sebagai jalan pulang. Batal = `git switch main`. Aturan lengkap: `AGENTS.md` bagian
+> "Aturan git: branch kerja". Konteks upgrade: `HANDOFF.md` bagian **0** (sesi 2026-12-18) dan
+> `artifacts/2026-12-18-upgrade-flue3.md`.
 
 > **2026-12-08 — dokumen ini sebagian besar SUDAH USANG.** Semua sesi 1-8 di bawah sudah
 > dikerjakan. Untuk memulai sesi baru sekarang: baca `HANDOFF.md` bagian **0** dan **3.001**,
@@ -96,7 +98,7 @@ ATURAN:
 - Jangan ubah nama ekstensi .abk jadi .zip.
 - Jangan longgarkan gerbang admin (jangan cocokkan 8 digit terakhir nomor).
 - Jangan menyentuh job backup 2 jam atau jalur impor .abk; itu Sesi 2.
-- Satu perubahan satu tujuan. Review git -C flue diff sebelum pack.
+- Satu perubahan satu tujuan. Review `git diff -- flue/apps/agent` sebelum pack.
 
 SELESAI KAPAN:
 - Build sukses, uji penuh 0 gagal, zip baru ada.
@@ -656,9 +658,9 @@ Aturan kerja:
 - Jangan edit node_modules, jangan edit sandbox sebagai master.
 - Jangan tambah fitur bisnis tanpa saya minta.
 - Jangan bikin bot logic: parsing command, keyword routing, balasan template.
-- Satu perubahan satu tujuan; review git -C flue diff sebelum upload.
-- Commit/push ke `main` sudah boleh lagi (sejak 2026-12-15, `batas-expired` sudah di-merge).
-  Cek `git branch --show-current` dulu.
+- Satu perubahan satu tujuan; review `git diff -- flue/apps/agent` sebelum upload.
+- **Commit/push ke branch `upgrade-flue3`, bukan `main`** (sejak 2026-12-18, upgrade Flue 3).
+  Cek `git branch --show-current` dulu. `main` = v2.3.1 yang terbukti di panel.
 - Sebelum mengubah file, jelaskan dampaknya dalam 1-2 kalimat.
 
 Status terakhir ada di docs/STATUS.md. Lanjutkan dari bagian "Langkah berikut" di sana, atau
@@ -668,9 +670,9 @@ tugas baru yang saya berikan.
 ## 15 menit pertama (checklist agent)
 
 1. Baca 6 dokumen di atas. Jangan mulai dari source.
-2. `git -C flue status --short` dan `git -C flue log --oneline -5` — pastikan tidak ada
-   perubahan tak dikenal. Lalu `git branch --show-current` dari root workspace: harus
-   **`batas-expired`**, bukan `main`.
+2. `git status --short` dan `git log --oneline -5` dari root workspace — pastikan tidak ada
+   perubahan tak dikenal. Lalu `git branch --show-current`: harus **`upgrade-flue3`**, bukan
+   `main`.
 3. Cek keberadaan (jangan baca isi `.env`):
    - `sandbox/node_modules/` ada?
    - `sandbox/dist/server.mjs` ada?
@@ -712,5 +714,5 @@ ditiru, dan checklist agar tidak kacau. Ganti nama agent/package; jangan bawa `.
 1. Perbarui `docs/STATUS.md` (yang terbukti, yang belum, langkah berikut).
 2. Tulis laporan bertanggal di `artifacts/` kalau ada perubahan besar.
 3. Kalau perlu paket deploy: `cmd /c pack.cmd`.
-4. Commit + push ke branch kerja (`batas-expired`), **bukan** `main`.
+4. Commit + push ke branch kerja (`upgrade-flue3`), **bukan** `main`.
 5. Tinggalkan catatan singkat: apa yang berubah, apa yang belum, apa risiko berikutnya.

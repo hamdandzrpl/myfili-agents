@@ -240,8 +240,11 @@ Buka `hasil.zip` dengan WinRAR/7-Zip/Explorer. Isinya harus **persis**:
 manifest.json
 data/agent.db
 data/pembukuan.db
-data/flue.db
 ```
+
+> **Catatan Flue 3 (2026-12-18):** dulu daftar ini juga memuat `data/flue.db`. Sejak Flue 3
+> tidak ada `flue.db`; riwayat percakapan disimpan per berkas di `data/agents/` dan **sengaja
+> tidak ikut paket**. Jadi paket yang benar sekarang hanya berisi dua database di atas.
 
 **Harapan lebih kuat:** buka `manifest.json`, lihat bagian `ringkas_db`. Jumlah baris tabel
 `jurnal` di `pembukuan.db` harus sama dengan jumlah transaksi yang Anda tahu sudah dicatat. Itu

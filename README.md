@@ -1,6 +1,6 @@
 # myfili-agents
 
-Agent WhatsApp untuk pembukuan + gaji, dibangun di atas fork [Flue](https://github.com/withastro/flue) v2.3.1.
+Agent WhatsApp untuk pembukuan + gaji, dibangun di atas fork [Flue](https://github.com/withastro/flue) — **Flue 3 (`3.0.0-beta.4`)** di branch `upgrade-flue3`; `main` masih v2.3.1 yang terbukti jalan di panel.
 
 **Baca `AGENTS.md` lebih dulu.** Dokumen itu berisi aturan kerja, larangan, dan fakta deploy.
 Jangan menyentuh kode sebelum membacanya.
@@ -100,8 +100,9 @@ Baseline terakhir: **1936 cek / 0 gagal / 6 dilewati**.
 
 ## Larangan singkat
 
-- **Commit/push ke `main` sudah boleh lagi** (sejak 2026-12-15; `batas-expired` sudah
-  di-merge ke `main`). Lihat `AGENTS.md` bagian "Aturan git: branch kerja".
+- **Commit ke branch `upgrade-flue3`, bukan `main`** (sejak 2026-12-18). `main` = v2.3.1 yang
+  terbukti jalan di panel, sengaja dibiarkan sebagai jalan pulang selama upgrade Flue 3.
+  Lihat `AGENTS.md` bagian "Aturan git: branch kerja".
 - Jangan `npm install` / `npm create` tanpa izin. Kuota mahal.
 - Jangan edit `node_modules/`.
 - Jangan taruh API key di file yang masuk git. `.env` hanya di `sandbox/` dan server.

@@ -369,6 +369,15 @@ Angka tepatnya baru diketahui setelah install.
 
 ## 5. Tahapan kerja
 
+### Progres (diperbarui saat kerja)
+
+| Tahap | Status 2026-12-18 |
+|---|---|
+| A — mekanis | **SELESAI**, commit `5636695` di `upgrade-flue3`. Suite **3177 cek LULUS / 0 GAGAL / 71 berkas** (masih di Flue 2, jadi bukti bahwa perubahan tidak merusak apa pun). |
+| B — butuh install | **MENUNGGU IZIN** `npm install`. |
+| C — backup + uji | belum |
+| D — dokumen | belum |
+
 ### Tahap A — mekanis, tanpa install
 1. `git switch -c upgrade-flue3` dari `main`.
 2. Tambah `flue terbaru/` ke `.gitignore` (30 MB, jangan sampai ikut `git add -A`).
@@ -450,8 +459,8 @@ Jangan dikarang. Kalau salah satu ini ternyata berbeda, catat dan tanya.
 
 | # | Belum terbukti | Cara verifikasi | Status 2026-12-18 |
 |---|---|---|---|
-| 1 | `samplingParams` (temperature) masih diterima di objek Model pi-ai 1.8 | Baca tipe `Model` setelah install | **Sebagian terbukti**: `samplingParams` ada di tipe `Model` pi-ai **1.7** yang terpasang (`sandbox/node_modules/@earendil-works/pi-ai/dist/types.d.ts:696`). Belum dibaca untuk 1.8 karena 1.8 belum terpasang. |
-| 2 | `openAICompletionsApi` dari `@earendil-works/pi-ai/api/openai-completions.lazy` masih ada di 1.8 | Cek export paket setelah install | **Belum terbukti.** Ini satu-satunya import pi-ai kita selain `createProvider`. Kalau jalur ini berubah, provider kita harus disesuaikan **sebelum** Tahap B. |
+| 1 | `samplingParams` (temperature) masih diterima di objek Model pi-ai 1.8 | Baca tipe `Model` setelah install | **Sebagian terbukti**: `samplingParams` ada di tipe `Model` pi-ai **1.7** yang terpasang (`sandbox/node_modules/@earendil-works/pi-ai/dist/types.d.ts:696`), dan tipe `Model` milik pi-ai bukan Flue, jadi v3 tidak mengubahnya. Dikonfirmasi ulang setelah install. |
+| 2 | `openAICompletionsApi` dari `@earendil-works/pi-ai/api/openai-completions.lazy` masih ada di 1.8 | Cek export paket setelah install | **Terbukti dari dokumentasi v3**: `apps/docs/.../guide/models.md:173` dan `reference/provider-api.md:53` memakai import yang **sama persis** untuk custom provider. Provider kita tidak perlu diubah. |
 | 3 | `flue.config.ts` tidak wajib untuk target Node | Buktikan lewat build | **Terbukti**: dokumentasi menyebut opsional, `src/` adalah source root, dan entry `app`/`db` dicari otomatis sebagai `<sourceRoot>/app.ts` + `<sourceRoot>/db.ts` (`config.ts:237-251`). Kita punya `src/app.ts` dan `src/db.ts` — persis nama yang dicari. Hanya **satu** modul `'use agent'` (`src/agents/agent.ts:1`), dan default scan = seluruh source root. Jadi `vite.config.ts` kita tidak perlu diubah. |
 | 4 | `onReport` cukup menggantikan seluruh kebutuhan `src/log.ts` | Uji dengan galat yang disengaja | **Belum terbukti** — ini keputusan bagian 7 nomor 1. |
 | 5 | Tool `input` skema Valibot masih kompatibel (Standard Schema) | Buktikan dengan build | **Sebagian terbukti**: `ToolInputSchema = StandardSchemaV1<...>` di `types.ts` v3, dan Valibot mengimplementasikan Standard Schema. Kita pakai `v` (valibot) di semua 91 tool. |

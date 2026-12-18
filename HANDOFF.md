@@ -7,9 +7,10 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **ATURAN GIT — STATUS TERBARU 2026-12-15: BEBAS.**
-> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push ke
-> origin). Boleh commit/push ke `main` lagi.
+> **ATURAN GIT — STATUS TERBARU 2026-12-18: branch `upgrade-flue3`.**
+> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan di
+> panel, **sengaja dibiarkan** sebagai jalan pulang. Commit ke `upgrade-flue3`, jangan `main`.
+> Batal = `git switch main` (tidak ada yang hilang).
 
 > **PRIORITAS SESI BERIKUTNYA (2026-12-14): Sheets terhubung tapi tidak ada data masuk.**
 > Chat umum jalan, spreadsheet ada dan bisa dibuka pemilik, tetapi sinkron tidak menulis
@@ -466,10 +467,102 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ---
 
-## 0. Kondisi paling baru (2026-12-15) — baca ini dulu
+## 0. Kondisi paling baru (2026-12-18) — baca ini dulu
 
-**Branch kerja:** `main` (BEBAS — `batas-expired` sudah di-merge 2026-12-15, `main` = `f0353a3`).
-Laporan terbaru: `artifacts/2026-12-15-sinkron-manual-semua-buku.md`.
+**Branch kerja:** `upgrade-flue3` (**JANGAN commit ke `main`**; `main` = v2.3.1 yang terbukti
+di panel, sengaja dibiarkan sebagai jalan pulang). Batal = `git switch main`.
+Laporan terbaru: `artifacts/2026-12-18-upgrade-flue3.md`.
+
+### Sesi 2026-12-18: upgrade Flue 2.3.1 -> 3.0.0-beta.4
+
+Semua kerja di branch `upgrade-flue3`; `main` tidak disentuh. Yang berubah di app:
+
+- `src/db.ts` -> `sqlite('./data/agents')`. Flue 3 menyimpan satu berkas SQLite **per
+  percakapan**; argumen `sqlite()` adalah **folder**, bukan berkas. Nama `flue.db` tidak bisa
+  dipakai: di panel sudah ada **berkas** bernama itu dan `mkdir` gagal (`EEXIST`). Riwayat Flue 2
+  dibiarkan di disk (tidak dibaca, tidak dihapus) dan **tidak bisa dibaca v3**.
+- 149 hasil tool (`return { output: X }`) -> `return JSON.stringify(X)` di 13 berkas. v3
+  memakai string sebagai hasil tool; `JSON.stringify(undefined)` = `undefined` = hasil kosong.
+- `src/tools/fetch.ts` + `search.ts`: `signal` diambil dari `context.abortSignal`; `timeoutMs` dan
+  `annotations` dihapus (tidak ada di v3).
+- `src/log.ts` ditulis ulang: `observe()` sudah tidak ada. `onReport(handler)` hanya
+  **mendaftarkan** handler; laporan `task_faulted`/`storage_failed`/`task_interrupted`/
+  `migration_failed`/`task_outdated` -> kirim ke dev, `extension_error`/`host_error`/
+  `task_error`/`listener_error` -> catat lokal.
+- **Galat per-tool**: Pi v3 **tidak** melaporkan tool yang melempar galat biasa lewat `onReport`
+  (hanya `cancel` dan pelanggaran structured output di `harness/tool.js:828`). Karena fitur
+  "riwayat galat tool" tidak boleh hilang, ada pembungkus `src/tools/jaga.ts` (`jagaTool()`)
+  yang dipasang lewat `pasangTool()` di `src/agents/agent.ts` (91 tool). Perilaku tetap: galat
+  dilempar ulang ke model, hanya dicatat lebih dulu; dilewati kalau `context.abortSignal.aborted`.
+- `klien.send()` -> `klien.dispatch(req, { signal })` + `klien.read(terima, { signal })` di
+  `src/channels/whatsapp.ts` dan `src/jadwal.ts`. **`read()` tidak lagi melempar saat gagal**: ia
+  mengembalikan `{ status: 'unanswered', reason, detail }`. Kegagalan dilaporkan lewat
+  `laporBalasanGagal()`; `reason: 'aborted'` (batas waktu/restart) hanya dicatat lokal supaya
+  dev tidak menerima GALAT palsu setiap restart.
+- `response.usage` dihapus: token dijumlah dari `usage` pesan asisten di `response.messages`.
+- `BATAS_GAMBAR_BASE64` 14 MiB -> `4_718_592` (batas `MAX_IMAGE_DATA_LENGTH` v3).
+- Backup: `daftarDb()` sekarang hanya `agent` + `pembukuan` (tanpa `flue`), `TABEL_KUNCI` tanpa
+  `flue`, manifest `skema: { agent, pembukuan }`. `data/agents/` **sengaja tidak ikut paket**
+  (satu berkas per percakapan; paket hanya membawa `agent.db` + `pembukuan.db`).
+- Pemulihan **penuh** tetap menukar seluruh `data/`, jadi `data/agents/` pindah ke
+  `data.sebelum-pulih-<stamp>/` — tidak hilang, tetapi bot mulai dari percakapan kosong. Ini
+  perilaku yang sama dengan `flue.db` di v2; sekarang disebut di log.
+- `CUSTOM_KOMPAKSI_MODEL` tidak berlaku lagi (v3 selalu memakai model agent sendiri). Barisnya
+  dihapus dari `.env.example`; bot memberi tahu **sekali** saat boot kalau masih diisi, supaya
+  yang punya baris itu di `.env` tahu sebabnya.
+- Uji: **24 berkas** dapat pembungkus `baca()` (toleran Promise/`undefined`/string/objek) supaya
+  ~905 asersi `.output` tetap sah, **53 panggilan `.run()`** langsung dibungkus, **14 berkas**
+  `klien.send(` -> `klien.dispatch(` (15 titik). Uji baru `test/uji-log-v3.mjs` (36 cek) sudah
+  **terdaftar** di `test/jalankan-semua-uji.cmd`.
+
+**Bukti lokal (2026-12-18):**
+- `npm install --ignore-scripts` di `sandbox/`: `added 12, removed 83, changed 44`;
+  `node_modules` 264 MB -> 271,9 MB. Terpasang `@flue/runtime|sdk|cli|vite` = `3.0.0-beta.4`,
+  `@earendil-works/pi-ai` = `1.8.0`.
+- `npx vite build` sukses (`dist/app.mjs` 3,92 kB, `dist/server.mjs` 4,64 kB, chunk provider
+  ~808 kB; hanya peringatan `MODULE_LEVEL_DIRECTIVE` untuk `"use agent"`).
+- Suite penuh: **3215 LULUS / 0 GAGAL / 72 berkas**, exit 0.
+- Boot nyata (`WA_ENABLED=false`, semua fitur penting nyala, 90 tool): `/healthz` 200;
+  `POST /agents/agent/...` -> 202; `GET /submissions/<id>?wait=20` dengan model yang tidak bisa
+  dihubungi -> `{"status":"unanswered","reason":"model_error","detail":"..."}` (jalur
+  `laporBalasanGagal` benar).
+
+**Belum terbukti:** tidak ada satu pun yang diuji di panel Pterodactyl. `npm install` di server
+belum dicoba dengan versi baru; `node_modules` server akan berubah besar (12 paket masuk,
+83 keluar). **Jangan kirim zip ke server sebelum user memutuskan.**
+
+### Bug yang ditemukan & ditutup: `package-lock.json` tertinggal di 2.3.1
+
+Ditemukan tepat sebelum commit. `package.json` sudah `3.0.0-beta.4`, tetapi `package-lock.json`
+masih `2.3.1`. **Build lokal tetap sukses** karena `vite build` tidak membaca lock, jadi tidak
+terlihat dari build maupun suite uji.
+
+Sebabnya: `sync.cmd` memakai `robocopy /MIR` dari `flue/apps/agent/` ke `sandbox/`, jadi lock
+**lama dari source** menimpa lock baru yang ditulis `npm install` di sandbox. Saat install
+dilakukan, langkah "salin lock balik ke source" terlewat.
+
+Akibatnya kalau dikirim: `npm install` di panel menolak (`lock file does not satisfy`),
+`node_modules` tidak lengkap, bot **tidak pernah hidup**.
+
+Perbaikan:
+- `npm install --package-lock-only --ignore-scripts` di `sandbox/`, lalu lock disalin balik ke
+  `flue/apps/agent/package-lock.json`. Sesudah itu `npm install --dry-run` = `up to date`, dan
+  `npm ls --depth=0` bersih (tidak ada `invalid`/`missing`).
+- Pagar `cek-lock.mjs` (dipanggil `pack-upload.ps1` sebelum zip): 14 dependency langsung harus
+  sama persis + tiap paket harus ada di lock. Diuji dua arah: cocok -> exit 0; dirusak -> tolak.
+- Pagar `cek-zip.mjs` (dipanggil sesudah zip): berkas wajib harus ada, `.env`/`data/`/
+  `auth_state/`/`node_modules/`/`.git/` harus tidak ada; zip melanggar dihapus.
+- Dependency langsung **tidak berubah** (baileys 6.7.24, libsignal 6.0.0, sharp 0.35.6,
+  exceljs 4.4.0, pdfkit 0.21.0, hono 4.13.23, valibot 1.5.0, vite 8.4.0). Yang bergeser hanya
+  transitive Flue/Pi + alat build (`express`, `esbuild`, `@modelcontextprotocol/sdk` keluar).
+
+Sesudah perbaikan: suite **3215 LULUS / 0 GAGAL / 72 berkas** (ulang), build sukses, boot nyata
+`/healthz` 200, zip **1.081,4 KB / 114 entry** lolos kedua pagar. **Belum diunggah.**
+
+**Yang perlu diputuskan user sebelum deploy:**
+1. Deploy dari `upgrade-flue3` atau tunggu? `main` masih v2.3.1 dan tetap bisa dipakai.
+2. `data/agents/` tidak ikut paket backup: kalau server bermasalah, riwayat percakapan Flue 3
+   hanya ada di disk server. (Pembukuan tetap aman: ada di Sheets + `.xlsx` harian.)
 
 ### Sesi 2026-12-15: merge `batas-expired` -> `main` (fast-forward)
 
@@ -627,8 +720,8 @@ percobaan berkas atau tambah jalur cadangan PNG). `koneksi terputus (kode 428)` 
 | Hal | Nilai |
 |---|---|
 | HEAD ter-push | `f0353a3` "fix(sheets): sinkron manual menyinkronkan semua buku, bukan hanya buku aktif" |
-| Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` (dan `batas-expired` sebagai riwayat) |
-| **Branch kerja** | **`main`** (**BEBAS** sejak 2026-12-15). `batas-expired` sudah di-merge fast-forward ke `main` (`40be5db..f0353a3`) dan ter-push. |
+| Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` (plus `upgrade-flue3` dan `batas-expired` sebagai riwayat) |
+| **Branch kerja** | **`upgrade-flue3`** (sejak 2026-12-18, upgrade Flue 3). **Jangan commit ke `main`** selama upgrade; `main` = v2.3.1 yang terbukti jalan di panel dan sengaja dibiarkan sebagai jalan pulang. |
 | Working tree | **bersih** (2026-12-15, sesudah merge `f0353a3`); `fortesting.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-15.zip` (1.087,9 KB, 113 entry, isi `dist/` dari `f0353a3`, tanpa `.env`/`data/`/`auth_state/`/`node_modules`). |
 | Uji terakhir | **34 berkas LULUS / 0 GAGAL** (2026-12-14, sesudah perbaikan 3 bug uji manual HP) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |

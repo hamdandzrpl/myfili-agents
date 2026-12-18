@@ -72,7 +72,7 @@ mkdirSync(DIR_DATA, { recursive: true });
 mkdirSync(DIR_PAKET, { recursive: true });
 buatDb(resolve(DIR_DATA, 'agent.db'), { profil: 5, arsip: 9, outbox: 2, tugas: 1, job: 3 });
 buatDb(resolve(DIR_DATA, 'pembukuan.db'), { usaha: 1, akun: 6, jurnal: 12, jurnal_baris: 30, pengguna: 2 });
-buatDb(resolve(DIR_DATA, 'flue.db'), { percakapan: 3 });
+// Flue 3: percakapan disimpan per berkas di data/agents/, bukan flue.db.
 
 process.env.BACKUP_PASSPHRASE = 'frasa-backup-asli';
 const { buatPaket } = await import('../src/backup/paket.ts');
@@ -223,7 +223,7 @@ bagian('pulihkan-boot: tukar data dan bandingkan jumlah baris');
 	const manifest = paket.manifest;
 	let cocok = true;
 	let diperiksa = 0;
-	for (const nama of ['pembukuan', 'agent', 'flue']) {
+	for (const nama of ['pembukuan', 'agent']) {
 		const jalur = resolve(KERJA, 'data', `${nama}.db`);
 		if (!existsSync(jalur)) {
 			if (Object.keys(manifest.ringkas_db[nama] ?? {}).length > 0) {

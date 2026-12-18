@@ -1,11 +1,11 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-15 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-18 (Asia/Jakarta)**.
 
-> **STATUS BRANCH (2026-12-15): BEBAS — boleh commit ke main lagi.**
-> `batas-expired` sudah di-merge ke `main` (fast-forward, `main` = `f0353a3`, ter-push).
-> Boleh commit/push ke `main` lagi. Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch
-> kerja" dan `docs/RULES.md` bagian 0.
+> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.**
+> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan di
+> panel, jadi `main` sengaja dibiarkan sebagai jalan pulang. Batal = `git switch main`.
+> Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch kerja" dan `docs/RULES.md` bagian 0.
 
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang
 relevan; jangan biarkan status basi.
@@ -16,12 +16,21 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Upgrade ke Flue 3 `3.0.0-beta.4` di branch `upgrade-flue3` (2026-12-18):** app dipindah dari
+  Flue 2.3.1 tanpa menyentuh `main`. Perubahan yang memaksa (semua karena framework, bukan fitur):
+  `src/db.ts` -> `sqlite('./data/agents')` (satu berkas per percakapan, bukan `flue.db`);
+  149 hasil tool jadi `JSON.stringify(...)`; `observe()` -> `onReport()` + pembungkus
+  `src/tools/jaga.ts` untuk galat per-tool; `klien.send()` -> `dispatch()` + `read()` dengan
+  `{ status: 'unanswered', reason, detail }` (tidak lagi melempar); `response.usage` dihapus;
+  batas gambar `4_718_592`; backup tanpa `flue.db`; `CUSTOM_KOMPAKSI_MODEL` tidak berlaku.
+  Bukti: suite penuh **3215 cek / 0 gagal / 72 berkas**, `npx vite build` sukses, boot nyata
+  `/healthz` 200 + `POST /agents/agent/...` 202 + `read` mengembalikan `unanswered` saat model
+  tidak bisa dihubungi. **Belum diuji di panel.**
+  Laporan: `artifacts/2026-12-18-upgrade-flue3.md`.
 - **`batas-expired` sudah di-merge ke `main` (2026-12-15):** fast-forward `40be5db..f0353a3`,
-  ter-push ke `origin/main`. **Status branch sekarang BEBAS** — boleh commit/push ke `main`
-  lagi. 18 commit masuk sekaligus (Sheets: Daftar/tab/format, `.env` terstruktur, XLSX harian,
-  masa aktif, sinkron manual semua buku, dll). Tidak ada konflik karena `main` adalah leluhur
-  `batas-expired`. Bukti: suite penuh exit 0, `npx vite build` sukses, `/healthz` 200 sebelum
-  merge. Branch `batas-expired` dan `env-sheet-cadangan` tetap ada sebagai riwayat.
+  ter-push ke `origin/main`. 18 commit masuk sekaligus (Sheets: Daftar/tab/format, `.env`
+  terstruktur, XLSX harian, masa aktif, sinkron manual semua buku, dll). Branch `batas-expired`
+  dan `env-sheet-cadangan` tetap ada sebagai riwayat.
   **Tetap belum ada yang terbukti di panel**; zip terbaru `artifacts/pterodactyl-upload-2026-12-15.zip`.
 - **Perbaikan: perintah manual "sinkron sekarang" hanya menyinkronkan buku aktif (2026-12-15):**
   job otomatis tiap 15 menit menyinkronkan **semua** buku (`sinkronSemua`), tetapi tool
@@ -564,7 +573,8 @@ relevan; jangan biarkan status basi.
   `ekspor_gaji` (XLSX/PDF/CSV), dan absensi massal (pola + salin bulan lalu, selalu pratinjau).
   Bukti: **1936 cek / 0 gagal / 6 dilewati**. **Belum diuji di panel dan belum lewat WhatsApp
   sungguhan** — panduan ujinya `docs/TES-WHATSAPP-PEKERJA.md`.
-- App Flue **2.3.1** berupa **agent umum** (bukan aplikasi bisnis) + channel WhatsApp saja
+- App Flue **3.0.0-beta.4** (branch `upgrade-flue3`; `main` masih 2.3.1) berupa **agent umum**
+  (bukan aplikasi bisnis) + channel WhatsApp saja
   (Telegram sudah dihapus 2026-12-05). Punya
   **dua tool internet** (`web_search`, `web_fetch`), **input gambar**, **memori jangka panjang per
   nomor**, **persetujuan hapus oleh dev**, **laporan galat ke dev**, **4 job terjadwal**, dan
@@ -729,10 +739,11 @@ relevan; jangan biarkan status basi.
   **1936 cek / 0 gagal / 6 dilewati** (baseline 1929). **Belum diuji di panel.**
 - Nama app: folder `flue/apps/agent/`, paket `agent-flue`, agent `src/agents/agent.ts`,
   route `/agents/agent`.
-- **Penyimpanan durabel:** `src/db.ts` -> `data/flue.db` (percakapan Flue),
+- **Penyimpanan durabel:** `src/db.ts` -> `sqlite('./data/agents')` (Flue 3: satu berkas per
+  percakapan di folder itu; Flue 2 memakai `data/flue.db`),
   `src/memori.ts` -> `data/agent.db` (fakta, arsip, permintaan, outbox, galat, job), dan
   `src/buku/db.ts` -> `data/pembukuan.db` (usaha, jurnal, audit, periode, jadwal buku).
-  Ketiganya dibuat otomatis saat modul pertama dipakai; **tidak ada setup database di panel**.
+  Semuanya dibuat otomatis saat modul pertama dipakai; **tidak ada setup database di panel**.
 - Tool internet memakai **Jina AI Reader** dan butuh env **`JINA_API_KEY`**.
 - Server Pterodactyl sudah berhasil `npm install` (**359 paket**) dan start.
 - Fitur **QR di console** sudah dibangun lokal, tapi belum dikonfirmasi terpasang dan diuji di panel.
@@ -1206,7 +1217,7 @@ Rencana: `artifacts/2026-12-05-rencana-backup-v2.md`. Sesi 2 (kirim tiap 2 jam +
 | Vision default aktif | gambar diterima tanpa menyetel `CUSTOM_VISION` di env |
 | Cache gambar untuk balasan | 4 kasus lolos: cache kosong, tersimpan, balas gambar ada/tidak di cache |
 | Batas cache | 25 gambar masuk -> cache berhenti di 20 |
-| **`db.ts` dibuat otomatis** | `data/flue.db` + `-wal` + `-shm` muncul saat boot; tanpa setup panel |
+| **`db.ts` dibuat otomatis** | Flue 3: folder `data/agents/` + satu berkas `.sqlite` per percakapan muncul saat boot; tanpa setup panel. (Flue 2: `data/flue.db`) |
 | **`agent.db` dibuat otomatis** | `data/agent.db` dibuat saat modul memori pertama dipakai |
 | **Tool `ingat`** | model memanggil -> `{"tersimpan":2,"total_catatan":2}`; fakta tersimpan per JID |
 | **Fakta menimpa, bukan menumpuk** | `kota: Bandung` lalu `kota: Jakarta` -> 1 baris `kota: Jakarta` |
@@ -1593,7 +1604,7 @@ Rencana: `artifacts/2026-12-05-rencana-backup-v2.md`. Sesi 2 (kirim tiap 2 jam +
 | User tidak melihat animasi "mengetik" | indikator menyala setelah pesan ditandai dibaca |
 | `web_fetch` balik `teks: ""` + catatan | Jina tidak bisa membuka halaman (status 4xx/5xx) |
 | Startup tidak bisa diubah | memang terkunci; `CMD_RUN=npm start` |
-| **Bot lupa setelah restart** | `data/flue.db` hilang/terhapus. Cek folder `data/` ada dan ikut backup. |
+| **Bot lupa setelah restart** | Flue 3: folder `data/agents/` hilang/terhapus. (Flue 2: `data/flue.db`.) Cek folder `data/` ada dan ikut backup. |
 | **`no such column: ulangan`** | build lama masih jalan; `vite build` ulang lalu restart |
 | **`init() was used before the Flue runtime was configured`** | jadwal dipanggil saat modul dimuat. Pemeriksaan pertama ditunda 5 detik; jangan panggil `dispatch()`/`init()` dari `app.ts`. |
 | **`target agent is not registered in this built application`** | `dispatch()`/`init()` dipanggil dari `app.ts`; agent ter-bundle dua kali. Pakai route HTTP (`panggilModel` di `src/jadwal.ts`). |
@@ -1649,11 +1660,11 @@ Rencana: `artifacts/2026-12-05-rencana-backup-v2.md`. Sesi 2 (kirim tiap 2 jam +
   `useSkill`, atau `useSubagent` - bukan dengan membuat workspace baru per role.
 - Klien baru dibuat dengan `duplikat-workspace.cmd <nama>` (13 MB).
 - `flue/` tempat menulis; `sandbox/` hasil sync; `node_modules` hanya di sandbox.
-- Framework datang dari npm (`@flue/runtime` 2.3.1), bukan dari upload `flue/`.
+- Framework datang dari npm (`@flue/runtime` `3.0.0-beta.4`), bukan dari upload `flue/`.
 - Jangan `npm install`/download tanpa izin user.
 - Jangan bikin bot logic; agent yang memutuskan.
 - `dist/` dibangun lokal; server tidak punya shell build.
 - Startup terkunci: `CMD_RUN=npm start`.
 - **`data/` dan `auth_state/` wajib di-backup.** Keduanya state yang tidak bisa dibangun
-  ulang. `data/` sekarang memuat `flue.db`, `agent.db`, dan `pembukuan.db`.
+  ulang. `data/` sekarang memuat `agents/` (percakapan Flue 3), `agent.db`, dan `pembukuan.db`.
 
