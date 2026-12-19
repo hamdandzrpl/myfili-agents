@@ -50,6 +50,58 @@ type Fetcher = { fetch: (request: Request) => Response | Promise<Response> };
 const sudahDilihat = new Map<string, number>();
 let berjalan = false;
 
+// Jeda sambung ulang: cepat dulu (gangguan sesaat pulih dalam hitungan detik),
+// lalu melambat sampai satu menit. Dulu jeda ikut membesar terus karena
+// penghitung percobaan tidak pernah dikembalikan ke nol saat koneksi berhasil,
+// jadi setelah beberapa hari setiap putus selalu menunggu 60 detik.
+const JEDA_ULANG_MS = [1_000, 2_000, 5_000, 10_000, 20_000, 30_000, 60_000];
+
+// Putus berturut-turut sejak sambungan terakhir yang berhasil. Di-nol-kan di
+// handler `connection === 'open'`.
+let percobaanUlang = 0;
+
+export type RencanaSambung = {
+	ulang: boolean;
+	tungguMs: number;
+	lapor: boolean;
+	alasan: string;
+};
+
+// Keputusan setelah koneksi putus, murni dari kode + hitungan percobaan
+// supaya bisa diuji tanpa socket.
+export function rencanaSambungUlang(kode: number | undefined, percobaan: number): RencanaSambung {
+	if (kode === DisconnectReason.loggedOut) {
+		return { ulang: false, tungguMs: 0, lapor: true, alasan: 'sesi logout; perlu pairing ulang' };
+	}
+	if (kode === DisconnectReason.forbidden) {
+		return { ulang: false, tungguMs: 0, lapor: true, alasan: 'akun ditolak WhatsApp (403); cek status nomor' };
+	}
+	if (kode === DisconnectReason.connectionReplaced) {
+		// Ada sesi lain yang mengambil alih nomor ini. Sambung ulang cepat hanya
+		// membuat dua sesi saling tendang, jadi tunggu lama.
+		return { ulang: true, tungguMs: 5 * 60_000, lapor: true, alasan: 'sesi digantikan perangkat lain (440)' };
+	}
+	if (kode === DisconnectReason.restartRequired) {
+		// Baileys meminta restart socket segera (mis. selesai pairing). Tanpa
+		// jeda, ini bukan gangguan.
+		return { ulang: true, tungguMs: 200, lapor: false, alasan: 'restartRequired (515)' };
+	}
+	const tungguMs = JEDA_ULANG_MS[Math.min(percobaan, JEDA_ULANG_MS.length - 1)] ?? 60_000;
+	// 408/428/503 dll. yang pertama biasanya pulih sendiri; baru dilaporkan ke
+	// dev kalau gagal berturut-turut supaya alert tidak banjir.
+	return {
+		ulang: true,
+		tungguMs,
+		lapor: percobaan >= 3,
+		alasan: `koneksi terputus (kode ${kode ?? '?'})`,
+	};
+}
+
+function angkaEnv(nama: string, bawaan: number, min: number, maks: number): number {
+	const n = Number(process.env[nama]?.trim());
+	return Number.isFinite(n) && n >= min && n <= maks ? n : bawaan;
+}
+
 export function startWhatsApp(app: Fetcher): void {
 	if (berjalan) return;
 	if (process.env.WA_ENABLED === 'false') {
@@ -57,10 +109,26 @@ export function startWhatsApp(app: Fetcher): void {
 		return;
 	}
 	berjalan = true;
+	mulaiSambung(app);
+}
+
+function mulaiSambung(app: Fetcher): void {
 	void sambung(app).catch((error) => {
 		console.error('[wa] gagal start:', error);
 		laporGalat('whatsapp:start', error);
+		const rencana = rencanaSambungUlang(undefined, percobaanUlang);
+		console.warn(`[wa] sambung gagal, coba lagi dalam ${rencana.tungguMs} ms`);
+		jadwalkanSambung(app, rencana.tungguMs);
 	});
+}
+
+function jadwalkanSambung(app: Fetcher, tungguMs: number): void {
+	// Timer sengaja tidak di-unref: kalau proses hanya menunggu sambung ulang,
+	// jangan sampai event loop kosong dan bot mati diam-diam.
+	setTimeout(() => {
+		percobaanUlang += 1;
+		mulaiSambung(app);
+	}, tungguMs);
 }
 
 // Panel Pterodactyl hanya teks. Mode small memakai blok Unicode tanpa ANSI, jadi QR
@@ -71,7 +139,7 @@ function tampilkanQr(qr: string): void {
 	console.log('[wa] QR cepat kedaluwarsa. Kalau tidak terbaca, isi WA_PAIRING_NUMBER untuk kode pairing.');
 }
 
-async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
+async function sambung(app: Fetcher): Promise<void> {
 	const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 	const pilihan = await versiWhatsApp();
 	const { version } = pilihan;
@@ -92,6 +160,12 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 		auth: state,
 		syncFullHistory: false,
 		markOnlineOnConnect: false,
+		// Koneksi mati terdeteksi dari selisih waktu sejak paket terakhir
+		// diterima (keepAliveIntervalMs + 5000 ms). Bawaan Baileys 30 dtk,
+		// artinya socket mati bisa diam 35 dtk sebelum 408. Nilai lebih pendek
+		// mempersempit jendela bot diam; masih bisa diubah lewat .env.
+		keepAliveIntervalMs: angkaEnv('WA_KEEPALIVE_MS', 20_000, 5_000, 120_000),
+		connectTimeoutMs: angkaEnv('WA_CONNECT_TIMEOUT_MS', 30_000, 5_000, 120_000),
 		// Tanpa logger sendiri, Baileys mencetak JSON mentah satu baris per pesan
 		// lama yang tidak bisa didekripsi, sehingga console panel penuh dan galat
 		// sungguhan tenggelam. log-wa.ts meringkas kebisingan itu.
@@ -114,6 +188,7 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 		}
 
 		if (connection === 'open') {
+			percobaanUlang = 0;
 			console.log('[wa] tersambung');
 			// Antrean notifikasi ke dev baru bisa jalan setelah socket siap.
 			// Pemotongan panjang terjadi di sini, bukan di antrean: isi pesan
@@ -133,8 +208,6 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 			const kode = (lastDisconnect?.error as { output?: { statusCode?: number } })?.output?.statusCode;
 			if (kode === DisconnectReason.loggedOut) {
 				console.error('[wa] sesi logout. Hapus folder auth_state lalu start ulang untuk login baru.');
-				laporGalat('whatsapp', 'sesi logout; perlu pairing ulang');
-				return;
 			}
 			// 405 = client_too_old: WhatsApp menolak versi klien, bukan masalah auth.
 			// QR pun tidak akan muncul, jadi pesannya harus menjelaskan itu.
@@ -144,12 +217,19 @@ async function sambung(app: Fetcher, percobaan = 0): Promise<void> {
 						'Versi klien diambil dari web.whatsapp.com; kalau tetap 405, isi WA_WEB_VERSION=2.3000.<angka> ' +
 						'di .env lalu restart. Angka terbaru terlihat di console browser WhatsApp Web.',
 				);
-				laporGalat('whatsapp', 'versi klien ditolak WhatsApp (405); bukan masalah auth');
 			}
-			laporGalat('whatsapp', `koneksi terputus (kode ${kode ?? '?'})`);
-			const tunggu = Math.min(60_000, 2_000 * (percobaan + 1));
-			console.warn(`[wa] terputus (kode ${kode ?? '?'}), sambung ulang dalam ${tunggu} ms`);
-			setTimeout(() => void sambung(app, percobaan + 1).catch(() => {}), tunggu);
+			const rencana = rencanaSambungUlang(kode, percobaanUlang);
+			const pesanLapor =
+				kode === 405
+					? 'versi klien ditolak WhatsApp (405); bukan masalah auth'
+					: rencana.alasan;
+			if (kode === 405 || rencana.lapor) laporGalat('whatsapp', pesanLapor);
+			if (!rencana.ulang) {
+				console.error(`[wa] tidak menyambung ulang: ${rencana.alasan}`);
+				return;
+			}
+			console.warn(`[wa] terputus (kode ${kode ?? '?'}), sambung ulang dalam ${rencana.tungguMs} ms`);
+			jadwalkanSambung(app, rencana.tungguMs);
 		}
 	});
 
