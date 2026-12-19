@@ -171,6 +171,23 @@ sudah ada.
   - Uji baru `test/uji-log-v3.mjs` (36 cek) untuk `log.ts` + `jagaTool`. Suite penuh
     **3179 LULUS / 0 GAGAL / 71 berkas**, `npx vite build` sukses, boot nyata `/healthz` 200.
   - **Belum diuji di panel.** Laporan: `artifacts/2026-12-18-upgrade-flue3.md`.
+- **Sambung ulang Baileys diperbaiki (2026-12-19)**: screenshot dev `koneksi terputus (kode 408)`
+  (screenshot di chat; sebelumnya tiap 408 = 1 alert dev + jeda sambung ulang yang tidak pernah
+  pulih). Tiga cacat di `sambung()` yang lama: (1) penghitung `percobaan` tidak pernah di-nol-kan
+  saat `open`, jadi setelah beberapa hari setiap putus selalu menunggu 60 dtk; (2) SEMUA kode
+  putus dilaporkan ke dev, termasuk 408 sekali saja yang memang pulih sendiri; (3) 403
+  `forbidden` dan 440 `connectionReplaced` ikut disambung ulang seperti 408 biasa
+  (440 = sesi lain mengambil alih nomor, sambung cepat membuat dua sesi saling tendang).
+  Perbaikan di `src/channels/whatsapp.ts`: fungsi murni **`rencanaSambungUlang(kode, percobaan)`**
+  mengklasifikasi kode: 401/403 berhenti + lapor; 515 sambung 200 ms tanpa lapor; 440 tunggu
+  5 menit; sisanya backoff `1s, 2s, 5s, 10s, 20s, 30s, 60s`, lapor dev hanya mulai percobaan
+  ke-3. Penghitung di-nol-kan di `connection === 'open'`. `makeWASocket` dapat
+  **`keepAliveIntervalMs` 20 dtk** (env `WA_KEEPALIVE_MS`, 5..120 dtk) + `connectTimeoutMs`
+  30 dtk (`WA_CONNECT_TIMEOUT_MS`) supaya socket mati terdeteksi lebih cepat. 405 tetap
+  punya pesan khususnya. Uji baru `test/uji-wa-sambung-ulang.mjs` (**19 cek**, tanpa jaringan),
+  suite penuh tetap **SEMUA LULUS**, build sukses, boot nyata `/healthz` 200. Commit `3aad169`.
+  **Belum diuji di panel** (perlu menunggu gangguan nyata untuk melihat 408 tidak lagi
+  membanjiri alert dan pulih dalam hitungan detik).
 - **`BUKU_SHEETS_ID` menang atas penanda lokal saat pemulihan otomatis (2026-12-15)**: `autoPulihSheets()`
   (`src/buku/sheets/auto-pulih.ts`) dulu membaca `data/sheets.json` lebih dulu, sedangkan
   `pastikanSpreadsheet()` di `sinkron.ts` memakai `BUKU_SHEETS_ID` dari `.env` lebih dulu. Panel

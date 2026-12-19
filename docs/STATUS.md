@@ -17,6 +17,16 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Sambung ulang Baileys diperbaiki (2026-12-19, `3aad169`)**: 408 dari screenshot dev
+  tidak lagi jadi alert banjir. `rencanaSambungUlang(kode, percobaan)` di
+  `src/channels/whatsapp.ts` mengklasifikasi kode putus: 401/403 berhenti, 515 sambung
+  200 ms, 440 tunggu 5 menit, sisanya backoff 1 dtk..60 dtk dengan lapor dev mulai
+  percobaan ke-3. Penghitung percobaan di-nol-kan saat `open`. `keepAliveIntervalMs`
+  20 dtk (env `WA_KEEPALIVE_MS`) + `connectTimeoutMs` 30 dtk (`WA_CONNECT_TIMEOUT_MS`).
+  Uji baru `test/uji-wa-sambung-ulang.mjs` (19 cek). Suite penuh LULUS, build sukses,
+  boot nyata `/healthz` 200. **Belum diuji di panel** — deploy dulu, lalu pantau
+  `lihat_galat`: kalau 408 masih sering tapi bot tetap responsif, itu normal; kalau
+  laporan `koneksi terputus` muncul 3x berturut-turut, itu gangguan sungguhan.
 - **Upgrade ke Flue 3 `3.0.0-beta.4` di branch `upgrade-flue3` (2026-12-18):** app dipindah dari
   Flue 2.3.1 tanpa menyentuh `main`. Perubahan yang memaksa (semua karena framework, bukan fitur):
   `src/db.ts` -> `sqlite('./data/agents')` (satu berkas per percakapan, bukan `flue.db`);

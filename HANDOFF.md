@@ -11,6 +11,11 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > `upgrade-flue3` sudah di-merge ke `main` (fast-forward, `db78698`). `main` sekarang berisi Flue 3
 > (`3.0.0-beta.4`). Jalan pulang ke v2.3.1 = commit `dffb5f3` (induk merge) atau zip Flue 2 lama
 > di `artifacts/`. `upgrade-flue3` tidak dihapus.
+>
+> **Terbaru (2026-12-19, commit `3aad169`)**: sambung ulang Baileys diperbaiki
+> (`rencanaSambungUlang()` di `src/channels/whatsapp.ts`) — 408 tidak lagi banjiri dev,
+> backoff di-nol-kan saat `open`, 403/440/515 punya perlakuan sendiri, keepAlive 20 dtk.
+> Uji baru `test/uji-wa-sambung-ulang.mjs`. **Belum diuji di panel.**
 
 > **PRIORITAS SESI BERIKUTNYA (2026-12-14): Sheets terhubung tapi tidak ada data masuk.**
 > Chat umum jalan, spreadsheet ada dan bisa dibuka pemilik, tetapi sinkron tidak menulis
