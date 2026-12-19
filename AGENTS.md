@@ -45,19 +45,25 @@ sudah ada.
 
 ## Aturan git: branch kerja (WAJIB, dibaca sebelum commit)
 
-> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.**
-> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan
-> di panel, jadi `main` **sengaja dibiarkan** sebagai jalan pulang. Semua kerja upgrade di
-> branch `upgrade-flue3`. Batal = `git switch main` (tidak ada yang hilang).
+> **STATUS BRANCH (2026-12-19): `upgrade-flue3` SUDAH DI-MERGE ke `main`. Branch kerja = `main`.**
+> `main` sekarang berisi Flue 3 (`3.0.0-beta.4`) — hasil merge `db78698` (fast-forward, tanpa
+> konflik). `upgrade-flue3` **tidak dihapus**, jadi `git switch upgrade-flue3` masih mungkin
+> kalau perlu membandingkan.
 >
+> **PERHATIAN — versi lama tidak lagi tersedia sebagai jalan pulang di branch.** Jalan pulang
+> sekarang hanya `artifacts/pterodactyl-upload-2026-12-*.zip` versi Flue 2 yang lama, atau
+> `git switch` ke commit lama secara eksplisit. Commit terakhir v2.3.1 di `main` adalah
+> `dffb5f3` (sekarang jadi induk merge).
+>
+> Sebelumnya (2026-12-18): upgrade Flue 3 dikerjakan di branch `upgrade-flue3`.
 > Sebelumnya (2026-12-15): `batas-expired` sudah di-merge ke `main` (`f0353a3`, ter-push).
 
-- Sebelum kerja, pastikan branch benar: `git branch --show-current`. Selama upgrade Flue 3,
-  branch kerja **`upgrade-flue3`**. Jangan commit ke `main` dan jangan merge sendiri tanpa
-  perintah user.
-- Selesai kerja: `git add` -> `git commit` -> `git push origin upgrade-flue3`.
-- Setelah upgrade terbukti di panel dan user menyuruh merge: `git switch main` ->
-  `git merge upgrade-flue3` -> `git push origin main`, lalu perbarui blok **STATUS BRANCH** ini
+- Sebelum kerja, pastikan branch benar: `git branch --show-current`. Branch kerja **`main`**.
+- Selesai kerja: `git add` -> `git commit` -> `git push origin main`.
+- Kalau perlu branch percobaan yang berisiko, buat branch sendiri dari `main` lalu merge setelah
+  terbukti — jangan taruh percobaan berisiko langsung di `main`.
+- **Setelah merge (sudah dilakukan 2026-12-19):** `main` = Flue 3. Kalau nanti perlu merge lagi
+  (mis. branch percobaan), tetap perbarui blok **STATUS BRANCH** ini
   dan baris `Branch kerja` di `HANDOFF.md` beserta blok serupa di `docs/STATUS.md`,
   `docs/RULES.md`, `docs/NEXT-SESSION.md`, dan `README.md`.
 - Jangan rebase/reset branch tanpa perintah user.
@@ -81,8 +87,7 @@ sudah ada.
 5. Jalankan hasil produksi: `node boot.mjs` dengan `PORT` dan `WA_ENABLED=false`.
 6. Uji `/healthz` lalu endpoint agent. Pakai data uji, bukan data klien.
 7. Review `git diff -- flue/apps/agent` dari root workspace. Satu perubahan = satu tujuan.
-8. Commit ke branch kerja **`upgrade-flue3`**, bukan `main` (lihat bagian "Aturan git: branch
-   kerja" di atas).
+8. Commit ke branch kerja **`main`** (lihat bagian "Aturan git: branch kerja" di atas).
 9. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
    Untuk update tanpa zip: `cmd /c buat-deploy.cmd` lalu tarik dari panel — lihat
    `docs/DEPLOY-GIT.md`.

@@ -7,10 +7,10 @@ dan perbaikan 405). File ini untuk **sesi planner baru**: baca ini, `AGENTS.md`,
 Tujuan file ini: kalau sesi baru ragu, **semua klaim di bawah punya bukti yang bisa dicek
 ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
-> **ATURAN GIT — STATUS TERBARU 2026-12-18: branch `upgrade-flue3`.**
-> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan di
-> panel, **sengaja dibiarkan** sebagai jalan pulang. Commit ke `upgrade-flue3`, jangan `main`.
-> Batal = `git switch main` (tidak ada yang hilang).
+> **ATURAN GIT — STATUS TERBARU 2026-12-19: branch kerja `main`.**
+> `upgrade-flue3` sudah di-merge ke `main` (fast-forward, `db78698`). `main` sekarang berisi Flue 3
+> (`3.0.0-beta.4`). Jalan pulang ke v2.3.1 = commit `dffb5f3` (induk merge) atau zip Flue 2 lama
+> di `artifacts/`. `upgrade-flue3` tidak dihapus.
 
 > **PRIORITAS SESI BERIKUTNYA (2026-12-14): Sheets terhubung tapi tidak ada data masuk.**
 > Chat umum jalan, spreadsheet ada dan bisa dibuka pemilik, tetapi sinkron tidak menulis
@@ -469,10 +469,11 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ## 0. Kondisi paling baru (2026-12-19) — baca ini dulu
 
-**Branch kerja:** `upgrade-flue3` (**JANGAN commit ke `main`**; `main` = v2.3.1 yang terbukti
-di panel, sengaja dibiarkan sebagai jalan pulang). Batal = `git switch main`.
-Branch **`deploy`** = rakit otomatis untuk server. Laporan terbaru:
-`artifacts/2026-12-19-panel-boot-error.md` + `artifacts/2026-12-19-gambar-dikecilkan.md`.
+**Branch kerja:** `main` (sejak 2026-12-19, sesudah `upgrade-flue3` di-merge). `main` sekarang
+**berisi Flue 3** (`3.0.0-beta.4`), bukan lagi v2.3.1. Jalan pulang ke v2.3.1 = commit `dffb5f3`
+(induk merge) atau zip Flue 2 lama di `artifacts/`. Branch **`deploy`** = rakit otomatis untuk
+server. Laporan terbaru: `artifacts/2026-12-19-merge-ke-main.md`,
+`artifacts/2026-12-19-panel-boot-error.md`, `artifacts/2026-12-19-gambar-dikecilkan.md`.
 
 ### Gambar besar dikecilkan otomatis (2026-12-19, sesi kedua)
 
@@ -520,9 +521,9 @@ nyata). Tidak ada env baru.
 **Catatan: `CMD_RUN` di panel ini beda dari yang dicatat 2026-12-02.** Jangan lagi menganggap
 `npm start` satu-satunya kemungkinan; `index.js` sudah ada supaya dua-duanya jalan.
 
-**Branch kerja:** `upgrade-flue3` (**JANGAN commit ke `main`**; `main` = v2.3.1 yang terbukti
-di panel, sengaja dibiarkan sebagai jalan pulang). Batal = `git switch main`.
-Laporan terbaru: `artifacts/2026-12-18-upgrade-flue3.md`.
+**Branch kerja:** `main` (sejak 2026-12-19, sesudah `upgrade-flue3` di-merge). `main` sekarang
+berisi Flue 3. Jalan pulang ke v2.3.1 = commit `dffb5f3`.
+Laporan terbaru: `artifacts/2026-12-19-merge-ke-main.md`.
 
 ### Sesi 2026-12-18: upgrade Flue 2.3.1 -> 3.0.0-beta.4
 
@@ -803,7 +804,7 @@ percobaan berkas atau tambah jalur cadangan PNG). `koneksi terputus (kode 428)` 
 |---|---|
 | HEAD ter-push | `f0353a3` "fix(sheets): sinkron manual menyinkronkan semua buku, bukan hanya buku aktif" |
 | Remote | `https://github.com/hamdandzrpl/myfili-agents.git`, branch `main` (plus `upgrade-flue3` dan `batas-expired` sebagai riwayat) |
-| **Branch kerja** | **`upgrade-flue3`** (sejak 2026-12-18, upgrade Flue 3). **Jangan commit ke `main`** selama upgrade; `main` = v2.3.1 yang terbukti jalan di panel dan sengaja dibiarkan sebagai jalan pulang. |
+| **Branch kerja** | **`main`** (sejak 2026-12-19, sesudah merge `upgrade-flue3`). `main` berisi Flue 3 (`3.0.0-beta.4`). Jalan pulang ke v2.3.1 = commit `dffb5f3` (induk merge). |
 | Working tree | **bersih** (2026-12-15, sesudah merge `f0353a3`); `fortesting.txt` tidak di-track. Zip upload terbaru: `artifacts/pterodactyl-upload-2026-12-15.zip` (1.087,9 KB, 113 entry, isi `dist/` dari `f0353a3`, tanpa `.env`/`data/`/`auth_state/`/`node_modules`). |
 | Uji terakhir | **34 berkas LULUS / 0 GAGAL** (2026-12-14, sesudah perbaikan 3 bug uji manual HP) |
 | `sandbox/` | **tidak lagi di-track git** (commit `8f34f1d`); `.gitignore` baris 3 `sandbox/` |

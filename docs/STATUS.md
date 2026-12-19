@@ -1,10 +1,11 @@
 # STATUS PROYEK
 
-Terakhir diperbarui: **2026-12-18 (Asia/Jakarta)**.
+Terakhir diperbarui: **2026-12-19 (Asia/Jakarta)**.
 
-> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.**
-> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan di
-> panel, jadi `main` sengaja dibiarkan sebagai jalan pulang. Batal = `git switch main`.
+> **STATUS BRANCH (2026-12-19): `upgrade-flue3` SUDAH DI-MERGE ke `main`. Branch kerja = `main`.**
+> `main` sekarang berisi Flue 3 (`3.0.0-beta.4`) — merge `db78698`, fast-forward tanpa konflik.
+> `upgrade-flue3` tidak dihapus. Jalan pulang ke v2.3.1 = commit `dffb5f3` (induk merge) atau zip
+> Flue 2 lama di `artifacts/`.
 > Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch kerja" dan `docs/RULES.md` bagian 0.
 
 Dokumen ini yang dibaca pertama di sesi baru. Kalau ada yang berubah, perbarui bagian yang

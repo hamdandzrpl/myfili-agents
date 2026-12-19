@@ -2,13 +2,13 @@
 
 ## 0. Branch kerja git (WAJIB sejak 2026-12-13)
 
-> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.**
-> App sedang dipindah ke Flue 3 (`3.0.0-beta.4`). `main` = v2.3.1 yang sudah terbukti jalan di
-> panel, jadi `main` sengaja dibiarkan sebagai jalan pulang. Batal = `git switch main`.
-> Sebelumnya (2026-12-15): `batas-expired` sudah di-merge ke `main` (`f0353a3`, ter-push).
+> **STATUS BRANCH (2026-12-19): `upgrade-flue3` SUDAH DI-MERGE ke `main`. Branch kerja = `main`.**
+> `main` sekarang berisi Flue 3 (`3.0.0-beta.4`) — merge `db78698`, fast-forward tanpa konflik.
+> `upgrade-flue3` tidak dihapus. Jalan pulang ke v2.3.1 = commit `dffb5f3` (induk merge).
+> Sebelumnya (2026-12-18): upgrade Flue 3 dikerjakan di branch `upgrade-flue3`.
 
-- Cek dulu: `git branch --show-current`. Selama upgrade, branch kerja **`upgrade-flue3`**.
-- Simpan hasil kerja: `git add ...` -> `git commit -m "..."` -> `git push origin upgrade-flue3`.
+- Cek dulu: `git branch --show-current`. Branch kerja **`main`**.
+- Simpan hasil kerja: `git add ...` -> `git commit -m "..."` -> `git push origin main`.
 - Dilarang tanpa perintah user: merge, rebase/reset branch, atau memindahkan commit lama.
 - Setelah upgrade terbukti di panel dan user menyuruh merge: `git switch main` ->
   `git merge upgrade-flue3` -> `git push origin main`, lalu perbarui **STATUS BRANCH** di
@@ -43,7 +43,7 @@
 6. Test pakai data uji, bukan data klien.
 7. Sebelum dianggap selesai: review `git diff -- flue/apps/agent`; **typecheck tidak tersedia**
    (tidak ada `tsc` di `sandbox/`), jadi tipe diverifikasi lewat boot nyata + baca `.d.mts`.
-8. Commit + push ke branch kerja **`upgrade-flue3`** (lihat bagian 0), bukan `main`.
+8. Commit + push ke branch kerja **`main`** (lihat bagian 0).
 
 ## 3. LARANGAN: logika bot yang menggantikan agent
 
@@ -215,8 +215,8 @@ Syarat minimal sebelum naik:
 ## 9. Batasan
 
 - PR ke upstream tidak diterima (maintainer auto-close). Ini fork pribadi.
-- **Branch kerja `upgrade-flue3` sejak 2026-12-18** (lihat bagian 0); `main` = v2.3.1 yang
-  terbukti di panel, sengaja tidak disentuh selama upgrade Flue 3.
+- **Branch kerja `main` sejak 2026-12-19** (lihat bagian 0); `main` sekarang berisi Flue 3
+  (`3.0.0-beta.4`) sesudah merge `upgrade-flue3`. Jalan pulang ke v2.3.1 = commit `dffb5f3`.
 - Satu perubahan = satu tujuan. Jangan campur refactor dengan fitur.
 - Jangan menambah fitur bisnis sebelum diminta; app masih skeleton.
 - Kalau macet, tulis yang sudah dicoba di `artifacts/` sebelum tanya.

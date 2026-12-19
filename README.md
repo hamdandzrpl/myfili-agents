@@ -100,9 +100,8 @@ Baseline terakhir: **1936 cek / 0 gagal / 6 dilewati**.
 
 ## Larangan singkat
 
-- **Commit ke branch `upgrade-flue3`, bukan `main`** (sejak 2026-12-18). `main` = v2.3.1 yang
-  terbukti jalan di panel, sengaja dibiarkan sebagai jalan pulang selama upgrade Flue 3.
-  Lihat `AGENTS.md` bagian "Aturan git: branch kerja".
+- **Branch kerja = `main`** (sejak 2026-12-19), berisi Flue 3 (`3.0.0-beta.4`). `upgrade-flue3`
+  sudah di-merge dan tidak dihapus. Lihat `AGENTS.md` bagian "Aturan git: branch kerja".
 - Jangan `npm install` / `npm create` tanpa izin. Kuota mahal.
 - Jangan edit `node_modules/`.
 - Jangan taruh API key di file yang masuk git. `.env` hanya di `sandbox/` dan server.

@@ -6,11 +6,11 @@
 > berperingkat, bukti yang harus diminta dulu sebelum patch, dan daftar koreksi atas
 > klaim yang salah di sesi sebelumnya.
 
-> **STATUS BRANCH (2026-12-18): `upgrade-flue3` — JANGAN commit ke `main` dulu.** App sedang
-> dipindah ke Flue 3 (`3.0.0-beta.4`); `main` = v2.3.1 yang terbukti jalan di panel, sengaja
-> dibiarkan sebagai jalan pulang. Batal = `git switch main`. Aturan lengkap: `AGENTS.md` bagian
-> "Aturan git: branch kerja". Konteks upgrade: `HANDOFF.md` bagian **0** (sesi 2026-12-18) dan
-> `artifacts/2026-12-18-upgrade-flue3.md`.
+> **STATUS BRANCH (2026-12-19): `upgrade-flue3` SUDAH DI-MERGE ke `main`. Branch kerja = `main`.**
+> `main` sekarang berisi Flue 3 (`3.0.0-beta.4`) — merge `db78698`, fast-forward tanpa konflik.
+> `upgrade-flue3` tidak dihapus. Jalan pulang ke v2.3.1 = commit `dffb5f3` (induk merge).
+> Aturan lengkap: `AGENTS.md` bagian "Aturan git: branch kerja". Konteks upgrade:
+> `HANDOFF.md` bagian **0** dan `artifacts/2026-12-18-upgrade-flue3.md`.
 
 > **2026-12-08 — dokumen ini sebagian besar SUDAH USANG.** Semua sesi 1-8 di bawah sudah
 > dikerjakan. Untuk memulai sesi baru sekarang: baca `HANDOFF.md` bagian **0** dan **3.001**,
@@ -714,5 +714,5 @@ ditiru, dan checklist agar tidak kacau. Ganti nama agent/package; jangan bawa `.
 1. Perbarui `docs/STATUS.md` (yang terbukti, yang belum, langkah berikut).
 2. Tulis laporan bertanggal di `artifacts/` kalau ada perubahan besar.
 3. Kalau perlu paket deploy: `cmd /c pack.cmd`.
-4. Commit + push ke branch kerja (`upgrade-flue3`), **bukan** `main`.
+4. Commit + push ke branch kerja (`main`).
 5. Tinggalkan catatan singkat: apa yang berubah, apa yang belum, apa risiko berikutnya.
