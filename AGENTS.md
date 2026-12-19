@@ -34,8 +34,8 @@ sudah ada.
 | `HANDOFF.md` | Konteks kerja terakhir untuk sesi planner: bukti, masalah terbuka, cara verifikasi. | Ya, tiap akhir sesi |
 | `JALANKAN.cmd` | **Untuk user.** Double-click: cek env -> sync -> build -> start -> buka browser. | Ya |
 | `run-local.cmd` | Versi ringkas sync + build + start (tanpa cek env). | Ya |
-| `pack.cmd` / `pack-upload.ps1` | Sync + build + zip upload dengan entry ber-pemisah `/`. | Ya |
-| `buat-deploy.cmd` / `buat-deploy.ps1` | Rakit branch **`deploy`** (isi zip, 112 berkas) lalu push + verifikasi ke `origin/deploy`. Server menariknya hanya saat diminta. Cara kerja: `docs/DEPLOY-GIT.md`. | Ya |
+| `pack.cmd` / `pack-upload.ps1` | **Cadangan saja sejak 2026-12-19.** Sync + build + zip upload dengan entry ber-pemisah `/`. | Ya |
+| `buat-deploy.cmd` / `buat-deploy.ps1` | **Cara deploy utama.** Rakit branch **`deploy`** (9 berkas root + `src/` + `dist/`) lalu push + verifikasi ke `origin/deploy`. Server menariknya saat diminta (`data/ctl/update.json` + restart). Cara kerja: `docs/DEPLOY-GIT.md`. | Ya |
 | `cek-lock.mjs` | Pagar: `package.json` dan `package-lock.json` harus sepakat. Dipanggil `pack-upload.ps1` sebelum zip; jalankan manual `node cek-lock.mjs sandbox`. Dibuat 2026-12-18 setelah lock tertinggal di v2.3.1. | Ya |
 | `cek-zip.mjs` | Pagar isi paket upload: berkas wajib (`package.json`, `boot.mjs`, `src/backup/impor-folder.ts`, dll) harus ada; `.env`, `data/`, `auth_state/`, `node_modules/`, `.git/` harus **tidak** ada. Dipanggil `pack-upload.ps1` sesudah zip; zip yang tidak sah dihapus. | Ya |
 | `buat-template.cmd` / `buat-template.ps1` | **Dihapus 2026-12-02.** Diganti `duplikat-workspace` yang menyalin seluruh workspace, bukan hanya source. | — |
@@ -88,9 +88,10 @@ sudah ada.
 6. Uji `/healthz` lalu endpoint agent. Pakai data uji, bukan data klien.
 7. Review `git diff -- flue/apps/agent` dari root workspace. Satu perubahan = satu tujuan.
 8. Commit ke branch kerja **`main`** (lihat bagian "Aturan git: branch kerja" di atas).
-9. Kalau perlu paket deploy: `cmd /c pack.cmd` (zip dibuat dengan path `/`, aman untuk Linux).
-   Untuk update tanpa zip: `cmd /c buat-deploy.cmd` lalu tarik dari panel — lihat
-   `docs/DEPLOY-GIT.md`.
+9. Deploy ke panel: `cmd /c buat-deploy.cmd` -> push branch `deploy`. Di panel: buat
+   `data/ctl/update.json` (isinya `{}`) lewat File Manager, lalu Restart. Bot menarik
+   branch `deploy` saat boot dan melanjutkan memakai kode baru. Detail: `docs/DEPLOY-GIT.md`.
+   Zip (`pack.cmd`) hanya cadangan kalau penarik git gagal.
 
 ## Larangan
 

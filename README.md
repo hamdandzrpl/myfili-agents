@@ -38,7 +38,8 @@ Urutan baca wajib:
 ├── sandbox/                  # TIDAK di-commit. Salinan hasil sync.cmd + node_modules
 ├── .git-upstream/            # TIDAK di-commit. Riwayat git upstream flue 47 MB
 ├── sync.cmd                  # salin flue/apps/agent/ -> sandbox/
-├── pack.cmd                  # sync + build + zip upload Pterodactyl
+├── pack.cmd                  # cadangan: sync + build + zip upload Pterodactyl
+├── buat-deploy.cmd           # deploy utama: rakit + push branch deploy
 └── JALANKAN.cmd              # untuk user: cek env -> sync -> build -> start
 ```
 

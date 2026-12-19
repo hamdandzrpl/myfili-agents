@@ -17,6 +17,16 @@ relevan; jangan biarkan status basi.
 
 ## Ringkas
 
+- **Deploy sekarang lewat branch `deploy` (2026-12-19)**: zip manual (`pack.cmd`) tidak lagi
+  dipakai untuk rilis biasa, hanya cadangan. Alurnya: `cmd /c buat-deploy.cmd` (sync -> build ->
+  cek lock -> rakit 9 berkas root + `src/` + `dist/` -> commit -> force-push `origin/deploy` ->
+  verifikasi remote). Di panel: buat `data/ctl/update.json` berisi `{}` lewat File Manager, lalu
+  Restart; `boot.mjs` menjalankan `tarikUpdateAman()` (`src/deploy/tarik.ts`) yang `git fetch
+  deploy` + `reset --hard`, lalu boot lanjut dengan kode baru. `data/`, `auth_state/`, `.env`,
+  `logs/`, `node_modules/` tidak pernah ikut branch sehingga tidak tersentuh. Branch `deploy`
+  terakhir: `013e4fa`. **Kode penarik git sudah ada di branch `deploy`; pemasangan pertama di
+  server tetap butuh zip sekali (lihat `docs/DEPLOY-GIT.md` bagian 3).**
+
 - **Sambung ulang Baileys diperbaiki (2026-12-19, `3aad169`)**: 408 dari screenshot dev
   tidak lagi jadi alert banjir. `rencanaSambungUlang(kode, percobaan)` di
   `src/channels/whatsapp.ts` mengklasifikasi kode putus: 401/403 berhenti, 515 sambung

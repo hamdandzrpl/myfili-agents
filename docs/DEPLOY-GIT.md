@@ -4,7 +4,7 @@ Cara mengirim versi baru ke panel **tanpa upload zip berulang**. Setelah pemasan
 pertama, update cukup dua langkah: minta update, restart.
 
 Status: **terbukti lokal** (2026-12-18). **Belum diuji di panel Pterodactyl.**
-Rincian bukti: `artifacts/2026-12-18-deploy-git.md`.
+Rincian bukti: `artifacts/2026-12-18-deploy-git.md`. **Dipakai sebagai cara kirim update biasa.**
 
 ---
 
@@ -125,6 +125,9 @@ lewat File Manager kalau console tidak terlihat.
 Tidak ada yang dikunci. `cmd /c pack.cmd` + upload seperti biasa tetap jalan penuh.
 Branch `deploy` hanya cara tambahan; kalau server punya `.git`, zip tetap bisa ditimpa
 (tapi jangan kirim `.git/` ke server dari sisi lokal).
+
+Sejak 2026-12-19: **zip tidak lagi dipakai untuk deploy biasa**. Rilis = `buat-deploy.cmd`
+lalu minta tarik di panel. Zip hanya cadangan kalau penarik git gagal (mis. git tidak ada).
 
 ## 8. Batasan yang perlu diketahui
 

@@ -12,7 +12,11 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 > (`3.0.0-beta.4`). Jalan pulang ke v2.3.1 = commit `dffb5f3` (induk merge) atau zip Flue 2 lama
 > di `artifacts/`. `upgrade-flue3` tidak dihapus.
 >
-> **Terbaru (2026-12-19, commit `3aad169`)**: sambung ulang Baileys diperbaiki
+> **Terbaru (2026-12-19, `buat-deploy` + `013e4fa`)**: **cara deploy = branch `deploy`**
+> (`cmd /c buat-deploy.cmd` -> `data/ctl/update.json` -> Restart). Zip manual (`pack.cmd`)
+> cadangan saja. Branch `deploy` sudah memuat perbaikan sambung ulang Baileys.
+>
+> **Sebelumnya (2026-12-19, commit `3aad169`)**: sambung ulang Baileys diperbaiki
 > (`rencanaSambungUlang()` di `src/channels/whatsapp.ts`) — 408 tidak lagi banjiri dev,
 > backoff di-nol-kan saat `open`, 403/440/515 punya perlakuan sendiri, keepAlive 20 dtk.
 > Uji baru `test/uji-wa-sambung-ulang.mjs`. **Belum diuji di panel.**
