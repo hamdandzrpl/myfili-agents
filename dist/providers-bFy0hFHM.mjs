@@ -20920,6 +20920,52 @@ var batasWaktuPesan = 3e5;
 var BATAS_BALASAN_MS = 24e4;
 var sudahDilihat = /* @__PURE__ */ new Map();
 var berjalan = false;
+var JEDA_ULANG_MS = [
+	1e3,
+	2e3,
+	5e3,
+	1e4,
+	2e4,
+	3e4,
+	6e4
+];
+var percobaanUlang = 0;
+function rencanaSambungUlang(kode, percobaan) {
+	if (kode === DisconnectReason.loggedOut) return {
+		ulang: false,
+		tungguMs: 0,
+		lapor: true,
+		alasan: "sesi logout; perlu pairing ulang"
+	};
+	if (kode === DisconnectReason.forbidden) return {
+		ulang: false,
+		tungguMs: 0,
+		lapor: true,
+		alasan: "akun ditolak WhatsApp (403); cek status nomor"
+	};
+	if (kode === DisconnectReason.connectionReplaced) return {
+		ulang: true,
+		tungguMs: 3e5,
+		lapor: true,
+		alasan: "sesi digantikan perangkat lain (440)"
+	};
+	if (kode === DisconnectReason.restartRequired) return {
+		ulang: true,
+		tungguMs: 200,
+		lapor: false,
+		alasan: "restartRequired (515)"
+	};
+	return {
+		ulang: true,
+		tungguMs: JEDA_ULANG_MS[Math.min(percobaan, JEDA_ULANG_MS.length - 1)] ?? 6e4,
+		lapor: percobaan >= 3,
+		alasan: `koneksi terputus (kode ${kode ?? "?"})`
+	};
+}
+function angkaEnv(nama, bawaan, min, maks) {
+	const n = Number(process.env[nama]?.trim());
+	return Number.isFinite(n) && n >= min && n <= maks ? n : bawaan;
+}
 function startWhatsApp(app) {
 	if (berjalan) return;
 	if (process.env.WA_ENABLED === "false") {
@@ -20927,17 +20973,29 @@ function startWhatsApp(app) {
 		return;
 	}
 	berjalan = true;
+	mulaiSambung(app);
+}
+function mulaiSambung(app) {
 	sambung(app).catch((error) => {
 		console.error("[wa] gagal start:", error);
 		laporGalat("whatsapp:start", error);
+		const rencana = rencanaSambungUlang(void 0, percobaanUlang);
+		console.warn(`[wa] sambung gagal, coba lagi dalam ${rencana.tungguMs} ms`);
+		jadwalkanSambung(app, rencana.tungguMs);
 	});
+}
+function jadwalkanSambung(app, tungguMs) {
+	setTimeout(() => {
+		percobaanUlang += 1;
+		mulaiSambung(app);
+	}, tungguMs);
 }
 function tampilkanQr(qr) {
 	console.log("[wa] scan QR ini: WhatsApp > Perangkat tertaut > Tautkan perangkat.");
 	qrcode.generate(qr, { small: true }, (teks) => console.log(teks));
 	console.log("[wa] QR cepat kedaluwarsa. Kalau tidak terbaca, isi WA_PAIRING_NUMBER untuk kode pairing.");
 }
-async function sambung(app, percobaan = 0) {
+async function sambung(app) {
 	const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
 	const pilihan = await versiWhatsApp();
 	const { version } = pilihan;
@@ -20948,6 +21006,8 @@ async function sambung(app, percobaan = 0) {
 		auth: state,
 		syncFullHistory: false,
 		markOnlineOnConnect: false,
+		keepAliveIntervalMs: angkaEnv("WA_KEEPALIVE_MS", 2e4, 5e3, 12e4),
+		connectTimeoutMs: angkaEnv("WA_CONNECT_TIMEOUT_MS", 3e4, 5e3, 12e4),
 		logger: buatLoggerWa()
 	});
 	sock.ev.on("creds.update", saveCreds);
@@ -20961,6 +21021,7 @@ async function sambung(app, percobaan = 0) {
 			} else tampilkanQr(qr);
 		}
 		if (connection === "open") {
+			percobaanUlang = 0;
 			console.log("[wa] tersambung");
 			pasangPengirim(buatPengirimTeks(sock));
 			pasangPengirimBerkas(buatPengirimBerkas(sock));
@@ -20970,19 +21031,17 @@ async function sambung(app, percobaan = 0) {
 			pasangPengirim(void 0);
 			pasangPengirimBerkas(void 0);
 			const kode = (lastDisconnect?.error)?.output?.statusCode;
-			if (kode === DisconnectReason.loggedOut) {
-				console.error("[wa] sesi logout. Hapus folder auth_state lalu start ulang untuk login baru.");
-				laporGalat("whatsapp", "sesi logout; perlu pairing ulang");
+			if (kode === DisconnectReason.loggedOut) console.error("[wa] sesi logout. Hapus folder auth_state lalu start ulang untuk login baru.");
+			if (kode === 405) console.error("[wa] WhatsApp menolak versi klien (405). Ini BUKAN masalah auth_state: jangan hapus folder itu. Versi klien diambil dari web.whatsapp.com; kalau tetap 405, isi WA_WEB_VERSION=2.3000.<angka> di .env lalu restart. Angka terbaru terlihat di console browser WhatsApp Web.");
+			const rencana = rencanaSambungUlang(kode, percobaanUlang);
+			const pesanLapor = kode === 405 ? "versi klien ditolak WhatsApp (405); bukan masalah auth" : rencana.alasan;
+			if (kode === 405 || rencana.lapor) laporGalat("whatsapp", pesanLapor);
+			if (!rencana.ulang) {
+				console.error(`[wa] tidak menyambung ulang: ${rencana.alasan}`);
 				return;
 			}
-			if (kode === 405) {
-				console.error("[wa] WhatsApp menolak versi klien (405). Ini BUKAN masalah auth_state: jangan hapus folder itu. Versi klien diambil dari web.whatsapp.com; kalau tetap 405, isi WA_WEB_VERSION=2.3000.<angka> di .env lalu restart. Angka terbaru terlihat di console browser WhatsApp Web.");
-				laporGalat("whatsapp", "versi klien ditolak WhatsApp (405); bukan masalah auth");
-			}
-			laporGalat("whatsapp", `koneksi terputus (kode ${kode ?? "?"})`);
-			const tunggu = Math.min(6e4, 2e3 * (percobaan + 1));
-			console.warn(`[wa] terputus (kode ${kode ?? "?"}), sambung ulang dalam ${tunggu} ms`);
-			setTimeout(() => void sambung(app, percobaan + 1).catch(() => {}), tunggu);
+			console.warn(`[wa] terputus (kode ${kode ?? "?"}), sambung ulang dalam ${rencana.tungguMs} ms`);
+			jadwalkanSambung(app, rencana.tungguMs);
 		}
 	});
 	sock.ev.on("messages.upsert", async ({ messages, type }) => {
@@ -21878,4 +21937,4 @@ var db_default = sqlite("./data/agents");
 registerDefaultProviders();
 export { require_dist as i, app_default as n, scannedAgents as r, db_default as t };
 
-//# sourceMappingURL=providers-BAHubzNg.mjs.map
+//# sourceMappingURL=providers-bFy0hFHM.mjs.map

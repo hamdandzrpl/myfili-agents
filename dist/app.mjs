@@ -1,5 +1,5 @@
 import { assembleNodeAgentRuntime } from "@flue/runtime/internal";
-import { i as require_dist, n as app_default, r as scannedAgents, t as db_default } from "./providers-BAHubzNg.mjs";
+import { i as require_dist, n as app_default, r as scannedAgents, t as db_default } from "./providers-bFy0hFHM.mjs";
 import { memory, sqlite } from "@flue/runtime/node";
 // node_modules/@flue/vite/dist/bootstrap/node-server.mjs
 var import_dist = require_dist();
