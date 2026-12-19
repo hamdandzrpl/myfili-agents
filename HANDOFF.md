@@ -472,7 +472,27 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 **Branch kerja:** `upgrade-flue3` (**JANGAN commit ke `main`**; `main` = v2.3.1 yang terbukti
 di panel, sengaja dibiarkan sebagai jalan pulang). Batal = `git switch main`.
 Branch **`deploy`** = rakit otomatis untuk server. Laporan terbaru:
-`artifacts/2026-12-19-panel-boot-error.md`.
+`artifacts/2026-12-19-panel-boot-error.md` + `artifacts/2026-12-19-gambar-dikecilkan.md`.
+
+### Gambar besar dikecilkan otomatis (2026-12-19, sesi kedua)
+
+Flue 3 membatasi data gambar 4.718.592 karakter base64 (~3,4 MB berkas asli; Flue 2: 14 MiB).
+Kode lama **membuang** gambar yang lebih besar tanpa memberi tahu user, jadi foto kamera HP
+(4-8 MB) tidak pernah sampai ke model.
+
+Sekarang `src/channels/gambar.ts` (`siapkanGambar()`) mengecilkan lebih dulu:
+- Gambar yang **sudah muat tidak diubah sama sekali** (byte + format asli, kualitas utuh).
+- Gambar besar: sisi `2000→640`, mutu JPEG `88→38`, diturunkan bertahap sampai muat.
+- `rotate()` menormalkan EXIF (foto potret tidak miring); PNG transparan jadi **putih**.
+- **`mimeType` diambil dari format ASLI** (`sharp.metadata()`), bukan mime kiriman WhatsApp:
+  runtime memeriksa tanda tangan berkas (`hasImageSignature`), dan mime palsu membuat **seluruh
+  pesan** ditolak. Bug ini ditemukan uji pada percobaan pertama.
+- Berkas rusak -> user diberi tahu satu kalimat, bukan diam.
+- `sharp` **bukan dependency baru** (sudah dipakai ekspor PNG/chart/dashboard). Tanpa env baru.
+
+Bukti: `test/uji-gambar.mjs` **28 cek**; ke server Flue 3 sungguhan gambar hasil pengecilan
+**202 diterima** vs asli **413 ditolak**; suite **3256 LULUS / 0 GAGAL / 74 berkas**; build sukses;
+boot nyata `/healthz` 200. **Belum diuji di panel** (belum kirim foto HP sungguhan).
 
 ### Sesi 2026-12-19: server panel berhenti saat boot (dua sebab)
 

@@ -50,30 +50,33 @@ tetap ada. Jangan panik, ini bukan kerusakan.
 
 ---
 
-## 2. Risiko tertinggi — gambar (BATAS UKURAN TURUN DRASTIS)
+## 2. Gambar (batas ukuran turun, tapi sekarang dikecilkan otomatis)
 
-Batas gambar di Flue 3 turun dari **14 MiB** menjadi **4.718.592 karakter base64
-(~3,4 MB berkas asli)**.
+Flue 3 membatasi data gambar **4.718.592 karakter base64 (~3,4 MB berkas asli)**; di Flue 2
+batasnya 14 MiB. Sejak 2026-12-19 gambar yang terlalu besar **dikecilkan dulu** (sharp), bukan
+dibuang. Gambar yang sudah muat **tidak diubah sama sekali** — kualitas asli dipertahankan.
 
 ### 2.1 Gambar kecil (pasti lolos)
 - [ ] Kirim screenshot kecil / foto < 2 MB -> bot membacanya dan menjawab isinya
 
-### 2.2 Gambar sedang (~2-3 MB) — batas aman
-- [ ] Kirim foto HP biasa -> bot membacanya
+### 2.2 Foto kamera HP resolusi penuh (4-8 MB) — **ini yang dulu gagal**
+- [ ] Kirim foto besar dari kamera HP -> bot **tetap membacanya** dan menjawab isinya
+- [ ] Console memuat `[wa] gambar dikecilkan agar bisa dibaca model (asli ... byte -> jpeg)`
+- [ ] Kualitas jawabannya masih masuk akal (tidak kabur sampai salah baca)
 
-### 2.3 Gambar BESAR (> 3,5 MB) — **ini yang harus diamati**
-- [ ] Kirim foto besar (foto kamera HP resolusi penuh, biasanya 4-8 MB)
-- [ ] Perhatikan: apakah bot **menyebut** gambarnya tidak terkirim, atau diam saja seolah
-      tidak ada gambar?
-
-**Masalah yang saya temukan:** saat gambar terlalu besar, gambar **dilewati diam-diam**.
-Model hanya menerima teksnya, dan user tidak diberi tahu apa pun. Di Flue 2 hal ini hampir
-tidak pernah terjadi (batas 14 MiB); sekarang batasnya ~3,4 MB sehingga **foto HP biasa bisa
-kena**. Kalau 2.3 hasilnya "bot diam soal gambar", kabari saya — perlu dikasih satu kalimat
-pemberitahuan ke user, seperti yang sudah ada untuk pesan suara.
+### 2.3 Gambar yang benar-benar rusak tetap diberi tahu
+- [ ] Kalau ada gambar yang gagal dibuka, bot menjawab satu kalimat: "gambar yang dikirim tidak
+      bisa saya buka..." — **bukan diam**
 
 ### 2.4 Reply gambar
 - [ ] Kirim gambar, lalu balas gambar itu ("warna apa?") -> bot membacanya lagi
+
+### 2.5 Yang TIDAK berubah
+- [ ] Gambar kecil/PNG/GIF tidak berubah format dan tidak kehilangan kualitas
+
+**Bukti lokal (2026-12-19):** foto 8,8 MB -> base64 1.192.068 (muat); dikirim ke server Flue 3
+sungguhan -> **202 diterima**; gambar asli tanpa pengecilan -> **413 ditolak**. 28 cek di
+`test/uji-gambar.mjs`.
 
 ---
 

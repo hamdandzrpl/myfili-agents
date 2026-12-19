@@ -76,6 +76,7 @@ call :jalankan uji-log-wa.mjs
 call :jalankan uji-log-v3.mjs
 call :jalankan uji-tarik-update.mjs
 call :jalankan uji-suara.mjs
+call :jalankan uji-gambar.mjs
 call :jalankan uji-nametag.mjs
 call :jalankan uji-pemakaian.mjs
 call :jalankan uji-pemakaian-aman.mjs
