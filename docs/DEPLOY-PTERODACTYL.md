@@ -393,6 +393,7 @@ Reinstall panel menghapus semuanya.
 | Jebakan | Penanganan |
 |---|---|
 | Flue baca `PORT`, panel kasih `SERVER_PORT` | `boot.mjs` menyamakan |
+| **`CMD_RUN` = `node index.js` di panel** | `index.js` (ESM, `import './boot.mjs'`) ikut di paket sejak 2026-12-19. `npm start` dan `node index.js` dua-duanya jalan. Jangan pakai `require()`: `boot.mjs` ber-top-level await -> `ERR_REQUIRE_ASYNC_MODULE`. |
 | `dist/server.mjs` tidak baca `.env` | `boot.mjs` memuat `.env` sebelum import |
 | Egg `npm install` tanpa `--ignore-scripts` | `.npmrc` berisi `ignore-scripts=true` |
 | `AUTO_UPDATE` + folder `.git` -> `git pull` | `.git` tidak pernah di-upload |
@@ -403,7 +404,7 @@ Reinstall panel menghapus semuanya.
 | `CMD_RUN` bukan `npm start` | cek tab Startup |
 | Image Node < 22.19 | ganti `nodejs_26` |
 | `npm install` tiap boot lambat/gagal | butuh internet; cek log install dulu |
-| `npm error code EALLOWGIT` | npm memblokir dependency git (`libsignal`); `.npmrc` harus berisi `allow-git=all` |
+| `npm error code EALLOWGIT` | npm 12 memblokir dependency git (`libsignal` dari `baileys`) secara default; `.npmrc` **di folder yang dijalankan `npm install`** harus berisi `allow-git=all`. Kalau `.npmrc` sudah ada tapi pesannya "have been disabled", berarti `npm install` jalan di folder lain (mis. repo root) sehingga `.npmrc` app tidak terbaca. |
 | `ERR_MODULE_NOT_FOUND @flue/runtime` | `npm install` gagal; hapus `node_modules` parsial lalu restart |
 | Server tidak bisa akses GitHub | `npm install` gagal di `libsignal`; buka `codeload.github.com` |
 | `CUSTOM_BASE_URL` terisi, key kosong | `No API key for provider: custom`; isi key atau kosongkan base URL |

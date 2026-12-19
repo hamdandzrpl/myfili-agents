@@ -467,7 +467,38 @@ ulang** (perintah, berkas, atau log). Bagian yang belum terbukti ditandai tegas.
 
 ---
 
-## 0. Kondisi paling baru (2026-12-18) — baca ini dulu
+## 0. Kondisi paling baru (2026-12-19) — baca ini dulu
+
+**Branch kerja:** `upgrade-flue3` (**JANGAN commit ke `main`**; `main` = v2.3.1 yang terbukti
+di panel, sengaja dibiarkan sebagai jalan pulang). Batal = `git switch main`.
+Branch **`deploy`** = rakit otomatis untuk server. Laporan terbaru:
+`artifacts/2026-12-19-panel-boot-error.md`.
+
+### Sesi 2026-12-19: server panel berhenti saat boot (dua sebab)
+
+Log panel menunjukkan DUA kegagalan berbeda dalam satu boot:
+
+1. **`Cannot find module '/home/container/index.js'`** — **salah kita, sudah ditutup.**
+   Panel ini ternyata memakai `CMD_RUN` = `node index.js`, bukan `npm start` seperti yang
+   dicatat 2026-12-02. Kita tidak punya `index.js`. Startup terkunci, jadi berkas itu yang
+   disediakan: `flue/apps/agent/index.js` isinya `import './boot.mjs';`.
+   **Wajib `import`, bukan `require`** — `boot.mjs` ber-top-level await dan `require()` gagal
+   `ERR_REQUIRE_ASYNC_MODULE` (sudah diuji dua-duanya). Hasilnya `npm start` **dan**
+   `node index.js` dua-duanya jalan (`/healthz` 200).
+   Pagar `index.js` ditambahkan ke `pack-upload.ps1`, `buat-deploy.ps1`, `cek-zip.mjs`.
+   Zip baru: `artifacts/pterodactyl-upload-2026-12-19.zip` (116 entry). Branch `deploy` = `56c376c`.
+2. **`EALLOWGIT`** — **sebab belum pasti.** `.npmrc` kita sudah benar (`allow-git=all`) dan ikut
+   terkirim di branch `deploy`. npm 12 sekarang default `none` (npm 11 default `all`; image
+   membawa npm 12.2.3 dengan Node 26.13.0). Pesan "have been disabled" (tanpa `non-root`) berarti
+   `.npmrc` **tidak terbaca** di folder tempat `npm install` jalan. Dugaan terkuat: yang terpasang
+   di `/home/container` adalah **repo root**, bukan isi `flue/apps/agent/` (ini juga menjelaskan
+   kenapa `index.js` tidak ada). **Perlu dicek di File Manager dulu** — jangan dianggap pasti.
+
+Suite: **3228 lulus / 0 gagal / 73 berkas** (tidak ada uji baru; `index.js` diuji dengan boot
+nyata). Tidak ada env baru.
+
+**Catatan: `CMD_RUN` di panel ini beda dari yang dicatat 2026-12-02.** Jangan lagi menganggap
+`npm start` satu-satunya kemungkinan; `index.js` sudah ada supaya dua-duanya jalan.
 
 **Branch kerja:** `upgrade-flue3` (**JANGAN commit ke `main`**; `main` = v2.3.1 yang terbukti
 di panel, sengaja dibiarkan sebagai jalan pulang). Batal = `git switch main`.

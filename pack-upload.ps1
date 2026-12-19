@@ -51,6 +51,9 @@ $wajib = @(
 	'package-lock.json',
 	'.npmrc',
 	'boot.mjs',
+	# index.js: entry untuk panel yang CMD_RUN-nya `node index.js`, bukan `npm start`.
+	# Tanpa berkas ini server berhenti: Cannot find module '/home/container/index.js'.
+	'index.js',
 	'baca-env.mjs',
 	'catat-log.mjs',
 	'pulihkan-boot.mjs',

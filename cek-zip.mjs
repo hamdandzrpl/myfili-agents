@@ -30,7 +30,7 @@ for (let i = 0; i < jumlah; i++) {
 	ptr += 46 + panjangNama + panjangExtra + panjangKomentar;
 }
 
-const wajib = ['package.json', 'package-lock.json', '.npmrc', 'boot.mjs', 'baca-env.mjs',
+const wajib = ['package.json', 'package-lock.json', '.npmrc', 'boot.mjs', 'index.js', 'baca-env.mjs',
 	'catat-log.mjs', 'pulihkan-boot.mjs', 'jaga-boot.mjs', 'reset-boot.mjs',
 	'src/backup/impor-folder.ts'];
 const terlarang = [
