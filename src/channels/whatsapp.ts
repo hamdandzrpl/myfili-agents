@@ -20,6 +20,7 @@ import { simpanPaketMasuk, keteranganPaketMasuk } from '../backup/impor-abk.ts';
 import { versiWhatsApp } from './versi-wa.ts';
 import { buatLoggerWa } from './log-wa.ts';
 import { pesanSuaraKeBody, suaraAktif, transkripSuara } from './suara.ts';
+import { siapkanGambar } from './gambar.ts';
 import {
 	mulaiAntrean,
 	pasangPengirim,
@@ -446,12 +447,9 @@ function gabungDenganBalasan(teks: string, balasan: { teks?: string; media?: str
 	return teks ? `${teks}\n\n${kutipan}` : kutipan;
 }
 
-// Batas dari runtime Flue 3: 4_718_592 karakter base64 per lampiran
-// (`MAX_IMAGE_DATA_LENGTH` di packages/runtime/src/entries.ts). Di Flue 2
-// batasnya 14 MiB; gambar yang lebih besar dari batas ini akan ditolak sebagai
-// hasil error, jadi disaring di sini lebih dulu. 4_718_592 karakter base64
-// kira-kira 3,4 MB berkas gambar asli.
-const BATAS_GAMBAR_BASE64 = 4_718_592;
+// Batas ukuran gambar dan pengecilannya ada di src/channels/gambar.ts. Di Flue 3
+// batasnya 4_718_592 karakter base64 (dulu 14 MiB di Flue 2), jadi foto HP
+// dikecilkan lebih dulu alih-alih dibuang.
 
 // WhatsApp hanya mengirim SALINAN pesan yang di-reply, dan salinan itu tidak
 // selalu membawa `url` media (bergantung platform pengirim). Jadi gambar yang
@@ -493,41 +491,44 @@ function ambilCacheGambar(id: string | null | undefined): Lampiran | undefined {
 	return { type: 'image', data: isi.data, mimeType: isi.mimeType };
 }
 
-// Ubah buffer gambar jadi lampiran Flue, dengan pemeriksaan ukuran.
-function jadikanLampiran(buffer: Buffer, mime: string, nama?: string): Lampiran | undefined {
-	const base64 = buffer.toString('base64');
-	if (base64.length > BATAS_GAMBAR_BASE64) {
-		console.warn('[wa] gambar dilewati: melebihi batas ukuran lampiran');
+// Ubah buffer gambar jadi lampiran Flue. Gambar besar dikecilkan dulu
+// (src/channels/gambar.ts) supaya tetap bisa dibaca model, bukan dibuang.
+async function jadikanLampiran(buffer: Buffer, mime: string): Promise<Lampiran | undefined> {
+	const siap = await siapkanGambar(buffer, mime);
+	if (!siap) {
+		console.warn('[wa] gambar tidak bisa disiapkan: berkas rusak atau tetap terlalu besar');
 		return undefined;
 	}
-	return {
-		type: 'image',
-		data: base64,
-		mimeType: mime,
-		...(nama ? { filename: nama } : {}),
-	};
+	if (siap.dikecilkan) {
+		console.log(
+			`[wa] gambar dikecilkan agar bisa dibaca model (asli ${siap.ukuranAsli} byte -> jpeg)`,
+		);
+	}
+	return { type: 'image', data: siap.data, mimeType: siap.mimeType };
 }
+
+// Kalau gambar benar-benar tidak bisa dipakai, user diberi tahu satu kalimat.
+// Tanpa ini bot tampak mengabaikan gambar dan user mengira bot rusak.
+const KETERANGAN_GAMBAR_GAGAL =
+	'(gambar yang dikirim tidak bisa saya buka. Coba kirim ulang, atau kirim sebagai dokumen.)';
 
 // Ambil gambar dari pesan WhatsApp. Hanya image/*; dokumen dan video tidak
 // diteruskan sebagai lampiran karena agent belum mengolahnya.
-async function lampiranGambar(pesan: WAMessage): Promise<Lampiran[]> {
+async function lampiranGambar(pesan: WAMessage): Promise<{ lampiran: Lampiran[]; gagal: boolean }> {
 	const gambar = pesan.message?.imageMessage;
-	if (!gambar) return [];
+	if (!gambar) return { lampiran: [], gagal: false };
 
 	const mime = gambar.mimetype ?? 'image/jpeg';
-	if (!mime.startsWith('image/')) return [];
+	if (!mime.startsWith('image/')) return { lampiran: [], gagal: false };
 
 	const buffer = await downloadMediaMessage(pesan, 'buffer', {});
-	const lampiran = jadikanLampiran(
-		Buffer.from(buffer),
-		mime,
-		pesan.key.id ? `${pesan.key.id}.${mime.split('/')[1] ?? 'jpg'}` : undefined,
-	);
-	if (!lampiran) return [];
+	const lampiran = await jadikanLampiran(Buffer.from(buffer), mime);
+	// Gambar ada tetapi tidak bisa disiapkan: ini yang perlu diberitahukan.
+	if (!lampiran) return { lampiran: [], gagal: true };
 
 	// Simpan supaya balasan atas gambar ini tidak perlu unduh ulang.
 	simpanCacheGambar(pesan.key.id, lampiran);
-	return [lampiran];
+	return { lampiran: [lampiran], gagal: false };
 }
 
 // Dokumen masuk (CSV/XLSX). Ini transport, bukan pembacaan isi: channel hanya
@@ -636,7 +637,7 @@ async function lampiranDariBalasan(pesan: WAMessage): Promise<Lampiran | undefin
 			'buffer',
 			{},
 		);
-		return jadikanLampiran(Buffer.from(buffer), mime);
+		return await jadikanLampiran(Buffer.from(buffer), mime);
 	} catch (error) {
 		console.warn(
 			'[wa] gagal mengunduh gambar yang di-reply:',
@@ -753,10 +754,14 @@ export async function teruskan(sock: WASocket, app: Fetcher, pesan: WAMessage): 
 	const teks = teksPesan(pesan)?.trim();
 
 	let lampiran: Lampiran[] = [];
+	let gambarGagal = false;
 	try {
-		lampiran = await lampiranGambar(pesan);
+		const hasil = await lampiranGambar(pesan);
+		lampiran = hasil.lampiran;
+		gambarGagal = hasil.gagal;
 	} catch (error) {
 		console.warn('[wa] gagal mengunduh gambar:', error instanceof Error ? error.message : error);
+		gambarGagal = Boolean(pesan.message?.imageMessage);
 		laporGalat('whatsapp:media', error, jid);
 	}
 
@@ -837,6 +842,15 @@ export async function teruskan(sock: WASocket, app: Fetcher, pesan: WAMessage): 
 			}
 		}
 		isiPesan = isiPesan ? `${isiPesan}\n\n${tambahan}` : tambahan;
+	}
+
+	// Gambar yang benar-benar tidak bisa dibuka disebut di body. Ini transport,
+	// bukan keputusan model: tanpa kalimat ini user hanya melihat bot diam soal
+	// gambarnya dan menyangka bot rusak. Kalau gambar dari balasan tetap berhasil
+	// dilampirkan, kalimat ini dilewati supaya model tidak menerima dua cerita
+	// yang saling bertentangan.
+	if (gambarGagal && lampiran.length === 0) {
+		isiPesan = isiPesan ? `${isiPesan}\n\n${KETERANGAN_GAMBAR_GAGAL}` : KETERANGAN_GAMBAR_GAGAL;
 	}
 
 	// Pesan tanpa teks dan tanpa gambar (sticker, voice note, media lain) tidak punya

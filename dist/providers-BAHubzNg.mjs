@@ -20836,6 +20836,82 @@ function pesanSuaraKeBody(hasil) {
 	if (hasil.alasan.startsWith("terlalu_besar")) return "Pesan suaranya terlalu panjang untuk saya dengar. Coba kirim yang lebih pendek atau ketik saja.";
 	return "Suaranya belum bisa saya dengar. Coba kirim ulang atau ketik saja.";
 }
+var SISI_MAKS = 2e3;
+var MIME_DARI_FORMAT = {
+	jpeg: "image/jpeg",
+	png: "image/png",
+	gif: "image/gif",
+	webp: "image/webp"
+};
+var SISI_COBA = [
+	SISI_MAKS,
+	1600,
+	1280,
+	1024,
+	800,
+	640
+];
+var MUTU_COBA = [
+	88,
+	78,
+	70,
+	62,
+	54,
+	46,
+	38
+];
+function panjangBase64(byte) {
+	return Math.ceil(byte / 3) * 4;
+}
+/**
+* Ubah buffer gambar jadi data base64 yang muat dikirim ke model.
+*
+* Mengembalikan `undefined` kalau gambarnya benar-benar tidak bisa dipakai:
+* berkas kosong/rusak, atau tetap terlalu besar setelah semua percobaan.
+* Pemanggil yang memberi tahu user, bukan fungsi ini.
+*/
+async function siapkanGambar(buffer, mimeDiklaim) {
+	const ukuranAsli = buffer.length;
+	if (ukuranAsli === 0) return void 0;
+	let meta;
+	try {
+		meta = await sharp(buffer, { failOn: "none" }).metadata();
+	} catch {
+		return;
+	}
+	const mimeAsli = MIME_DARI_FORMAT[meta.format];
+	if (mimeAsli && panjangBase64(ukuranAsli) <= 4718592) return {
+		data: buffer.toString("base64"),
+		mimeType: mimeAsli,
+		dikecilkan: false,
+		ukuranAsli
+	};
+	for (const sisi of SISI_COBA) for (const mutu of MUTU_COBA) {
+		let hasil;
+		try {
+			hasil = await sharp(buffer, {
+				animated: false,
+				failOn: "none"
+			}).rotate().resize({
+				width: sisi,
+				height: sisi,
+				fit: "inside",
+				withoutEnlargement: true
+			}).flatten({ background: "#ffffff" }).jpeg({
+				quality: mutu,
+				mozjpeg: true
+			}).toBuffer();
+		} catch {
+			return;
+		}
+		if (panjangBase64(hasil.length) <= 4718592) return {
+			data: hasil.toString("base64"),
+			mimeType: "image/jpeg",
+			dikecilkan: true,
+			ukuranAsli
+		};
+	}
+}
 // src/channels/whatsapp.ts
 var MOUNT = "/agents/agent";
 var AUTH_DIR = "auth_state";
@@ -21067,7 +21143,6 @@ function gabungDenganBalasan(teks, balasan) {
 	const kutipan = `Pesan yang saya balas:\n"""\n${isiBalasan}\n"""`;
 	return teks ? `${teks}\n\n${kutipan}` : kutipan;
 }
-var BATAS_GAMBAR_BASE64 = 4718592;
 var BATAS_CACHE_GAMBAR = 20;
 var UMUR_CACHE_GAMBAR = 18e5;
 var cacheGambar = /* @__PURE__ */ new Map();
@@ -21100,29 +21175,42 @@ function ambilCacheGambar(id) {
 		mimeType: isi.mimeType
 	};
 }
-function jadikanLampiran(buffer, mime, nama) {
-	const base64 = buffer.toString("base64");
-	if (base64.length > BATAS_GAMBAR_BASE64) {
-		console.warn("[wa] gambar dilewati: melebihi batas ukuran lampiran");
+async function jadikanLampiran(buffer, mime) {
+	const siap = await siapkanGambar(buffer, mime);
+	if (!siap) {
+		console.warn("[wa] gambar tidak bisa disiapkan: berkas rusak atau tetap terlalu besar");
 		return;
 	}
+	if (siap.dikecilkan) console.log(`[wa] gambar dikecilkan agar bisa dibaca model (asli ${siap.ukuranAsli} byte -> jpeg)`);
 	return {
 		type: "image",
-		data: base64,
-		mimeType: mime,
-		...nama ? { filename: nama } : {}
+		data: siap.data,
+		mimeType: siap.mimeType
 	};
 }
+var KETERANGAN_GAMBAR_GAGAL = "(gambar yang dikirim tidak bisa saya buka. Coba kirim ulang, atau kirim sebagai dokumen.)";
 async function lampiranGambar(pesan) {
 	const gambar = pesan.message?.imageMessage;
-	if (!gambar) return [];
+	if (!gambar) return {
+		lampiran: [],
+		gagal: false
+	};
 	const mime = gambar.mimetype ?? "image/jpeg";
-	if (!mime.startsWith("image/")) return [];
+	if (!mime.startsWith("image/")) return {
+		lampiran: [],
+		gagal: false
+	};
 	const buffer = await downloadMediaMessage(pesan, "buffer", {});
-	const lampiran = jadikanLampiran(Buffer.from(buffer), mime, pesan.key.id ? `${pesan.key.id}.${mime.split("/")[1] ?? "jpg"}` : void 0);
-	if (!lampiran) return [];
+	const lampiran = await jadikanLampiran(Buffer.from(buffer), mime);
+	if (!lampiran) return {
+		lampiran: [],
+		gagal: true
+	};
 	simpanCacheGambar(pesan.key.id, lampiran);
-	return [lampiran];
+	return {
+		lampiran: [lampiran],
+		gagal: false
+	};
 }
 var EKSTENSI_DOKUMEN_MASUK = /* @__PURE__ */ new Set([".csv", ".xlsx"]);
 async function simpanDokumenMasuk(pesan, jid) {
@@ -21194,7 +21282,7 @@ async function lampiranDariBalasan(pesan) {
 			key: pesan.key,
 			message: { imageMessage: gambarKutipan }
 		}, "buffer", {});
-		return jadikanLampiran(Buffer.from(buffer), mime);
+		return await jadikanLampiran(Buffer.from(buffer), mime);
 	} catch (error) {
 		console.warn("[wa] gagal mengunduh gambar yang di-reply:", error instanceof Error ? error.message : error);
 		return;
@@ -21270,10 +21358,14 @@ async function teruskan(sock, app, pesan) {
 	if (sudahAda(pesan.key.id)) return;
 	const teks = teksPesan(pesan)?.trim();
 	let lampiran = [];
+	let gambarGagal = false;
 	try {
-		lampiran = await lampiranGambar(pesan);
+		const hasil = await lampiranGambar(pesan);
+		lampiran = hasil.lampiran;
+		gambarGagal = hasil.gagal;
 	} catch (error) {
 		console.warn("[wa] gagal mengunduh gambar:", error instanceof Error ? error.message : error);
+		gambarGagal = Boolean(pesan.message?.imageMessage);
 		laporGalat("whatsapp:media", error, jid);
 	}
 	if (lampiran.length === 0) try {
@@ -21320,6 +21412,7 @@ async function teruskan(sock, app, pesan) {
 		}
 		isiPesan = isiPesan ? `${isiPesan}\n\n${tambahan}` : tambahan;
 	}
+	if (gambarGagal && lampiran.length === 0) isiPesan = isiPesan ? `${isiPesan}\n\n${KETERANGAN_GAMBAR_GAGAL}` : KETERANGAN_GAMBAR_GAGAL;
 	if (!isiPesan && lampiran.length === 0) return;
 	await sock.readMessages([pesan.key]);
 	penampung.tambah(jid, {
@@ -21785,4 +21878,4 @@ var db_default = sqlite("./data/agents");
 registerDefaultProviders();
 export { require_dist as i, app_default as n, scannedAgents as r, db_default as t };
 
-//# sourceMappingURL=providers-DBEIcceS.mjs.map
+//# sourceMappingURL=providers-BAHubzNg.mjs.map
